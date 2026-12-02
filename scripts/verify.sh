@@ -13,7 +13,7 @@ step() {
 }
 
 if command -v go >/dev/null 2>&1; then
-  for mod in packages/engine tools apps/api; do
+  for mod in packages/engine tools apps/api apps/monitor; do
     if [ -f "$mod/go.mod" ]; then
       echo "==> go test $mod"
       (cd "$mod" && go test -race -cover ./...)
@@ -34,4 +34,5 @@ fi
 
 step apps/api/openapi.yaml "openapi check" bash scripts/oasdiff.sh
 step packages/consent/consent.test.mjs "consent tests" node --test packages/consent/consent.test.mjs
+step packages/packet/packet.test.mjs "packet tests" node --test packages/packet/packet.test.mjs
 step .github/scripts/wocs-guard.test.js "guard tests" node --test .github/scripts/wocs-guard.test.js
