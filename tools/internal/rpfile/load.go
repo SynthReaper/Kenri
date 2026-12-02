@@ -232,6 +232,23 @@ func Lint(doc *Document) []string {
 		}
 		seenInputs[in.ID] = true
 	}
+	declared := map[string]bool{"as_of": true, "true": true, "false": true, "and": true, "or": true, "not": true, "in": true,
+		"years_between": true, "months_between": true, "between": true, "min": true, "max": true, "is_set": true,
+		"any": true, "all": true, "count": true, "sum": true}
+	for _, in := range rp.Inputs {
+		declared[in.ID] = true
+	}
+	for _, p := range rp.Parameters {
+		declared[p.ID] = true
+	}
+	for _, d := range rp.Derived {
+		declared[d.ID] = true
+		for _, id := range extractIdentifiers(d.Expr) {
+			if !declared[id] {
+				errs = append(errs, fmt.Sprintf("derived %q references unknown identifier %q", d.ID, id))
+			}
+		}
+	}
 	seenCrit := map[string]bool{}
 	for _, c := range rp.Criteria {
 		if seenCrit[c.ID] {
@@ -241,11 +258,75 @@ func Lint(doc *Document) []string {
 		if rp.Status != "draft" && (c.Source == "" || c.Clause == "") {
 			errs = append(errs, fmt.Sprintf("non-draft criterion %q missing source/clause", c.ID))
 		}
+		for _, id := range extractIdentifiers(c.When) {
+			if !declared[id] {
+				errs = append(errs, fmt.Sprintf("criterion %q references unknown identifier %q", c.ID, id))
+			}
+		}
 	}
 	if len(doc.Tests) == 0 {
 		errs = append(errs, "at least one test case is required")
 	}
 	return errs
+}
+
+// LintCorpus checks cross-version invariants such as non-overlapping effective intervals.
+func LintCorpus(docs []*Document) []string {
+	byID := map[string][]*Document{}
+	for _, d := range docs {
+		byID[d.Rulepack.ID] = append(byID[d.Rulepack.ID], d)
+	}
+	var errs []string
+	for id, group := range byID {
+		for i := 0; i < len(group); i++ {
+			for j := i + 1; j < len(group); j++ {
+				a, b := group[i].Rulepack.Effective, group[j].Rulepack.Effective
+				if intervalsOverlap(a, b) {
+					errs = append(errs, fmt.Sprintf("scheme %q has overlapping effective intervals (%s vs %s)", id, group[i].Rulepack.Version, group[j].Rulepack.Version))
+				}
+			}
+		}
+	}
+	return errs
+}
+
+func intervalsOverlap(a, b engine.EffectiveInterval) bool {
+	aEnd := "9999-12-31"
+	if a.To != nil {
+		aEnd = *a.To
+	}
+	bEnd := "9999-12-31"
+	if b.To != nil {
+		bEnd = *b.To
+	}
+	return a.From <= bEnd && b.From <= aEnd
+}
+
+func extractIdentifiers(expr string) []string {
+	var out []string
+	inQuote := byte(0)
+	for i := 0; i < len(expr); i++ {
+		ch := expr[i]
+		if inQuote != 0 {
+			if ch == inQuote {
+				inQuote = 0
+			}
+			continue
+		}
+		if ch == '"' || ch == '\'' {
+			inQuote = ch
+			continue
+		}
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' {
+			start := i
+			for i < len(expr) && ((expr[i] >= 'a' && expr[i] <= 'z') || (expr[i] >= 'A' && expr[i] <= 'Z') || (expr[i] >= '0' && expr[i] <= '9') || expr[i] == '_') {
+				i++
+			}
+			out = append(out, expr[start:i])
+			i--
+		}
+	}
+	return out
 }
 
 func stripComment(s string) string {

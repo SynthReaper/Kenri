@@ -29,3 +29,26 @@ func TestLoadAndLintExampleRulepack(t *testing.T) {
 		}
 	}
 }
+
+func TestLintDetectsUnknownIdentifierAndOverlap(t *testing.T) {
+	bad := &Document{
+		Rulepack: engine.Rulepack{
+			SchemaVersion: 1,
+			ID:            "in.example.bad",
+			Version:       "0.1.0",
+			Effective:     engine.EffectiveInterval{From: "2026-01-01"},
+			Inputs:        []engine.InputSpec{{ID: "income", Type: "money"}},
+			Criteria:      []engine.Criterion{{ID: "c1", Kind: "require", When: "unknown_var > 0"}},
+		},
+		Tests: []TestCase{{Name: "t", AsOf: "2026-02-01", Expect: "needs_info"}},
+	}
+	if errs := Lint(bad); len(errs) == 0 {
+		t.Fatal("expected unknown identifier lint error")
+	}
+
+	d1 := &Document{Rulepack: engine.Rulepack{ID: "s1", Version: "0.1.0", Effective: engine.EffectiveInterval{From: "2026-01-01"}}}
+	d2 := &Document{Rulepack: engine.Rulepack{ID: "s1", Version: "0.2.0", Effective: engine.EffectiveInterval{From: "2026-06-01"}}}
+	if errs := LintCorpus([]*Document{d1, d2}); len(errs) == 0 {
+		t.Fatal("expected overlapping effective interval error")
+	}
+}

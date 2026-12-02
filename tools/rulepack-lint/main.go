@@ -18,6 +18,7 @@ func main() {
 		os.Exit(1)
 	}
 	failed := false
+	var docs []*rpfile.Document
 	for _, f := range files {
 		doc, err := rpfile.Load(f)
 		if err != nil {
@@ -25,6 +26,7 @@ func main() {
 			failed = true
 			continue
 		}
+		docs = append(docs, doc)
 		if errs := rpfile.Lint(doc); len(errs) > 0 {
 			for _, e := range errs {
 				fmt.Fprintf(os.Stderr, "FAIL %s: %s\n", f, e)
@@ -33,6 +35,10 @@ func main() {
 			continue
 		}
 		fmt.Printf("OK   %s (%s@%s)\n", f, doc.Rulepack.ID, doc.Rulepack.Version)
+	}
+	for _, e := range rpfile.LintCorpus(docs) {
+		fmt.Fprintf(os.Stderr, "FAIL corpus: %s\n", e)
+		failed = true
 	}
 	if failed {
 		os.Exit(1)
