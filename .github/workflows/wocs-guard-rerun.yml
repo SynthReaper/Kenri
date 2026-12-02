@@ -6,6 +6,12 @@ on:
 
 permissions: {}
 
+env:
+  GIT_DEFAULT_HASH: sha256
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   guard:
     if: github.event.workflow_run.conclusion == 'success'

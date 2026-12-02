@@ -1,0 +1,29 @@
+Kenri
+Copyright 2026 Kenri Contributors (https://github.com/SynthReaper/Kenri)
+
+This product includes software developed by the Kenri Contributors.
+
+LICENSING SCOPE
+---------------
+  * Source code, tooling, tests and documentation are licensed under the
+    Apache License, Version 2.0 (see LICENSE).
+
+  * Rulepack data, scheme catalog metadata and legal-citation mappings under
+    `rulepacks/` are licensed under the Creative Commons Attribution 4.0
+    International license, CC BY 4.0 (see LICENSE-DATA), unless a file
+    states otherwise.
+
+ATTRIBUTION FOR RULEPACK DATA
+-----------------------------
+If you redistribute or build upon the rulepack data, credit it as
+"Kenri Contributors, https://github.com/SynthReaper/Kenri", link to
+https://creativecommons.org/licenses/by/4.0/, and indicate whether you made
+changes.
+
+THIRD-PARTY MATERIAL
+--------------------
+Rulepacks cite and summarize official government publications. Those source
+documents remain subject to their own copyright and reuse terms; Kenri links
+to and cites them but does not relicense them. Third-party code dependencies
+are listed in each module's go.mod and in the generated SBOM attached to each
+release, and remain under their respective licenses.

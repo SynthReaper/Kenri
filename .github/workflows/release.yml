@@ -8,6 +8,9 @@ permissions:
   contents: write
   id-token: write
 
+env:
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   build:
     runs-on: ubuntu-latest

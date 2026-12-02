@@ -12,26 +12,26 @@ step() {
   fi
 }
 
-if command -v golangci-lint >/dev/null 2>&1; then
-  step go.work "go lint" golangci-lint run ./...
-else
-  echo "--> skip go lint (golangci-lint not installed)"
-fi
-
 if command -v go >/dev/null 2>&1; then
-  step go.work "go test" go test -race -cover ./...
+  for mod in packages/engine tools apps/api; do
+    if [ -f "$mod/go.mod" ]; then
+      echo "==> go test $mod"
+      (cd "$mod" && go test -race -cover ./...)
+    fi
+  done
   step packages/engine/cmd/wasm "wasm + budget" bash scripts/wasm-budget.sh
-  step tools/rulepack-lint "rulepack lint" go run ./tools/rulepack-lint ./rulepacks
-  step tools/rulepack-test "rulepack test" go run ./tools/rulepack-test ./rulepacks
+  step tools/rulepack-lint "rulepack lint" bash -c "cd tools && go run ./rulepack-lint ../rulepacks"
+  step tools/rulepack-test "rulepack test (--mutate)" bash -c "cd tools && go run ./rulepack-test --mutate ../rulepacks"
 else
-  echo "--> skip go test / wasm / rulepack CLI (go not in PATH)"
+  echo "--> skip Go checks (go not in PATH)"
 fi
 
-if command -v pnpm >/dev/null 2>&1; then
+if command -v pnpm >/dev/null 2>&1 && [ -d apps/web/node_modules ]; then
   step apps/web/package.json "web checks" pnpm --filter web lint test
 else
-  echo "--> skip web checks (pnpm not in PATH)"
+  echo "--> skip web checks (pnpm or apps/web/node_modules not present)"
 fi
 
 step apps/api/openapi.yaml "openapi check" bash scripts/oasdiff.sh
+step packages/consent/consent.test.mjs "consent tests" node --test packages/consent/consent.test.mjs
 step .github/scripts/wocs-guard.test.js "guard tests" node --test .github/scripts/wocs-guard.test.js

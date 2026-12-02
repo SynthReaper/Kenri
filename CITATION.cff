@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use Kenri in research or a publication, please cite it as below."
+title: "Kenri: a deterministic rules-as-code eligibility engine for public benefits"
+type: software
+authors:
+  - name: "Kenri Contributors"
+repository-code: "https://github.com/SynthReaper/Kenri"
+url: "https://github.com/SynthReaper/Kenri"
+license: Apache-2.0
+keywords:
+  - rules-as-code
+  - public benefits
+  - eligibility
+  - three-valued logic
+  - privacy
+  - webassembly
+  - govtech

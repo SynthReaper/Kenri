@@ -5,6 +5,12 @@ on:
 
 permissions: {}
 
+env:
+  GIT_DEFAULT_HASH: sha256
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
 concurrency:
   group: wocs-guard-${{ github.event.pull_request.number }}
   cancel-in-progress: true
