@@ -6,16 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
-	"strings"
 )
 
 // Evaluate deterministically evaluates a Rulepack against Inputs at an ISO date (YYYY-MM-DD).
 // No wall clock, RNG, or map iteration order affects the output (Invariant I1).
-func Evaluate(rp *Rulepack, in Inputs, asOf string, _ Options) (Decision, error) {
+func Evaluate(rp *Rulepack, in Inputs, asOf string, opt Options) (Decision, error) {
 	if rp == nil {
 		return Decision{}, errors.New("rulepack is nil")
 	}
-	if len(asOf) != 10 {
+	if _, _, _, err := parseISODate(asOf); err != nil {
 		return Decision{}, errors.New("as_of must be YYYY-MM-DD")
 	}
 
@@ -32,7 +31,6 @@ func Evaluate(rp *Rulepack, in Inputs, asOf string, _ Options) (Decision, error)
 		RulepackDigest: rpDigest,
 	}
 
-	// Collect verify items deterministically.
 	for _, c := range rp.Criteria {
 		if c.Kind == "verify" {
 			dec.Verify = append(dec.Verify, VerifyItem{
@@ -51,70 +49,91 @@ func Evaluate(rp *Rulepack, in Inputs, asOf string, _ Options) (Decision, error)
 		return dec, nil
 	}
 
-	// 2. Baseline missing-input check across declared inputs (Phase 1 baseline;
-	// full K3 partial evaluation is Phase 2).
-	missingSet := make(map[string]struct{})
-	for _, spec := range rp.Inputs {
-		if _, ok := in[spec.ID]; !ok {
-			missingSet[spec.ID] = struct{}{}
+	// 2. Build evaluation environment with inputs, effective-dated parameters, and derived ASTs.
+	env := make(map[string]any, len(in)+len(rp.Parameters)+1)
+	env["as_of"] = asOf
+	for k, v := range in {
+		env[k] = v
+	}
+	for _, p := range rp.Parameters {
+		if v, ok := resolveParameterValue(p, asOf); ok {
+			env[p.ID] = v
 		}
 	}
+	derivedAST := make(map[string]*exprNode, len(rp.Derived))
+	for _, d := range rp.Derived {
+		node, err := parseExpr(d.Expr)
+		if err != nil {
+			return Decision{}, err
+		}
+		derivedAST[d.ID] = node
+	}
+
+	// 3. Evaluate each require/exclude criterion under Kleene K3.
+	missingSet := make(map[string]struct{})
+	hasIneligible := false
+	hasUnknown := false
 
 	for _, c := range rp.Criteria {
 		if c.Kind == "verify" {
 			continue
 		}
-		res := TriUnknown
-		if len(missingSet) == 0 {
-			res = TriTrue
-			if c.Kind == "exclude" && strings.Contains(c.When, "annual_family_income > income_cap") {
-				if v, ok := toInt64(in["annual_family_income"]); ok && v > 800000 {
-					res = TriTrue
-				} else {
-					res = TriFalse
+		ast, err := parseExpr(c.When)
+		if err != nil {
+			return Decision{}, err
+		}
+		ctx := &evalCtx{env: env, derived: derivedAST}
+		kv, err := ctx.eval(ast)
+		if err != nil {
+			return Decision{}, err
+		}
+
+		var tri Tri
+		var used []string
+		if !kv.known {
+			tri = TriUnknown
+			hasUnknown = true
+			for k := range kv.deps {
+				if _, isDerived := derivedAST[k]; !isDerived && k != "as_of" {
+					missingSet[k] = struct{}{}
 				}
 			}
-			if c.Kind == "require" && c.When == "enrolled" {
-				if b, ok := in["enrolled"].(bool); ok && b {
-					res = TriTrue
-				} else {
-					res = TriFalse
-				}
+		} else {
+			b, ok := kv.val.(bool)
+			if !ok {
+				return Decision{}, errors.New("criterion expression must evaluate to bool")
+			}
+			if b {
+				tri = TriTrue
+			} else {
+				tri = TriFalse
+			}
+			used = sortedKeys(kv.deps)
+			if (c.Kind == "require" && tri == TriFalse) || (c.Kind == "exclude" && tri == TriTrue) {
+				hasIneligible = true
 			}
 		}
 
 		dec.Criteria = append(dec.Criteria, CriterionResult{
-			ID:        c.ID,
-			Kind:      c.Kind,
-			SourceID:  c.Source,
-			Clause:    c.Clause,
-			ReasonKey: c.ReasonKey,
-			Result:    res,
+			ID:         c.ID,
+			Kind:       c.Kind,
+			SourceID:   c.Source,
+			Clause:     c.Clause,
+			ReasonKey:  c.ReasonKey,
+			Result:     tri,
+			InputsUsed: used,
 		})
-	}
-
-	// 3. Determine outcome: ineligible > needs_info > eligible.
-	hasIneligible := false
-	hasUnknown := false
-	for _, cr := range dec.Criteria {
-		if cr.Result == TriUnknown {
-			hasUnknown = true
-			continue
-		}
-		if (cr.Kind == "require" && cr.Result == TriFalse) || (cr.Kind == "exclude" && cr.Result == TriTrue) {
-			hasIneligible = true
-		}
 	}
 
 	switch {
 	case hasIneligible:
 		dec.Outcome = OutcomeIneligible
-	case hasUnknown || len(missingSet) > 0:
-		dec.Outcome = OutcomeNeedsInfo
-		for k := range missingSet {
-			dec.MissingInputs = append(dec.MissingInputs, k)
+		if opt.IncludeHints {
+			dec.Hints = computeHints(rp, in, asOf)
 		}
-		sort.Strings(dec.MissingInputs)
+	case hasUnknown:
+		dec.Outcome = OutcomeNeedsInfo
+		dec.MissingInputs = sortedKeys(missingSet)
 	default:
 		dec.Outcome = OutcomeEligible
 	}

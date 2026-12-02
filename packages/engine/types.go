@@ -45,10 +45,35 @@ type Criterion struct {
 
 // InputSpec declares an expected input field.
 type InputSpec struct {
-	ID      string `json:"id" yaml:"id"`
-	Type    string `json:"type" yaml:"type"`
-	Mutable bool   `json:"mutable,omitempty" yaml:"mutable,omitempty"`
-	Ask     string `json:"ask,omitempty" yaml:"ask,omitempty"`
+	ID       string   `json:"id" yaml:"id"`
+	Type     string   `json:"type" yaml:"type"`
+	Currency string   `json:"currency,omitempty" yaml:"currency,omitempty"`
+	Values   []string `json:"values,omitempty" yaml:"values,omitempty"`
+	PII      string   `json:"pii,omitempty" yaml:"pii,omitempty"`
+	Mutable  bool     `json:"mutable,omitempty" yaml:"mutable,omitempty"`
+	Ask      string   `json:"ask,omitempty" yaml:"ask,omitempty"`
+}
+
+// ParameterValue is an effective-dated constant value.
+type ParameterValue struct {
+	From  string `json:"from" yaml:"from"`
+	Value any    `json:"value" yaml:"value"`
+}
+
+// ParameterSpec separates effective-dated constants from rule logic.
+type ParameterSpec struct {
+	ID       string           `json:"id" yaml:"id"`
+	Type     string           `json:"type" yaml:"type"`
+	Currency string           `json:"currency,omitempty" yaml:"currency,omitempty"`
+	Values   []ParameterValue `json:"values" yaml:"values"`
+	Source   string           `json:"source" yaml:"source"`
+	Clause   string           `json:"clause" yaml:"clause"`
+}
+
+// DerivedSpec declares a computed intermediate value.
+type DerivedSpec struct {
+	ID   string `json:"id" yaml:"id"`
+	Expr string `json:"expr" yaml:"expr"`
 }
 
 // Rulepack is the in-memory representation of a scheme version.
@@ -61,6 +86,8 @@ type Rulepack struct {
 	Authority     string            `json:"authority" yaml:"authority"`
 	Effective     EffectiveInterval `json:"effective" yaml:"effective"`
 	Inputs        []InputSpec       `json:"inputs" yaml:"inputs"`
+	Parameters    []ParameterSpec   `json:"parameters,omitempty" yaml:"parameters,omitempty"`
+	Derived       []DerivedSpec     `json:"derived,omitempty" yaml:"derived,omitempty"`
 	Criteria      []Criterion       `json:"criteria" yaml:"criteria"`
 }
 
