@@ -232,7 +232,7 @@ Details, exit criteria and post-WOCS plans are in [ROADMAP.md](ROADMAP.md). Nota
 ## Privacy and security
 
 - **Default build cannot send user data off-device:** static export, `connect-src 'self'`, no third-party scripts, no analytics.
-- **Encrypted local vault** using AES-256-GCM, with keys derived by PBKDF2-HMAC-SHA256 (600,000+ iterations), and ECDSA P-256 signed consent receipts. *(Planned for Phase 3.)*
+- **Encrypted local vault** using AES-256-GCM, with keys derived by PBKDF2-HMAC-SHA256 (600,000+ iterations), and ECDSA P-256 signed consent receipts ([`packages/consent`](packages/consent)).
 - **Bounded evaluation:** a non-Turing-complete expression language with depth and fuel limits, fuzz-tested.
 - **Supply chain:** pinned CI actions, secret scanning, vulnerability scanning and signed releases.
 
@@ -245,6 +245,7 @@ Contributions are welcome, from fixing a typo to adding a scheme to hardening th
 - Start with the [Contributing guide](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Browse [`good first issue`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22) and [`help wanted`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aopen+is%3Aissue+label%3A%22help+wanted%22).
 - WOCS participants: read the [participant guide](docs/wocs/README.md) and the [labeling rubric](docs/wocs/LABELING.md).
+- Domain terminology: see the [Glossary](docs/glossary.md).
 - Everyone, maintainers included, works from forks, signs off commits (`git commit -s`) and links the issue they resolve.
 
 ## FAQ
