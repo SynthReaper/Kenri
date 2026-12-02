@@ -308,8 +308,89 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 			}
 		}
 		return knownVal(best, used), nil
+	case "count":
+		if len(vals) != 1 {
+			return k3Val{}, fmt.Errorf("count expects 1 list argument")
+		}
+		items, ok := toMemberSlice(vals[0].val)
+		if !ok {
+			return k3Val{}, fmt.Errorf("count expects a list")
+		}
+		return knownVal(int64(len(items)), used), nil
+	case "sum":
+		if len(vals) != 2 {
+			return k3Val{}, fmt.Errorf("sum expects (list, field)")
+		}
+		items, ok := toMemberSlice(vals[0].val)
+		field, fok := vals[1].val.(string)
+		if !ok || !fok {
+			return k3Val{}, fmt.Errorf("sum expects (list, string)")
+		}
+		var total int64
+		for _, m := range items {
+			raw, exists := m[field]
+			if !exists {
+				return unknownVal(used), nil
+			}
+			v, ok := toInt64(raw)
+			if !ok {
+				return k3Val{}, fmt.Errorf("sum field %q must be numeric", field)
+			}
+			total += v
+		}
+		return knownVal(total, used), nil
+	case "any", "all":
+		if len(vals) != 2 {
+			return k3Val{}, fmt.Errorf("%s expects (list, field)", n.op)
+		}
+		items, ok := toMemberSlice(vals[0].val)
+		field, fok := vals[1].val.(string)
+		if !ok || !fok {
+			return k3Val{}, fmt.Errorf("%s expects (list, string)", n.op)
+		}
+		hasUnknown := false
+		for _, m := range items {
+			raw, exists := m[field]
+			if !exists {
+				hasUnknown = true
+				continue
+			}
+			b, ok := raw.(bool)
+			if !ok {
+				return k3Val{}, fmt.Errorf("%s field %q must be bool", n.op, field)
+			}
+			if n.op == "any" && b {
+				return knownVal(true, used), nil
+			}
+			if n.op == "all" && !b {
+				return knownVal(false, used), nil
+			}
+		}
+		if hasUnknown {
+			return unknownVal(used), nil
+		}
+		return knownVal(n.op == "all", used), nil
 	default:
 		return k3Val{}, fmt.Errorf("unknown function %q", n.op)
+	}
+}
+
+func toMemberSlice(v any) ([]map[string]any, bool) {
+	switch s := v.(type) {
+	case []map[string]any:
+		return s, true
+	case []any:
+		out := make([]map[string]any, 0, len(s))
+		for _, item := range s {
+			m, ok := item.(map[string]any)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, m)
+		}
+		return out, true
+	default:
+		return nil, false
 	}
 }
 
