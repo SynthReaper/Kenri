@@ -1,0 +1,323 @@
+package rpfile
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/SynthReaper/Kenri/packages/engine"
+)
+
+// TestCase mirrors a rulepack tests[] entry.
+type TestCase struct {
+	Name   string
+	AsOf   string
+	Given  engine.Inputs
+	Expect string
+}
+
+// Document holds a parsed rulepack and its embedded tests.
+type Document struct {
+	Path     string
+	Rulepack engine.Rulepack
+	Tests    []TestCase
+}
+
+// FindRulepacks walks root for versioned rulepack YAML files (excluding scheme.yaml).
+func FindRulepacks(root string) ([]string, error) {
+	var files []string
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		name := d.Name()
+		if (strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml")) && name != "scheme.yaml" {
+			files = append(files, p)
+		}
+		return nil
+	})
+	return files, err
+}
+
+// Load parses a Kenri rulepack YAML file using a zero-dependency line/indent parser.
+func Load(path string) (*Document, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	doc := &Document{Path: path}
+	lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
+	section := ""
+
+	for idx := 0; idx < len(lines); idx++ {
+		line := stripComment(lines[idx])
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		indent := countIndent(line)
+
+		if indent == 0 {
+			k, v := splitKV(trimmed)
+			switch k {
+			case "schema_version":
+				doc.Rulepack.SchemaVersion, _ = strconv.Atoi(v)
+			case "id":
+				doc.Rulepack.ID = unquote(v)
+			case "version":
+				doc.Rulepack.Version = unquote(v)
+			case "status":
+				doc.Rulepack.Status = unquote(v)
+			case "jurisdiction":
+				doc.Rulepack.Jurisdiction = unquote(v)
+			case "authority":
+				doc.Rulepack.Authority = unquote(v)
+			case "effective", "sources", "inputs", "parameters", "derived", "criteria", "tests":
+				section = k
+			default:
+				section = ""
+			}
+			continue
+		}
+
+		switch section {
+		case "effective":
+			k, v := splitKV(trimmed)
+			if k == "from" {
+				doc.Rulepack.Effective.From = unquote(v)
+			} else if k == "to" && v != "null" && v != "" {
+				s := unquote(v)
+				doc.Rulepack.Effective.To = &s
+			}
+		case "inputs":
+			if strings.HasPrefix(trimmed, "- ") {
+				doc.Rulepack.Inputs = append(doc.Rulepack.Inputs, engine.InputSpec{})
+			}
+			if len(doc.Rulepack.Inputs) > 0 {
+				cur := &doc.Rulepack.Inputs[len(doc.Rulepack.Inputs)-1]
+				k, v := splitKV(strings.TrimPrefix(trimmed, "- "))
+				switch k {
+				case "id":
+					cur.ID = unquote(v)
+				case "type":
+					cur.Type = unquote(v)
+				case "currency":
+					cur.Currency = unquote(v)
+				case "mutable":
+					cur.Mutable = v == "true"
+				case "ask":
+					cur.Ask = unquote(v)
+				case "values":
+					cur.Values = parseInlineList(v)
+				}
+			}
+		case "parameters":
+			if indent == 2 && strings.HasPrefix(trimmed, "- ") {
+				doc.Rulepack.Parameters = append(doc.Rulepack.Parameters, engine.ParameterSpec{})
+			}
+			if len(doc.Rulepack.Parameters) > 0 {
+				cur := &doc.Rulepack.Parameters[len(doc.Rulepack.Parameters)-1]
+				if indent >= 6 && strings.HasPrefix(trimmed, "- ") {
+					cur.Values = append(cur.Values, engine.ParameterValue{})
+				}
+				k, v := splitKV(strings.TrimPrefix(trimmed, "- "))
+				if indent >= 6 && len(cur.Values) > 0 {
+					pv := &cur.Values[len(cur.Values)-1]
+					if k == "from" {
+						pv.From = unquote(v)
+					} else if k == "value" {
+						pv.Value = parseScalar(v)
+					}
+				} else {
+					switch k {
+					case "id":
+						cur.ID = unquote(v)
+					case "type":
+						cur.Type = unquote(v)
+					case "source":
+						cur.Source = unquote(v)
+					case "clause":
+						cur.Clause = unquote(v)
+					}
+				}
+			}
+		case "derived":
+			if strings.HasPrefix(trimmed, "- ") {
+				doc.Rulepack.Derived = append(doc.Rulepack.Derived, engine.DerivedSpec{})
+			}
+			if len(doc.Rulepack.Derived) > 0 {
+				cur := &doc.Rulepack.Derived[len(doc.Rulepack.Derived)-1]
+				k, v := splitKV(strings.TrimPrefix(trimmed, "- "))
+				if k == "id" {
+					cur.ID = unquote(v)
+				} else if k == "expr" {
+					cur.Expr = unquote(v)
+				}
+			}
+		case "criteria":
+			if strings.HasPrefix(trimmed, "- ") {
+				doc.Rulepack.Criteria = append(doc.Rulepack.Criteria, engine.Criterion{})
+			}
+			if len(doc.Rulepack.Criteria) > 0 {
+				cur := &doc.Rulepack.Criteria[len(doc.Rulepack.Criteria)-1]
+				k, v := splitKV(strings.TrimPrefix(trimmed, "- "))
+				switch k {
+				case "id":
+					cur.ID = unquote(v)
+				case "kind":
+					cur.Kind = unquote(v)
+				case "when":
+					cur.When = unquote(v)
+				case "source":
+					cur.Source = unquote(v)
+				case "clause":
+					cur.Clause = unquote(v)
+				case "reason_key":
+					cur.ReasonKey = unquote(v)
+				case "text_key":
+					cur.TextKey = unquote(v)
+				}
+			}
+		case "tests":
+			if indent == 2 && strings.HasPrefix(trimmed, "- ") {
+				doc.Tests = append(doc.Tests, TestCase{Given: engine.Inputs{}})
+			}
+			if len(doc.Tests) > 0 {
+				cur := &doc.Tests[len(doc.Tests)-1]
+				k, v := splitKV(strings.TrimPrefix(trimmed, "- "))
+				if indent >= 6 {
+					cur.Given[k] = parseScalar(v)
+				} else {
+					switch k {
+					case "name":
+						cur.Name = unquote(v)
+					case "as_of":
+						cur.AsOf = unquote(v)
+					case "expect":
+						cur.Expect = unquote(v)
+					}
+				}
+			}
+		}
+	}
+
+	if doc.Rulepack.ID == "" {
+		return nil, fmt.Errorf("%s: missing rulepack id", path)
+	}
+	return doc, nil
+}
+
+// Lint validates structural, citation, and duplicate-ID invariants.
+func Lint(doc *Document) []string {
+	var errs []string
+	rp := doc.Rulepack
+	if rp.SchemaVersion != 1 {
+		errs = append(errs, "schema_version must be 1")
+	}
+	if rp.Effective.From == "" {
+		errs = append(errs, "effective.from is required")
+	}
+	if rp.Effective.To != nil && *rp.Effective.To < rp.Effective.From {
+		errs = append(errs, "effective.to precedes effective.from")
+	}
+	seenInputs := map[string]bool{}
+	for _, in := range rp.Inputs {
+		if seenInputs[in.ID] {
+			errs = append(errs, fmt.Sprintf("duplicate input id %q", in.ID))
+		}
+		seenInputs[in.ID] = true
+	}
+	seenCrit := map[string]bool{}
+	for _, c := range rp.Criteria {
+		if seenCrit[c.ID] {
+			errs = append(errs, fmt.Sprintf("duplicate criterion id %q", c.ID))
+		}
+		seenCrit[c.ID] = true
+		if rp.Status != "draft" && (c.Source == "" || c.Clause == "") {
+			errs = append(errs, fmt.Sprintf("non-draft criterion %q missing source/clause", c.ID))
+		}
+	}
+	if len(doc.Tests) == 0 {
+		errs = append(errs, "at least one test case is required")
+	}
+	return errs
+}
+
+func stripComment(s string) string {
+	inSingle, inDouble := false, false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\'':
+			if !inDouble {
+				inSingle = !inSingle
+			}
+		case '"':
+			if !inSingle {
+				inDouble = !inDouble
+			}
+		case '#':
+			if !inSingle && !inDouble {
+				return s[:i]
+			}
+		}
+	}
+	return s
+}
+
+func countIndent(s string) int {
+	n := 0
+	for n < len(s) && s[n] == ' ' {
+		n++
+	}
+	return n
+}
+
+func splitKV(s string) (string, string) {
+	idx := strings.IndexByte(s, ':')
+	if idx < 0 {
+		return strings.TrimSpace(s), ""
+	}
+	return strings.TrimSpace(s[:idx]), strings.TrimSpace(s[idx+1:])
+}
+
+func unquote(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 && ((s[0] == '"' && s[len(s)-1] == '"') || (s[0] == '\'' && s[len(s)-1] == '\'')) {
+		return s[1 : len(s)-1]
+	}
+	return s
+}
+
+func parseInlineList(s string) []string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "[")
+	s = strings.TrimSuffix(s, "]")
+	if s == "" {
+		return nil
+	}
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		out = append(out, unquote(p))
+	}
+	return out
+}
+
+func parseScalar(v string) any {
+	v = strings.TrimSpace(v)
+	if v == "true" {
+		return true
+	}
+	if v == "false" {
+		return false
+	}
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+		return n
+	}
+	return unquote(v)
+}
