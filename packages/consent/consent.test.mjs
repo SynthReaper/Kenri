@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { encryptVault, decryptVault } from './vault.mjs';
+import { generateReceiptKeyPair, signReceipt, verifyReceipt } from './receipts.mjs';
+import { looksLikeNationalId } from './guard.mjs';
+
+test('vault AES-256-GCM encrypt/decrypt roundtrip and wrong-passphrase rejection', async () => {
+  const profile = { dob: '2007-01-01', annual_family_income: 500000 };
+  const env = await encryptVault('correct-horse-battery-staple', profile, 600_000);
+  assert.equal(env.kdf, 'PBKDF2-HMAC-SHA256');
+  const decoded = await decryptVault('correct-horse-battery-staple', env);
+  assert.deepEqual(decoded, profile);
+  await assert.rejects(() => decryptVault('wrong-passphrase', env));
+});
+
+test('ECDSA P-256 consent receipt sign and verify', async () => {
+  const kp = await generateReceiptKeyPair();
+  const receipt = await signReceipt(kp.privateKey, {
+    purpose: 'eligibility-check',
+    scope: ['dob', 'annual_family_income'],
+    recipient: 'local-wasm',
+    issued_at: '2026-12-02T00:00:00Z',
+  });
+  assert.equal(await verifyReceipt(kp.publicKey, receipt), true);
+  const tampered = { ...receipt, payload: { ...receipt.payload, recipient: 'other' } };
+  assert.equal(await verifyReceipt(kp.publicKey, tampered), false);
+});
+
+test('national identifier guard blocks SSN and Verhoeff-valid Aadhaar', () => {
+  assert.equal(looksLikeNationalId('123-45-6789'), 'US_SSN');
+  assert.equal(looksLikeNationalId('234123412346'), 'IN_AADHAAR');
+  assert.equal(looksLikeNationalId('500000'), null);
+});

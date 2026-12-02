@@ -1,6 +1,7 @@
 go 1.23
 
 use (
+	./apps/api
 	./packages/engine
 	./tools
 )

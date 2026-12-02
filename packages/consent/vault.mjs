@@ -1,0 +1,48 @@
+// ADR-0006: AES-256-GCM vault with PBKDF2-HMAC-SHA256 (>= 600,000 iterations).
+export const MIN_PBKDF2_ITERATIONS = 600_000;
+
+const subtle = () => globalThis.crypto.subtle;
+
+export async function deriveVaultKey(passphrase, saltBytes, iterations = MIN_PBKDF2_ITERATIONS) {
+  if (iterations < MIN_PBKDF2_ITERATIONS) {
+    throw new Error(`PBKDF2 iterations must be >= ${MIN_PBKDF2_ITERATIONS}`);
+  }
+  const baseKey = await subtle().importKey(
+    'raw',
+    new TextEncoder().encode(passphrase),
+    'PBKDF2',
+    false,
+    ['deriveKey'],
+  );
+  return subtle().deriveKey(
+    { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+export async function encryptVault(passphrase, profileObj, iterations = MIN_PBKDF2_ITERATIONS) {
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const nonce = globalThis.crypto.getRandomValues(new Uint8Array(12)); // 96-bit nonce
+  const key = await deriveVaultKey(passphrase, salt, iterations);
+  const plaintext = new TextEncoder().encode(JSON.stringify(profileObj));
+  const ciphertext = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv: nonce }, key, plaintext));
+  return {
+    kdf: 'PBKDF2-HMAC-SHA256',
+    iterations,
+    salt: Buffer.from(salt).toString('base64'),
+    nonce: Buffer.from(nonce).toString('base64'),
+    ciphertext: Buffer.from(ciphertext).toString('base64'),
+  };
+}
+
+export async function decryptVault(passphrase, envelope) {
+  const salt = Uint8Array.from(Buffer.from(envelope.salt, 'base64'));
+  const nonce = Uint8Array.from(Buffer.from(envelope.nonce, 'base64'));
+  const ciphertext = Uint8Array.from(Buffer.from(envelope.ciphertext, 'base64'));
+  const key = await deriveVaultKey(passphrase, salt, envelope.iterations);
+  const plainBuf = await subtle().decrypt({ name: 'AES-GCM', iv: nonce }, key, ciphertext);
+  return JSON.parse(new TextDecoder().decode(plainBuf));
+}
