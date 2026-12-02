@@ -1,0 +1,14 @@
+{
+  "app.tagline": "Deterministic eligibility checker with clause-level legal citations. Everything evaluates locally on your device.",
+  "app.disclaimer": "Eligible means you meet published machine-checkable criteria, never a guarantee of approval.",
+  "app.operator_clear": "Clear Citizen Session",
+  "q.dob": "Date of Birth",
+  "q.income": "Annual Family Income (INR)",
+  "q.category": "Category",
+  "q.enrolled": "Currently Enrolled",
+  "q.as_of": "Evaluation Date (as_of)",
+  "r.income_above_cap": "Annual family income exceeds the scheme limit",
+  "r.age_below_min": "Applicant age is below the minimum requirement",
+  "r.not_enrolled": "Applicant is not currently enrolled in an eligible institution",
+  "v.enrolment_certificate": "Official enrolment certificate from the institution"
+}

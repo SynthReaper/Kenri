@@ -32,6 +32,7 @@ else
   echo "--> skip web checks (pnpm or apps/web/node_modules not present)"
 fi
 
+step scripts/check-i18n.mjs "i18n completeness" node scripts/check-i18n.mjs
 step apps/api/openapi.yaml "openapi check" bash scripts/oasdiff.sh
 step packages/consent/consent.test.mjs "consent tests" node --test packages/consent/consent.test.mjs
 step packages/packet/packet.test.mjs "packet tests" node --test packages/packet/packet.test.mjs
