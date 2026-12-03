@@ -41,5 +41,20 @@ jobs:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          cp vercel.json apps/web/out/vercel.json
+          cat > apps/web/out/vercel.json <<'EOF'
+          {
+            "installCommand": "echo skip",
+            "buildCommand": "echo skip",
+            "outputDirectory": ".",
+            "headers": [
+              {
+                "source": "/(.*)",
+                "headers": [
+                  { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none';" },
+                  { "key": "X-Content-Type-Options", "value": "nosniff" }
+                ]
+              }
+            ]
+          }
+          EOF
           npx vercel deploy apps/web/out --prod --yes --token="$VERCEL_TOKEN"
