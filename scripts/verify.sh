@@ -15,8 +15,8 @@ step() {
 if command -v go >/dev/null 2>&1; then
   for mod in packages/engine tools apps/api apps/monitor; do
     if [ -f "$mod/go.mod" ]; then
-      echo "==> go test $mod"
-      (cd "$mod" && go test -race -cover ./...)
+      echo "==> go vet & test $mod"
+      (cd "$mod" && go vet ./... && go test -race -cover ./...)
     fi
   done
   step packages/engine/cmd/wasm "wasm + budget" bash scripts/wasm-budget.sh
@@ -36,4 +36,6 @@ step scripts/check-i18n.mjs "i18n completeness" node scripts/check-i18n.mjs
 step apps/api/openapi.yaml "openapi check" bash scripts/oasdiff.sh
 step packages/consent/consent.test.mjs "consent tests" node --test packages/consent/consent.test.mjs
 step packages/packet/packet.test.mjs "packet tests" node --test packages/packet/packet.test.mjs
+step packages/sdk-ts/sdk.test.mjs "sdk-ts tests" node --test packages/sdk-ts/sdk.test.mjs
+step apps/web/tests/zero-exfil.test.mjs "web zero-exfil & a11y tests" node --test apps/web/tests/*.test.mjs
 step .github/scripts/wocs-guard.test.js "guard tests" node --test .github/scripts/wocs-guard.test.js

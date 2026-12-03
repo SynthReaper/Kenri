@@ -59,3 +59,16 @@ body {
   text-transform: uppercase;
   transform: rotate(-2deg);
 }
+
+:focus-visible {
+  outline: 3px solid var(--kenri-terracotta);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+}
