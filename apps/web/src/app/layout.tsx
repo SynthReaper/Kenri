@@ -19,6 +19,7 @@ export default function RootLayout({
           httpEquiv="Content-Security-Policy"
           content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data:; base-uri 'none';"
         />
+        <script src="/wasm_exec.js" defer />
       </head>
       <body>{children}</body>
     </html>
