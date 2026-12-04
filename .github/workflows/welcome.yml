@@ -1,0 +1,33 @@
+name: welcome
+on:
+  pull_request_target:
+    types: [opened]
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const isPR = Boolean(context.payload.pull_request);
+            const author = isPR ? context.payload.pull_request.user.login : context.payload.issue.user.login;
+            if (author.endsWith('[bot]')) return;
+            const body = isPR
+              ? `Thanks for opening this PR, @${author}! Please ensure commits are DCO-signed (\`git commit -s\`), \`Closes #<issue>\` is included, and \`make verify\` passes.`
+              : `Thanks for opening this issue, @${author}! If you'd like to work on it, comment with your approach and wait for a maintainer to assign it (see \`docs/wocs/README.md\`).`;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
