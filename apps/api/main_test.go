@@ -25,12 +25,12 @@ func TestAPISchemesFilteringVersionsAndScreen(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &listResp); err != nil {
 		t.Fatal(err)
 	}
-	if len(listResp.Data) != 1 || listResp.Meta["total"] != 1 {
-		t.Fatalf("expected 1 scheme, got %+v", listResp)
+	if len(listResp.Data) != 3 || listResp.Meta["total"] != 3 {
+		t.Fatalf("expected 3 IN scholarship schemes, got %+v", listResp)
 	}
 
 	// 2. Non-matching jurisdiction returns empty list
-	emptyReq := httptest.NewRequest(http.MethodGet, "/v1/schemes?jurisdiction=US", nil)
+	emptyReq := httptest.NewRequest(http.MethodGet, "/v1/schemes?jurisdiction=JP", nil)
 	emptyRec := httptest.NewRecorder()
 	mux.ServeHTTP(emptyRec, emptyReq)
 	if emptyRec.Code != http.StatusOK {
