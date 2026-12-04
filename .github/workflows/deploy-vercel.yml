@@ -43,6 +43,7 @@ jobs:
         run: |
           cat > apps/web/out/vercel.json <<'EOF'
           {
+            "framework": null,
             "installCommand": "echo skip",
             "buildCommand": "echo skip",
             "outputDirectory": ".",
