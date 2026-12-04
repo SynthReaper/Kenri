@@ -46,3 +46,15 @@ export async function decryptVault(passphrase, envelope) {
   const plainBuf = await subtle().decrypt({ name: 'AES-GCM', iv: nonce }, key, ciphertext);
   return JSON.parse(new TextDecoder().decode(plainBuf));
 }
+
+// #68: WebAuthn PRF key-derivation option (32-byte PRF output -> HKDF/AES-256-GCM).
+export async function deriveVaultKeyFromPRF(prfOutputBytes, saltBytes) {
+  const baseKey = await subtle().importKey('raw', prfOutputBytes, 'HKDF', false, ['deriveKey']);
+  return subtle().deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: saltBytes, info: new TextEncoder().encode('kenri-vault-v1') },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}

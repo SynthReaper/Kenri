@@ -25,10 +25,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
-      - name: Build Go WASM into apps/web/public
+      - name: Build Go WASM and rulepack bundle into apps/web/public
         run: |
           GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o apps/web/public/kenri.wasm ./packages/engine/cmd/wasm
           cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" apps/web/public/wasm_exec.js || cp "$(go env GOROOT)/misc/wasm/wasm_exec.js" apps/web/public/wasm_exec.js
+          (cd tools && go run ./bundle ../rulepacks) > apps/web/public/bundle.json
       - name: Build static Next.js export
         run: |
           corepack enable

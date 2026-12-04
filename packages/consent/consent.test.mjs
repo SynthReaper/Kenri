@@ -4,6 +4,7 @@ import { encryptVault, decryptVault } from './vault.mjs';
 import { generateReceiptKeyPair, signReceipt, verifyReceipt } from './receipts.mjs';
 import { looksLikeNationalId } from './guard.mjs';
 import { MockClaimProvider, computeDecisionAssurance } from './claims.mjs';
+import { generateECDHKeyPair, encryptForRecipient, decryptFromSender } from './sharing.mjs';
 
 test('vault AES-256-GCM encrypt/decrypt roundtrip and wrong-passphrase rejection', async () => {
   const profile = { dob: '2007-01-01', annual_family_income: 500000 };
@@ -46,4 +47,13 @@ test('MockClaimProvider verifies receipt and computeDecisionAssurance uses weake
   assert.equal(claims[0].provenance, 'issuer_verified');
   assert.equal(computeDecisionAssurance(['issuer_verified', 'issuer_verified']), 'verified');
   assert.equal(computeDecisionAssurance(['issuer_verified', 'self_declared']), 'self_declared');
+});
+
+test('ECDH P-256 + AES-GCM recipient-bound receipt sharing', async () => {
+  const sender = await generateECDHKeyPair();
+  const recipient = await generateECDHKeyPair();
+  const receipt = { purpose: 'share', scope: ['dob'], recipient: 'ngo-1' };
+  const env = await encryptForRecipient(sender.privateKey, recipient.publicKey, receipt);
+  const dec = await decryptFromSender(recipient.privateKey, sender.publicKey, env);
+  assert.deepEqual(dec, receipt);
 });

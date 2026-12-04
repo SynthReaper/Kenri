@@ -1,0 +1,11 @@
+id: eu.erasmus-plus
+jurisdiction: EU
+authority: European Commission (DG EAC)
+names:
+  en: Erasmus+ Student Mobility Grant
+categories:
+  - scholarship
+  - mobility
+official_url: https://erasmus-plus.ec.europa.eu/
+languages:
+  - en

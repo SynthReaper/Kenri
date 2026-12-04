@@ -1,0 +1,11 @@
+id: uk.universal-credit
+jurisdiction: UK
+authority: Department for Work and Pensions (UK)
+names:
+  en: Universal Credit (Baseline)
+categories:
+  - welfare
+  - housing
+official_url: https://www.gov.uk/universal-credit/eligibility
+languages:
+  - en

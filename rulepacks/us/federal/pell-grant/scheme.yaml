@@ -1,0 +1,11 @@
+id: us.federal.pell-grant
+jurisdiction: US
+authority: U.S. Department of Education (Federal Student Aid)
+names:
+  en: Federal Pell Grant
+categories:
+  - scholarship
+  - education
+official_url: https://studentaid.gov/understand-aid/types/grants/pell
+languages:
+  - en

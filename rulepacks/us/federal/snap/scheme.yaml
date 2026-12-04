@@ -1,0 +1,11 @@
+id: us.federal.snap
+jurisdiction: US
+authority: USDA Food and Nutrition Service
+names:
+  en: Supplemental Nutrition Assistance Program (SNAP)
+categories:
+  - welfare
+  - food
+official_url: https://www.fns.usda.gov/snap/recipient/eligibility
+languages:
+  - en

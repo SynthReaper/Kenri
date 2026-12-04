@@ -1,0 +1,78 @@
+schema_version: 1
+id: in.central.csss
+version: 0.1.0
+status: draft
+jurisdiction: IN
+authority: "Department of Higher Education, Ministry of Education (India)"
+effective:
+  from: 2026-01-01
+  to: null
+review_due: 2027-01-01
+sources:
+  - id: notif
+    title: "Official guidelines"
+    url: "https://scholarships.gov.in/"
+    retrieved: 2026-12-04
+inputs:
+  - id: annual_family_income
+    type: money
+    currency: INR
+    pii: personal
+    mutable: true
+    ask: q.income
+  - id: enrolled
+    type: bool
+    mutable: true
+    ask: q.enrolled
+  - id: percentage_12th
+    type: int
+    mutable: false
+    ask: q.percentage_12th
+parameters:
+  - id: income_cap
+    type: money
+    currency: INR
+    values:
+      - from: 2026-01-01
+        value: 450000
+    source: notif
+    clause: "2(ii)"
+criteria:
+  - id: income-cap
+    kind: exclude
+    when: "annual_family_income > income_cap"
+    source: notif
+    clause: "2(ii)"
+    reason_key: r.income_above_cap
+  - id: enrolled
+    kind: require
+    when: "enrolled"
+    source: notif
+    clause: "1(a)"
+    reason_key: r.not_enrolled
+  - id: merit-percentile
+    kind: require
+    when: "percentage_12th >= 80"
+    source: notif
+    clause: "2(i)"
+    reason_key: r.below_merit
+  - id: supporting-docs
+    kind: verify
+    text_key: v.enrolment_certificate
+    source: notif
+    clause: "2(a)"
+tests:
+  - name: at cap is eligible
+    as_of: 2026-06-01
+    given:
+      annual_family_income: 450000
+      percentage_12th: 85
+      enrolled: true
+    expect: eligible
+  - name: one unit over is ineligible
+    as_of: 2026-06-01
+    given:
+      annual_family_income: 450001
+      percentage_12th: 85
+      enrolled: true
+    expect: ineligible

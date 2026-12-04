@@ -1,0 +1,66 @@
+schema_version: 1
+id: us.federal.pell-grant
+version: 0.1.0
+status: draft
+jurisdiction: US
+authority: "U.S. Department of Education (Federal Student Aid)"
+effective:
+  from: 2026-01-01
+  to: null
+review_due: 2027-01-01
+sources:
+  - id: notif
+    title: "Official guidelines"
+    url: "https://studentaid.gov/understand-aid/types/grants/pell"
+    retrieved: 2026-12-04
+inputs:
+  - id: annual_family_income
+    type: money
+    currency: USD
+    pii: personal
+    mutable: true
+    ask: q.income
+  - id: enrolled
+    type: bool
+    mutable: true
+    ask: q.enrolled
+parameters:
+  - id: income_cap
+    type: money
+    currency: USD
+    values:
+      - from: 2026-01-01
+        value: 60000
+    source: notif
+    clause: "HEA-401"
+criteria:
+  - id: income-cap
+    kind: exclude
+    when: "annual_family_income > income_cap"
+    source: notif
+    clause: "HEA-401"
+    reason_key: r.income_above_cap
+  - id: enrolled
+    kind: require
+    when: "enrolled"
+    source: notif
+    clause: "1(a)"
+    reason_key: r.not_enrolled
+  - id: supporting-docs
+    kind: verify
+    text_key: v.enrolment_certificate
+    source: notif
+    clause: "2(a)"
+tests:
+  - name: at cap is eligible
+    as_of: 2026-06-01
+    given:
+      annual_family_income: 60000
+      enrolled: true
+    expect: eligible
+  - name: one unit over is ineligible
+    as_of: 2026-06-01
+    given:
+      annual_family_income: 60001
+      enrolled: true
+    expect: ineligible

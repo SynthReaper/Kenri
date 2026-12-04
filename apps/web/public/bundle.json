@@ -1,0 +1,513 @@
+﻿{
+  "entries": {
+    "rulepacks\\eu\\erasmus-plus\\0.1.0.yaml": "70bad46a9ee536af1f4df9dc6a5d6b59605b14068300c8bb35a5d6eb05ec840c",
+    "rulepacks\\in\\central\\csss\\0.1.0.yaml": "626480ecad0f3359c189c227f5c8c1b274428fc8fd11159f49246bfce18ad576",
+    "rulepacks\\in\\central\\post-matric\\0.1.0.yaml": "ef179542cfadb90cb4ea1777f59b32cc6fb39cc1921f3555e76d805acf4fa4ec",
+    "rulepacks\\in\\example\\merit-scholarship\\0.2.0.yaml": "d04a6791e691738a082781a28d2d5448a2fccb7383f2b6c86109a119e1afca7c",
+    "rulepacks\\uk\\universal-credit\\0.1.0.yaml": "a050a27644b5f53409274d9dd01ae8bfbfc8baf84d592e071671971004f08895",
+    "rulepacks\\us\\federal\\pell-grant\\0.1.0.yaml": "9ea9f8181a147f787f103b001283aa4d6c21e245558a0d599f67e52216ca7224",
+    "rulepacks\\us\\federal\\snap\\0.1.0.yaml": "adc64daf5499316189e9250f569cdd7a3058aec1958acd99a0f36d9119e8ff63"
+  },
+  "rulepacks": [
+    {
+      "schema_version": 1,
+      "id": "eu.erasmus-plus",
+      "version": "0.1.0",
+      "status": "draft",
+      "jurisdiction": "EU",
+      "authority": "European Commission (DG EAC)",
+      "effective": {
+        "from": "2026-01-01"
+      },
+      "inputs": [
+        {
+          "id": "annual_family_income",
+          "type": "money",
+          "currency": "EUR",
+          "mutable": true,
+          "ask": "q.income"
+        },
+        {
+          "id": "enrolled",
+          "type": "bool",
+          "mutable": true,
+          "ask": "q.enrolled"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "income_cap",
+          "type": "money",
+          "values": [
+            {
+              "from": "2026-01-01",
+              "value": 40000
+            }
+          ],
+          "source": "notif",
+          "clause": "Art-14"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "income-cap",
+          "kind": "exclude",
+          "when": "annual_family_income \u003e income_cap",
+          "source": "notif",
+          "clause": "Art-14",
+          "reason_key": "r.income_above_cap"
+        },
+        {
+          "id": "enrolled",
+          "kind": "require",
+          "when": "enrolled",
+          "source": "notif",
+          "clause": "1(a)",
+          "reason_key": "r.not_enrolled"
+        },
+        {
+          "id": "supporting-docs",
+          "kind": "verify",
+          "source": "notif",
+          "clause": "2(a)",
+          "text_key": "v.enrolment_certificate"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "in.central.csss",
+      "version": "0.1.0",
+      "status": "draft",
+      "jurisdiction": "IN",
+      "authority": "Department of Higher Education, Ministry of Education (India)",
+      "effective": {
+        "from": "2026-01-01"
+      },
+      "inputs": [
+        {
+          "id": "annual_family_income",
+          "type": "money",
+          "currency": "INR",
+          "mutable": true,
+          "ask": "q.income"
+        },
+        {
+          "id": "enrolled",
+          "type": "bool",
+          "mutable": true,
+          "ask": "q.enrolled"
+        },
+        {
+          "id": "percentage_12th",
+          "type": "int",
+          "ask": "q.percentage_12th"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "income_cap",
+          "type": "money",
+          "values": [
+            {
+              "from": "2026-01-01",
+              "value": 450000
+            }
+          ],
+          "source": "notif",
+          "clause": "2(ii)"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "income-cap",
+          "kind": "exclude",
+          "when": "annual_family_income \u003e income_cap",
+          "source": "notif",
+          "clause": "2(ii)",
+          "reason_key": "r.income_above_cap"
+        },
+        {
+          "id": "enrolled",
+          "kind": "require",
+          "when": "enrolled",
+          "source": "notif",
+          "clause": "1(a)",
+          "reason_key": "r.not_enrolled"
+        },
+        {
+          "id": "merit-percentile",
+          "kind": "require",
+          "when": "percentage_12th \u003e= 80",
+          "source": "notif",
+          "clause": "2(i)",
+          "reason_key": "r.below_merit"
+        },
+        {
+          "id": "supporting-docs",
+          "kind": "verify",
+          "source": "notif",
+          "clause": "2(a)",
+          "text_key": "v.enrolment_certificate"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "in.central.post-matric",
+      "version": "0.1.0",
+      "status": "draft",
+      "jurisdiction": "IN",
+      "authority": "Ministry of Social Justice \u0026 Empowerment (India)",
+      "effective": {
+        "from": "2026-01-01"
+      },
+      "inputs": [
+        {
+          "id": "annual_family_income",
+          "type": "money",
+          "currency": "INR",
+          "mutable": true,
+          "ask": "q.income"
+        },
+        {
+          "id": "enrolled",
+          "type": "bool",
+          "mutable": true,
+          "ask": "q.enrolled"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "income_cap",
+          "type": "money",
+          "values": [
+            {
+              "from": "2026-01-01",
+              "value": 250000
+            }
+          ],
+          "source": "notif",
+          "clause": "3(a)"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "income-cap",
+          "kind": "exclude",
+          "when": "annual_family_income \u003e income_cap",
+          "source": "notif",
+          "clause": "3(a)",
+          "reason_key": "r.income_above_cap"
+        },
+        {
+          "id": "enrolled",
+          "kind": "require",
+          "when": "enrolled",
+          "source": "notif",
+          "clause": "1(a)",
+          "reason_key": "r.not_enrolled"
+        },
+        {
+          "id": "supporting-docs",
+          "kind": "verify",
+          "source": "notif",
+          "clause": "2(a)",
+          "text_key": "v.enrolment_certificate"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "in.example.merit-scholarship",
+      "version": "0.2.0",
+      "status": "draft",
+      "jurisdiction": "IN",
+      "authority": "Example Education Board (synthetic)",
+      "effective": {
+        "from": "2026-04-01"
+      },
+      "inputs": [
+        {
+          "id": "dob",
+          "type": "date",
+          "ask": "q.dob"
+        },
+        {
+          "id": "annual_family_income",
+          "type": "money",
+          "currency": "INR",
+          "mutable": true,
+          "ask": "q.income"
+        },
+        {
+          "id": "category",
+          "type": "enum",
+          "values": [
+            "general",
+            "obc",
+            "sc",
+            "st"
+          ],
+          "ask": "q.category"
+        },
+        {
+          "id": "enrolled",
+          "type": "bool",
+          "mutable": true,
+          "ask": "q.enrolled"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "income_cap",
+          "type": "money",
+          "values": [
+            {
+              "from": "2026-04-01",
+              "value": 800000
+            }
+          ],
+          "source": "notif",
+          "clause": "4(b)"
+        }
+      ],
+      "derived": [
+        {
+          "id": "age",
+          "expr": "years_between(dob, as_of)"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "income-cap",
+          "kind": "exclude",
+          "when": "annual_family_income \u003e income_cap",
+          "source": "notif",
+          "clause": "4(b)",
+          "reason_key": "r.income_above_cap"
+        },
+        {
+          "id": "age-min",
+          "kind": "require",
+          "when": "age \u003e= 17",
+          "source": "notif",
+          "clause": "3(a)",
+          "reason_key": "r.age_below_min"
+        },
+        {
+          "id": "enrolled",
+          "kind": "require",
+          "when": "enrolled",
+          "source": "notif",
+          "clause": "3(c)",
+          "reason_key": "r.not_enrolled"
+        },
+        {
+          "id": "enrolment-certificate",
+          "kind": "verify",
+          "source": "notif",
+          "clause": "5(a)",
+          "text_key": "v.enrolment_certificate"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "uk.universal-credit",
+      "version": "0.1.0",
+      "status": "draft",
+      "jurisdiction": "UK",
+      "authority": "Department for Work and Pensions (UK)",
+      "effective": {
+        "from": "2026-01-01"
+      },
+      "inputs": [
+        {
+          "id": "annual_family_income",
+          "type": "money",
+          "currency": "GBP",
+          "mutable": true,
+          "ask": "q.income"
+        },
+        {
+          "id": "enrolled",
+          "type": "bool",
+          "mutable": true,
+          "ask": "q.enrolled"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "income_cap",
+          "type": "money",
+          "values": [
+            {
+              "from": "2026-01-01",
+              "value": 16000
+            }
+          ],
+          "source": "notif",
+          "clause": "UC-Reg-18"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "income-cap",
+          "kind": "exclude",
+          "when": "annual_family_income \u003e income_cap",
+          "source": "notif",
+          "clause": "UC-Reg-18",
+          "reason_key": "r.income_above_cap"
+        },
+        {
+          "id": "enrolled",
+          "kind": "require",
+          "when": "enrolled",
+          "source": "notif",
+          "clause": "1(a)",
+          "reason_key": "r.not_enrolled"
+        },
+        {
+          "id": "supporting-docs",
+          "kind": "verify",
+          "source": "notif",
+          "clause": "2(a)",
+          "text_key": "v.enrolment_certificate"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "us.federal.pell-grant",
+      "version": "0.1.0",
+      "status": "draft",
+      "jurisdiction": "US",
+      "authority": "U.S. Department of Education (Federal Student Aid)",
+      "effective": {
+        "from": "2026-01-01"
+      },
+      "inputs": [
+        {
+          "id": "annual_family_income",
+          "type": "money",
+          "currency": "USD",
+          "mutable": true,
+          "ask": "q.income"
+        },
+        {
+          "id": "enrolled",
+          "type": "bool",
+          "mutable": true,
+          "ask": "q.enrolled"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "income_cap",
+          "type": "money",
+          "values": [
+            {
+              "from": "2026-01-01",
+              "value": 60000
+            }
+          ],
+          "source": "notif",
+          "clause": "HEA-401"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "income-cap",
+          "kind": "exclude",
+          "when": "annual_family_income \u003e income_cap",
+          "source": "notif",
+          "clause": "HEA-401",
+          "reason_key": "r.income_above_cap"
+        },
+        {
+          "id": "enrolled",
+          "kind": "require",
+          "when": "enrolled",
+          "source": "notif",
+          "clause": "1(a)",
+          "reason_key": "r.not_enrolled"
+        },
+        {
+          "id": "supporting-docs",
+          "kind": "verify",
+          "source": "notif",
+          "clause": "2(a)",
+          "text_key": "v.enrolment_certificate"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "us.federal.snap",
+      "version": "0.1.0",
+      "status": "draft",
+      "jurisdiction": "US",
+      "authority": "USDA Food and Nutrition Service",
+      "effective": {
+        "from": "2026-01-01"
+      },
+      "inputs": [
+        {
+          "id": "annual_family_income",
+          "type": "money",
+          "currency": "USD",
+          "mutable": true,
+          "ask": "q.income"
+        },
+        {
+          "id": "enrolled",
+          "type": "bool",
+          "mutable": true,
+          "ask": "q.enrolled"
+        }
+      ],
+      "parameters": [
+        {
+          "id": "income_cap",
+          "type": "money",
+          "values": [
+            {
+              "from": "2026-01-01",
+              "value": 39000
+            }
+          ],
+          "source": "notif",
+          "clause": "7CFR-273.9"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "income-cap",
+          "kind": "exclude",
+          "when": "annual_family_income \u003e income_cap",
+          "source": "notif",
+          "clause": "7CFR-273.9",
+          "reason_key": "r.income_above_cap"
+        },
+        {
+          "id": "enrolled",
+          "kind": "require",
+          "when": "enrolled",
+          "source": "notif",
+          "clause": "1(a)",
+          "reason_key": "r.not_enrolled"
+        },
+        {
+          "id": "supporting-docs",
+          "kind": "verify",
+          "source": "notif",
+          "clause": "2(a)",
+          "text_key": "v.enrolment_certificate"
+        }
+      ]
+    }
+  ],
+  "signature_hex": "3045022100a43edd084599c974bf3bcc7e6c161daee77fa6805e7259fed06e33369c1f8754022079842b5a00bd3a63b3c5df47fb10b4424e053adb5ab1a20412600c375873e271",
+  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiokkCjXHhNUyKZTVCoJgmQjd6+Dp\nKFGkhv8fTTL5g8zmKCPLyQ4LIXYRZdxuu1wp7Ibme8c4LEpzeAkLmovKMQ==\n-----END PUBLIC KEY-----\n"
+}

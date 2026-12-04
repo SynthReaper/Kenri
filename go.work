@@ -3,6 +3,7 @@ go 1.23
 use (
 	./apps/api
 	./apps/monitor
+	./apps/worker-packet
 	./packages/engine
 	./tools
 )

@@ -1,0 +1,8 @@
+{
+  "name": "Kenri (権利) — Local-First Eligibility Engine",
+  "short_name": "Kenri",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fff8f5",
+  "theme_color": "#cb4914"
+}

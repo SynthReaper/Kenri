@@ -1,0 +1,14 @@
+{
+  "app.tagline": "Verificador determinista de elegibilidad con citas legales. Todo se evalúa localmente en tu dispositivo.",
+  "app.disclaimer": "Ser elegible significa cumplir los criterios publicados, nunca es garantía de aprobación.",
+  "app.operator_clear": "Limpiar sesión ciudadana",
+  "q.dob": "Fecha de nacimiento",
+  "q.income": "Ingreso familiar anual",
+  "q.category": "Categoría",
+  "q.enrolled": "Actualmente inscrito",
+  "q.as_of": "Fecha de evaluación",
+  "r.income_above_cap": "El ingreso familiar anual supera el límite del programa",
+  "r.age_below_min": "La edad del solicitante es menor al mínimo requerido",
+  "r.not_enrolled": "El solicitante no está inscrito actualmente en una institución elegible",
+  "v.enrolment_certificate": "Certificado oficial de inscripción de la institución"
+}
