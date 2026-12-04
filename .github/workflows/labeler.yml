@@ -7,10 +7,41 @@ permissions:
   contents: read
   pull-requests: write
 
+env:
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   label:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/labeler@8558fd74291d67161a8a78ce36a881fa63b766a9 # v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          configuration-path: .github/labeler.yml
+          persist-credentials: false
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const fs = require('fs');
+            const prNumber = context.payload.pull_request.number;
+            const author = context.payload.pull_request.user.login.toLowerCase();
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner: context.repo.owner, repo: context.repo.repo, pull_number: prNumber, per_page: 100
+            });
+            const labels = new Set();
+            for (const f of files) {
+              const p = f.filename;
+              if (p.startsWith('packages/engine/') || p.startsWith('tools/') || p.startsWith('spec/')) labels.add('area/engine');
+              if (p.startsWith('apps/web/') || p.startsWith('packages/consent/')) labels.add('area/web');
+              if (p.startsWith('packages/packet/') || p.startsWith('packages/form-templates/')) labels.add('area/packet');
+              if (p.startsWith('apps/api/') || p.startsWith('packages/sdk-')) labels.add('area/api');
+              if (p.startsWith('apps/monitor/')) labels.add('area/monitor');
+              if (p.startsWith('rulepacks/')) labels.add('area/rulepacks');
+              if (p.startsWith('docs/') || p.endsWith('.md')) labels.add('area/docs');
+              if (p.startsWith('.github/') || p.startsWith('scripts/') || p === 'Makefile' || p === 'vercel.json') labels.add('area/ci');
+            }
+            const coi = JSON.parse(fs.readFileSync('.github/coi.json', 'utf8')).handles.map(h => h.toLowerCase());
+            if (!coi.includes(author) && !author.endsWith('[bot]')) labels.add('wocs');
+            if (labels.size > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: prNumber, labels: [...labels]
+              });
+            }
