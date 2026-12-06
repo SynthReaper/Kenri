@@ -20,4 +20,4 @@ A single unsigned JSON bundle simplifies delivery for a preview. It expands asse
 
 The [bundle CLI](../../tools/bundle/main.go) can sign a digest map with a newly generated key. Its verification step currently checks the signature on the entries. The CLI does not establish a stable publisher trust root or verify the embedded rulepacks against those entries.
 
-The public [asset builder](../../scripts/build-web-assets.mjs) publishes an explicit set of JSON rulepacks and trusts the HTTPS origin to deliver it. The [WASM test](../../apps/web/tests/wasm-preview.test.mjs) verifies behavior of the exported files. End-to-end payload verification, pinned publisher keys and release signing are future work.
+The public [asset builder](../../scripts/build-web-assets.mjs) publishes one selected JSON rulepack and trusts the HTTPS origin to deliver it. The [WASM test](../../apps/web/tests/wasm-preview.test.mjs) verifies behavior of the exported files. End-to-end payload verification, pinned publisher keys and release signing are future work.

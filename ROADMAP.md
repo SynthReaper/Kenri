@@ -6,7 +6,7 @@ Kenri's next release milestone is a reviewed eligibility checker that someone el
 
 | Area | Current state |
 | --- | --- |
-| Public preview | A benefits directory across six regions and draft browser checks for the UK free TV Licence, Help to Save, and the Canadian Dental Care Plan. Guide-only entries link to the issuing authority. |
+| Public preview | One UK TV Licensing rulepack, a blank browser questionnaire, condition-level results and official next steps. The pack is a draft awaiting a jurisdiction reviewer. |
 | Rules engine | Go and WebAssembly evaluation, missing-input handling, checked-in conformance cases and rulepack tooling. |
 | Build and repository | Static export, automated rulepack and WASM checks, deployment configuration and WOCS review automation. Hosted configuration is an operational task for maintainers. |
 | Companion components | A separate Go API, monitoring primitives, consent and packet libraries, and packet-worker scaffolding. |

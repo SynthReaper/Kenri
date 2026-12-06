@@ -2,7 +2,7 @@
 
 ## Scope and assets
 
-The public directory loads from its hosting origin. When a person opens a private check, the browser fetches a bundle of selected rulepacks and Go WebAssembly, then evaluates the answers in the tab. Official links go to the chosen program's issuing authority without form values.
+The public preview loads HTML, JavaScript, a rulepack and Go WebAssembly from its hosting origin. A person enters their age and Pension Credit answers in a tab. The Go evaluator receives those answers locally and returns a result. Choosing the official link opens TV Licensing guidance. The click carries no form values.
 
 Protect three things in this flow: the confidentiality of answers, the integrity of the published rule and engine, and the ability to reach official guidance when evaluation is unavailable. The build and GitHub review process are part of the integrity boundary.
 

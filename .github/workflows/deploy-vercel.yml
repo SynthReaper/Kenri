@@ -6,11 +6,8 @@ on:
     paths:
       - "apps/web/**"
       - "packages/engine/**"
-      - "rulepacks/**"
+      - "rulepacks/uk/tv-licensing/**"
       - "scripts/build-web-assets.mjs"
-      - "scripts/configure-workspace-host.mjs"
-      - "supabase/**"
-      - ".github/workflows/deploy-vercel.yml"
       - "tools/**"
       - "go.work"
       - "vercel.json"
@@ -26,19 +23,9 @@ env:
   GIT_DEFAULT_HASH: sha256
 
 jobs:
-  verify-database:
-    if: ${{ github.ref == 'refs/heads/main' && vars.VERCEL_ENABLED == 'true' }}
-    uses: ./.github/workflows/workspace-db.yml
-
   deploy:
-    needs: verify-database
     if: ${{ github.ref == 'refs/heads/main' && vars.VERCEL_ENABLED == 'true' }}
     runs-on: ubuntu-latest
-    environment: production
-    env:
-      WORKSPACE_ENABLED: ${{ vars.WORKSPACE_ENABLED }}
-      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.WORKSPACE_ENABLED == 'true' && secrets.SUPABASE_PUBLISHABLE_KEY || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
@@ -47,31 +34,17 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
-      - name: Verify workspace configuration and GitHub sign-in
-        if: env.WORKSPACE_ENABLED == 'true'
-        env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: node scripts/configure-workspace-host.mjs --verify-auth
       - name: Build static Next.js export
         run: |
           npm install --global pnpm@11.10.0
           pnpm --dir apps/web install --frozen-lockfile --ignore-scripts
           pnpm --dir apps/web build
           pnpm --dir apps/web test
-      - name: Prepare the host configuration
-        env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: node scripts/configure-workspace-host.mjs
-      - name: Apply Supabase migrations
-        if: env.WORKSPACE_ENABLED == 'true'
-        env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          PGSSLROOTCERT: ${{ github.workspace }}/supabase/supabase-prod-ca-2021.crt
-        run: npx --yes supabase@2.72.7 db push --db-url "$SUPABASE_DB_URL"
       - name: Deploy to Vercel
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          npx --yes vercel@59.11.7 deploy apps/web/out --prod --yes --token="$VERCEL_TOKEN"
+          cp vercel.json apps/web/out/vercel.json
+          npx vercel deploy apps/web/out --prod --yes --token="$VERCEL_TOKEN"

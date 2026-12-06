@@ -43,7 +43,5 @@ export async function ensureWasmEngine(): Promise<boolean> {
       return false;
     }
   })();
-  const ready = await wasmReady;
-  if (!ready) wasmReady = null;
-  return ready;
+  return wasmReady;
 }

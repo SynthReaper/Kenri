@@ -2,6 +2,8 @@ name: welcome
 on:
   pull_request_target:
     types: [opened]
+  issues:
+    types: [opened]
 
 permissions:
   issues: write
@@ -16,9 +18,12 @@ jobs:
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
-            const pr = context.payload.pull_request;
-            if (pr.user.type === 'Bot' || !['FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR'].includes(pr.author_association)) return;
-            const body = 'Link the issue with `Closes #<issue>`, sign off your commits with `git commit -s`, and run `node scripts/verify.mjs`.';
+            const isPR = Boolean(context.payload.pull_request);
+            const author = isPR ? context.payload.pull_request.user.login : context.payload.issue.user.login;
+            if (author.endsWith('[bot]')) return;
+            const body = isPR
+              ? `Thanks for opening this PR, @${author}! Link your issue with \`Closes #<issue>\`, sign off your commits with \`git commit -s\`, and run \`node scripts/verify.mjs\`.`
+              : `Thanks for opening this issue, @${author}! If you'd like to work on it, comment with your approach and wait for a maintainer to assign it (see \`docs/wocs/README.md\`).`;
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,

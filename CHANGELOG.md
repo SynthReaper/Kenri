@@ -7,13 +7,10 @@ Significant user-facing changes belong here. Release entries should use the rele
 ### Added
 
 - A UK free TV Licence preview backed by official age and Pension Credit guidance, with a draft rulepack and a direct link to the issuing authority.
-- A searchable public benefits directory with program pages, dated official updates, and source-backed Help to Save and Canadian Dental Care Plan checks.
 - Verification for the shipped JSON rulepack and WebAssembly engine, rulepack mutation tests and relative Markdown paths.
 - An illustrated README, contributor and security guides, and operating references for maintaining and reviewing the project.
 
 ### Changed
-
-- Redesigned the homepage, directory, program pages and eligibility checker. Directory filters can be shared by URL, and the checker offers explicit unsure responses, answer progress and a retry state.
 
 - The form begins blank, evaluates answers in the browser, explains missing information and clears answers on request. The checker disables evaluation after the pack's review date.
 - The static build generates its required files from the repository and uses the runtime from the same Go toolchain.

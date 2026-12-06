@@ -27,6 +27,3 @@ documents remain subject to their own copyright and reuse terms; Kenri links
 to and cites them but does not relicense them. Third-party code dependencies
 are listed in each module's go.mod and in the generated SBOM attached to each
 release, and remain under their respective licenses.
-
-Bundled Fraunces and Manrope fonts are distributed under the SIL Open Font
-License 1.1. Their license notices are included under apps/web/public/fonts/.

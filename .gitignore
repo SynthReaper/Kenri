@@ -3,7 +3,6 @@ private_docs/
 
 # Dependencies & caches
 node_modules/
-/supabase/.temp/
 .pnpm-store/
 __pycache__/
 .venv/
@@ -19,7 +18,6 @@ coverage/
 *.wasm.gz
 /apps/web/public/kenri-wasm-runtime.js
 /apps/web/public/tv-licence.json
-/apps/web/public/checks.json
 *.tsbuildinfo
 
 # Environment & secrets
