@@ -1,0 +1,97 @@
+schema_version: 1
+id: ca.federal.dental-care
+version: 0.1.0
+status: draft
+jurisdiction: CA
+authority: Government of Canada
+effective:
+  from: 2026-12-06
+  to: null
+review_due: 2027-03-06
+sources:
+  - id: official
+    title: "Canadian Dental Care Plan eligibility"
+    url: "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/qualify.html"
+    retrieved: 2026-12-06
+inputs:
+  - id: no_private_coverage
+    type: bool
+  - id: retired_pension_exception
+    type: bool
+  - id: tax_returns_filed
+    type: bool
+  - id: income_below_limit
+    type: bool
+  - id: tax_residency
+    type: bool
+criteria:
+  - id: private-coverage
+    kind: require
+    when: "no_private_coverage or retired_pension_exception"
+    source: official
+    clause: "Requirement 1"
+  - id: tax-returns
+    kind: require
+    when: "tax_returns_filed"
+    source: official
+    clause: "Requirement 2"
+  - id: income
+    kind: require
+    when: "income_below_limit"
+    source: official
+    clause: "Requirement 3"
+  - id: tax-residency
+    kind: require
+    when: "tax_residency"
+    source: official
+    clause: "Requirement 4"
+tests:
+  - name: Meets all four conditions
+    as_of: 2026-12-06
+    given:
+      no_private_coverage: true
+      tax_returns_filed: true
+      income_below_limit: true
+      tax_residency: true
+    expect: eligible
+  - name: Retired pension exception applies
+    as_of: 2026-12-06
+    given:
+      no_private_coverage: false
+      retired_pension_exception: true
+      tax_returns_filed: true
+      income_below_limit: true
+      tax_residency: true
+    expect: eligible
+  - name: Private coverage without an exception
+    as_of: 2026-12-06
+    given:
+      no_private_coverage: false
+      retired_pension_exception: false
+      tax_returns_filed: true
+      income_below_limit: true
+      tax_residency: true
+    expect: ineligible
+  - name: Adjusted income meets or exceeds the limit
+    as_of: 2026-12-06
+    given:
+      no_private_coverage: true
+      tax_returns_filed: true
+      income_below_limit: false
+      tax_residency: true
+    expect: ineligible
+  - name: Tax filing answer left blank
+    as_of: 2026-12-06
+    given:
+      no_private_coverage: true
+      income_below_limit: true
+      tax_residency: true
+    expect: needs_info
+  - name: Canadian tax residency condition fails
+    as_of: 2026-12-06
+    given:
+      no_private_coverage: true
+      tax_returns_filed: true
+      income_below_limit: true
+      tax_residency: false
+    expect: ineligible

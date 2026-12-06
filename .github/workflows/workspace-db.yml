@@ -1,0 +1,35 @@
+name: Workspace database
+on:
+  workflow_call:
+  pull_request:
+    paths: ["supabase/**", ".github/workflows/workspace-db.yml"]
+  push:
+    branches: [main]
+    paths: ["supabase/**", ".github/workflows/workspace-db.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  database-policy:
+    runs-on: ubuntu-latest
+    env:
+      GIT_DEFAULT_HASH: sha256
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: test-only
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/auth-fixture.sql
+          for file in supabase/migrations/*.sql; do
+            psql -X --single-transaction -v ON_ERROR_STOP=1 -f "$file"
+          done
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/workspace.sql

@@ -1,0 +1,11 @@
+id: uk.hmrc.help-to-save
+jurisdiction: UK
+authority: HM Revenue and Customs
+names:
+  en: Help to Save
+categories:
+  - savings
+official_url: https://www.gov.uk/get-help-savings-low-income/eligibility
+application_url: https://www.gov.uk/get-help-savings-low-income/how-to-apply
+languages:
+  - en

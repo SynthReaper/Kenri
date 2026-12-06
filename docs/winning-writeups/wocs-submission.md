@@ -6,7 +6,7 @@ Public benefits guidance usually tells people what they need to provide, but the
 
 ## What Kenri built
 
-Kenri uses a versioned rulepack and a Go evaluator running in the browser. Its current preview checks age and Pension Credit conditions for the UK free TV Licence. The user can leave an answer blank, see which condition is unresolved, and continue to TV Licensing for the official application process. The rulepack is a draft awaiting jurisdiction review. [Official guidance](https://www.tvlicensing.co.uk/check-if-you-need-one/for-your-home/aged-74-and-over-aud3)
+Kenri offers a searchable public benefits directory and runs selected checks with a Go evaluator in the browser. The current checks cover the UK free TV Licence, Help to Save and the Canadian Dental Care Plan. Users can leave an answer blank, see which condition is unresolved, and continue to the issuing authority. The three checks remain draft interpretations awaiting independent review.
 
 The same engine runs in native tests and in the WASM distributed with the portal. Automated checks test the age boundary, compare outcomes under mutated thresholds and verify the real exported artifact.
 

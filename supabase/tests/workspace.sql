@@ -1,0 +1,192 @@
+begin;
+
+insert into auth.users(id) values
+  ('10000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000002'),
+  ('10000000-0000-4000-8000-000000000003'),
+  ('10000000-0000-4000-8000-000000000004');
+insert into public.workspace_members(id,display_name,role) values
+  ('10000000-0000-4000-8000-000000000002','Reviewer','reviewer'),
+  ('10000000-0000-4000-8000-000000000003','Administrator','admin'),
+  ('10000000-0000-4000-8000-000000000004','Master administrator','master_admin');
+
+do $$
+declare batch jsonb := '[{"source":"https://www.gov.uk/test-benefit","title":"Synthetic staged program","category":"Test","description":"Synthetic staging fixture for review."}]';
+begin
+  if public.workspace_import_batch(batch) <> 1 or public.workspace_import_batch(batch) <> 0 then
+    raise exception 'Import retries created additional changes';
+  end if;
+end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+
+do $$
+declare item public.workspace_proposals;
+begin
+  if (public.workspace_join()).role <> 'user' then raise exception 'Unexpected default role'; end if;
+  if (select count(*) from public.workspace_members) <> 1 then raise exception 'Contributor can see other member records'; end if;
+  if (public.workspace_update_profile(' Guide Reader ')).display_name <> 'Guide Reader' then raise exception 'Profile name was not saved'; end if;
+  insert into public.workspace_saved_programs(program_key) values ('tv-licence'), ('canada-dental');
+  insert into public.workspace_saved_programs(program_key) values ('tv-licence') on conflict (member_id, program_key) do nothing;
+  if (select count(*) from public.workspace_saved_programs) <> 2 then raise exception 'Duplicate bookmark created'; end if;
+  begin
+    insert into public.workspace_saved_programs(member_id, program_key)
+    values ('10000000-0000-4000-8000-000000000002', 'tv-licence');
+    raise sqlstate 'P0004' using message = 'Contributor wrote another member bookmark';
+  exception when insufficient_privilege then null;
+  end;
+  if exists (select 1 from public.workspace_imports) then raise exception 'A reader can see the editorial import queue'; end if;
+  begin
+    perform public.workspace_claim_import('https://www.gov.uk/test-benefit');
+    raise sqlstate 'P0004' using message = 'A reader can draft without opting into contribution';
+  exception when raise_exception then null;
+  end;
+  if (public.workspace_start_contributing()).role <> 'contributor' then raise exception 'Could not opt into contribution'; end if;
+  if (public.workspace_start_contributing()).role <> 'contributor' then raise exception 'Opt-in retry did not preserve role'; end if;
+  item := public.workspace_claim_import('https://www.gov.uk/test-benefit');
+  if item.status <> 'draft' or (select count(*) from public.workspace_imports) <> 0 then raise exception 'Claiming did not stage a private draft'; end if;
+  begin
+    perform public.workspace_claim_import('https://www.gov.uk/test-benefit');
+    raise sqlstate 'P0004' using message = 'Duplicate claim accepted';
+  exception when raise_exception then null;
+  end;
+  begin
+    update public.workspace_members set role = 'admin' where id = auth.uid();
+    raise exception 'Contributor has direct write access';
+  exception when insufficient_privilege then null;
+  end;
+  item := public.workspace_save(null, null, 'Synthetic housing guide', 'Canada', 'Housing', 'Test Authority',
+    'This is a synthetic catalog entry.', 'https://example.gov/test', 'Synthetic official source evidence.');
+  perform set_config('test.proposal', item.id::text, true);
+
+  begin
+    perform public.workspace_transition(item.id, item.version, 'publish', '');
+    raise sqlstate 'P0004' using message = 'Contributor published a draft';
+  exception when raise_exception then null;
+  end;
+  item := public.workspace_transition(item.id, item.version, 'submit', '');
+  if item.status <> 'submitted' or item.version <> 2 then raise exception 'Submission did not advance'; end if;
+  begin
+    perform public.workspace_transition(item.id, item.version, 'approve', 'Technical eligibility details verified');
+    raise sqlstate 'P0004' using message = 'Contributor approved own submission';
+  exception when raise_exception then null;
+  end;
+end $$;
+
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+do $$
+declare item public.workspace_proposals;
+begin
+  if exists (select 1 from public.workspace_saved_programs) then raise exception 'Reviewer saw another member bookmark'; end if;
+  delete from public.workspace_saved_programs where program_key = 'tv-licence';
+  if found then raise exception 'Reviewer removed another member bookmark'; end if;
+  if exists (select 1 from public.workspace_queue_counts() where status = 'draft') then
+    raise exception 'Reviewer can count another member private drafts';
+  end if;
+  item := public.workspace_transition(current_setting('test.proposal')::uuid, 2, 'request_changes', 'Improve source and coverage note.');
+  if item.status <> 'changes_requested' then raise exception 'Reviewer could not return a proposal'; end if;
+end $$;
+
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+do $$
+declare item public.workspace_proposals;
+begin
+  item := public.workspace_save(current_setting('test.proposal')::uuid, 3, 'Synthetic housing guide revised', 'Canada', 'Housing',
+    'Test Authority', 'This is a synthetic catalog entry.', 'https://example.gov/test/', 'Revised synthetic source evidence.');
+  item := public.workspace_transition(item.id, item.version, 'submit', '');
+  if item.version <> 5 or item.source <> 'https://example.gov/test' then raise exception 'Resubmit or source normalization failed'; end if;
+end $$;
+
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+do $$
+declare item public.workspace_proposals;
+begin
+  item := public.workspace_transition(current_setting('test.proposal')::uuid, 5, 'approve', 'Reviewed the synthetic source.');
+  if item.status <> 'approved' then raise exception 'Independent approval failed'; end if;
+  begin
+    perform public.workspace_transition(item.id, item.version, 'publish', '');
+    raise sqlstate 'P0004' using message = 'Reviewer published without admin permissions';
+  exception when raise_exception then null;
+  end;
+end $$;
+
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+do $$
+declare item public.workspace_proposals;
+begin
+  item := public.workspace_transition(current_setting('test.proposal')::uuid, 6, 'publish', '');
+  if item.status <> 'published' then raise exception 'Admin publish failed'; end if;
+  begin
+    perform public.workspace_transition(item.id, 6, 'publish', '');
+    raise sqlstate 'P0004' using message = 'A stale request succeeded';
+  exception when raise_exception then null;
+  end;
+  begin
+    perform public.workspace_set_role(auth.uid(), 'contributor');
+    raise sqlstate 'P0004' using message = 'Admin removed own access';
+  exception when raise_exception then null;
+  end;
+  perform public.workspace_set_role('10000000-0000-4000-8000-000000000001', 'reviewer');
+  if exists (select 1 from public.workspace_saved_programs) then raise exception 'Admin saw another member bookmark'; end if;
+  begin
+    perform public.workspace_set_role('10000000-0000-4000-8000-000000000001', 'admin');
+    raise sqlstate 'P0004' using message = 'Admin granted administrator access';
+  exception when raise_exception then null;
+  end;
+  begin
+    perform public.workspace_set_role('10000000-0000-4000-8000-000000000004', 'contributor');
+    raise sqlstate 'P0004' using message = 'Admin removed master administrator access';
+  exception when raise_exception then null;
+  end;
+  if (select count(*) from public.workspace_events where proposal_id = item.id) <> 5 then
+    raise exception 'Expected a durable audit record for each transition';
+  end if;
+end $$;
+
+set local role anon;
+do $$
+begin
+  if (select count(*) from public.workspace_live_programs) <> 1 then raise exception 'Approved publication is not public'; end if;
+  begin
+    perform 1 from public.workspace_proposals;
+    raise exception 'Anonymous user can read submissions';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.workspace_saved_programs;
+    raise exception 'Anonymous user can read bookmarks';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+do $$
+begin
+  if (public.workspace_join()).role <> 'master_admin' then raise exception 'Master admin role was normalized in the profile'; end if;
+  if exists (select 1 from public.workspace_saved_programs) then raise exception 'Master admin saw another member bookmark'; end if;
+  perform public.workspace_set_role('10000000-0000-4000-8000-000000000001', 'admin');
+  if not exists (select 1 from public.workspace_events where actor_id = auth.uid() and action = 'role_change' and note = 'reviewer → admin') then
+    raise exception 'Elevated role change was not audited';
+  end if;
+  begin
+    perform public.workspace_set_role(auth.uid(), 'admin');
+    raise sqlstate 'P0004' using message = 'Master admin could change their own role';
+  exception when raise_exception then null;
+  end;
+  perform public.workspace_transition(current_setting('test.proposal')::uuid, 7, 'withdraw', 'Synthetic correction after publication.');
+end $$;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+do $$
+begin
+  if (select count(*) from public.workspace_saved_programs) <> 2 then raise exception 'Bookmarks were lost when the owner changed roles'; end if;
+  delete from public.workspace_saved_programs where program_key = 'tv-licence';
+  if (select count(*) from public.workspace_saved_programs) <> 1 then raise exception 'Owner could not remove a bookmark'; end if;
+end $$;
+set local role anon;
+do $$
+begin
+  if exists (select 1 from public.workspace_live_programs) then raise exception 'Withdrawn material is still public'; end if;
+end $$;
+rollback;

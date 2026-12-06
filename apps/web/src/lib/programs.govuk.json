@@ -1,0 +1,769 @@
+[
+  {
+    "slug": "govuk-access-to-work",
+    "title": "Access to Work: get support if you have a disability or health condition",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability",
+      "Work"
+    ],
+    "authority": "GOV.UK",
+    "description": "Get help at work, including an Access to Work grant, if you have a disability or health condition - eligibility, how to apply.",
+    "source": "https://www.gov.uk/access-to-work",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-adoption-pay-leave",
+    "title": "Adoption pay and leave",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Your Statutory Adoption Pay and Leave - what you get, how to claim and eligibility",
+    "source": "https://www.gov.uk/adoption-pay-leave",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-attendance-allowance",
+    "title": "Attendance Allowance",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability",
+      "Carers"
+    ],
+    "authority": "GOV.UK",
+    "description": "Attendance Allowance helps with extra costs if you're State Pension age and disabled: rates, eligibility, claim form AA1, claiming due to a terminal illness.",
+    "source": "https://www.gov.uk/attendance-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-benefits-end-of-life",
+    "title": "Get benefits if you're nearing the end of life",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "If you're terminally ill and might not live longer than 12 months, you may be able to get some benefits at a higher rate.",
+    "source": "https://www.gov.uk/benefits-end-of-life",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-bereaved-partners-paternity-leave",
+    "title": "Bereaved Partner’s Paternity Leave",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Employee guide to unpaid paternity leave for bereaved partners: what you're entitled to, eligibility, how to claim, how to cancel and other help available.",
+    "source": "https://www.gov.uk/bereaved-partners-paternity-leave",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-bereavement-support-payment",
+    "title": "Bereavement Support Payment",
+    "region": "United Kingdom",
+    "category": "Bereavement",
+    "categories": [
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "Bereavement Support Payment is money you can get if your partner dies - how it works, eligibility, what you'll get, how to claim.",
+    "source": "https://www.gov.uk/bereavement-support-payment",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-blind-persons-allowance",
+    "title": "Blind Person's Allowance",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "Blind Person's Allowance is an extra amount you can earn before paying tax - what you'll get, eligibility, how to apply and how to transfer your allowance",
+    "source": "https://www.gov.uk/blind-persons-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-budgeting-help-benefits",
+    "title": "Budgeting Loans",
+    "region": "United Kingdom",
+    "category": "Work",
+    "categories": [
+      "Work"
+    ],
+    "authority": "GOV.UK",
+    "description": "Interest-free loans from the government for some people on benefits: how to apply, check if you're eligible",
+    "source": "https://www.gov.uk/budgeting-help-benefits",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-care-to-learn",
+    "title": "Care to Learn",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Care to Learn helps pay for childcare while you're studying - how to apply, money you get, courses that qualify, eligibility",
+    "source": "https://www.gov.uk/care-to-learn",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-carers-allowance",
+    "title": "Carer's Allowance",
+    "region": "United Kingdom",
+    "category": "Carers",
+    "categories": [
+      "Carers"
+    ],
+    "authority": "GOV.UK",
+    "description": "Apply for Carer's Allowance - money to help you look after someone who needs to be cared for. Apply online or use form DS700.",
+    "source": "https://www.gov.uk/carers-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-carers-credit",
+    "title": "Carer's Credit",
+    "region": "United Kingdom",
+    "category": "Carers",
+    "categories": [
+      "Carers"
+    ],
+    "authority": "GOV.UK",
+    "description": "Carer's Credit helps carers fill gaps in your National Insurance record to help you qualify for the State Pensions and other benefits - what you'll get, eligibility and how to claim",
+    "source": "https://www.gov.uk/carers-credit",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-child-benefit-child-parent-dies",
+    "title": "Child Benefit if a child or parent dies",
+    "region": "United Kingdom",
+    "category": "Bereavement",
+    "categories": [
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "Child Benefit if your child dies or the claimant dies - report the death, when to make a new claim, arrears",
+    "source": "https://www.gov.uk/child-benefit-child-parent-dies",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-child-benefit-tax-charge",
+    "title": "High Income Child Benefit Charge",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "High Income Child Benefit Charge - check if you're affected, how and when to pay this tax charge, opt out, restart Child Benefit payments or tell HMRC about a change in your circumstances.",
+    "source": "https://www.gov.uk/child-benefit-tax-charge",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-child-funeral-costs",
+    "title": "Support for child funeral costs (Children’s Funeral Fund for England)",
+    "region": "United Kingdom",
+    "category": "Bereavement",
+    "categories": [
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "How to apply to the Children’s Funeral Fund for help paying for a funeral for a child under 18",
+    "source": "https://www.gov.uk/child-funeral-costs",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-child-maintenance-service",
+    "title": "Child Maintenance Service",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "How to set up or manage a child maintenance arrangement, including what to do if a parent does not pay, how to contact the Child Maintenance Service, and signing in to your account.",
+    "source": "https://www.gov.uk/child-maintenance-service",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-childcare-grant",
+    "title": "Childcare Grant",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Childcare Grants for full-time students in higher education - grants, CCG1, CCG2 forms, how to apply, eligibility.",
+    "source": "https://www.gov.uk/childcare-grant",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-claim-for-injury-received-while-serving",
+    "title": "Claim if you were injured while serving in the armed forces",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "Compensation schemes you can apply to if you've been injured or became ill while serving in the armed forces - who can claim, how to claim, how long it takes, complaining about decisions",
+    "source": "https://www.gov.uk/claim-for-injury-received-while-serving",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-coal-health-compensation-claims",
+    "title": "Get compensation for health problems caused by mining",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "Claim compensation for coal workers' pneumoconiosis (‘black lung’) if you worked as a miner for the British Coal or National Coal Board - find out how to claim for other conditions such as vibration white finger (VWF), chronic obstructive pulmonary disease (COPD), mesothelioma and noise induced hearing loss.",
+    "source": "https://www.gov.uk/coal-health-compensation-claims",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-cost-of-living",
+    "title": "Cost of living support",
+    "region": "United Kingdom",
+    "category": "Income & savings",
+    "categories": [
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "Find out what support is available to help with the cost of living: income and disability benefits, bills and allowances, childcare, housing and travel.",
+    "source": "https://www.gov.uk/cost-of-living",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-death-spouse-benefits-tax-pension",
+    "title": "Your benefits, tax and pension after the death of a partner",
+    "region": "United Kingdom",
+    "category": "Bereavement",
+    "categories": [
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "How the death of your partner affects your benefits, tax and pension. What you can claim and who to tell about your change of circumstances.",
+    "source": "https://www.gov.uk/death-spouse-benefits-tax-pension",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-diffuse-mesothelioma-payment",
+    "title": "Diffuse mesothelioma payments",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "You may be able to get a one-off payment if you've been diagnosed with diffuse mesothelioma, and your exposure to asbestos happened in the UK",
+    "source": "https://www.gov.uk/diffuse-mesothelioma-payment",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-disability-living-allowance-children",
+    "title": "Disability Living Allowance (DLA) for children",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families",
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "Help for children under 16 with disabilities - DLA rate, eligibility, how to apply, claim form.",
+    "source": "https://www.gov.uk/disability-living-allowance-children",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-disabled-facilities-grants",
+    "title": "Disabled Facilities Grants",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families",
+      "Disability",
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "Disabled Facilities Grants help towards the costs of making changes to your home so you can continue to live there",
+    "source": "https://www.gov.uk/disabled-facilities-grants",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-disabled-students-allowance-dsa",
+    "title": "Help if you're a student with a learning difficulty, health problem or disability",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "Disabled Students' Allowance is extra money for higher education students - DSA1 forms, eligibility, how to apply, needs assessment.",
+    "source": "https://www.gov.uk/disabled-students-allowance-dsa",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-employment-support-allowance",
+    "title": "Employment and Support Allowance (ESA)",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability",
+      "Work"
+    ],
+    "authority": "GOV.UK",
+    "description": "Employment and Support Allowance (ESA) money if you cannot work because of illness or disability - rates, eligibility, apply, assessment.",
+    "source": "https://www.gov.uk/employment-support-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-financial-help-disabled",
+    "title": "Financial help if you're disabled",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "Financial help if you're disabled - benefits, housing costs, council tax, vehicle tax exemption, TV Licence, motability schemes, VAT relief",
+    "source": "https://www.gov.uk/financial-help-disabled",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-funeral-payments",
+    "title": "Get help with funeral costs (Funeral Expenses Payment)",
+    "region": "United Kingdom",
+    "category": "Bereavement",
+    "categories": [
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "Funeral Expenses Payment (also called Funeral Payment) to help pay funeral costs if you get certain benefits - eligibility, how to claim, form SF200",
+    "source": "https://www.gov.uk/funeral-payments",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-get-a-ppc",
+    "title": "Get a prescription prepayment certificate",
+    "region": "United Kingdom",
+    "category": "Income & savings",
+    "categories": [
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "NHS Business Services Authority contact number for ordering prepaid prescriptions for 3 or 12 months at a cheaper rate than single prescriptions",
+    "source": "https://www.gov.uk/get-a-ppc",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-guardians-allowance",
+    "title": "Guardian's Allowance",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families",
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "Guardian's Allowance help if you're looking after a child who is not your own - rates, eligibility, how to claim, appeal a decision.",
+    "source": "https://www.gov.uk/guardians-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-health-conditions-disability-universal-credit",
+    "title": "Health conditions, disability and Universal Credit",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "If you have a health condition or disability, you’ll have an assessment to work out how much Universal Credit you can get and what you need to do in return.",
+    "source": "https://www.gov.uk/health-conditions-disability-universal-credit",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-help-for-disabled-child",
+    "title": "Help if you have a disabled child",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families",
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "Your rights and the support you can get if you have a disabled child, including childcare, car costs, house adaptations and education",
+    "source": "https://www.gov.uk/help-for-disabled-child",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-help-with-childcare-costs",
+    "title": "Help paying for childcare",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Help with the cost of paying for approved childcare - Tax-Free Childcare, 15 and 30 hours childcare, Early Learning for 2 year olds, childcare vouchers, Learner Support.",
+    "source": "https://www.gov.uk/help-with-childcare-costs",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-housing-benefit",
+    "title": "Housing Benefit",
+    "region": "United Kingdom",
+    "category": "Income & savings",
+    "categories": [
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "Housing Benefit or Local Housing Allowance (LHA) - rates, eligibility, claim form, calculator, appeals, 'Discretionary Housing Payment'.",
+    "source": "https://www.gov.uk/housing-benefit",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-if-you-become-disabled",
+    "title": "What to do if you become disabled",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "What happens if you become disabled - benefits, your rights, help from your council and your employer's responsibilities",
+    "source": "https://www.gov.uk/if-you-become-disabled",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-industrial-injuries-disablement-benefit",
+    "title": "Industrial Injuries Disablement Benefit",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "Industrial Injuries Disablement Benefit is help if you're ill or disabled from an accident or disease caused by work - eligibility, how to claim.",
+    "source": "https://www.gov.uk/industrial-injuries-disablement-benefit",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-jobseekers-allowance",
+    "title": "Jobseeker's Allowance (JSA)",
+    "region": "United Kingdom",
+    "category": "Work",
+    "categories": [
+      "Work"
+    ],
+    "authority": "GOV.UK",
+    "description": "Jobseeker's Allowance (JSA) is an unemployment benefit you can claim while looking for work - how to apply online, New Style Jobseeker's Allowance (JSA), eligibility, rates, rapid reclaim, JSA interview, when payment can be stopped",
+    "source": "https://www.gov.uk/jobseekers-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-maternity-allowance",
+    "title": "Maternity Allowance",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Maternity Allowance is paid to pregnant women who do not get Statutory Maternity Pay - rate, eligibility, apply, form MA1",
+    "source": "https://www.gov.uk/maternity-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-maternity-pay-leave",
+    "title": "Maternity pay and leave",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Your Statutory Maternity Pay (SMP) and Leave - what you get, how to claim, maternity rights and extra help",
+    "source": "https://www.gov.uk/maternity-pay-leave",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-mortgage-interest-run-on",
+    "title": "Mortgage Interest Run On",
+    "region": "United Kingdom",
+    "category": "Income & savings",
+    "categories": [
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "Mortgage Interest Run On is extra money you can get towards housing costs for 4 weeks if your benefits are stopping - eligibility, what you'll get, how to claim",
+    "source": "https://www.gov.uk/mortgage-interest-run-on",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-moving-from-benefits-to-work",
+    "title": "Help with moving from benefits to work",
+    "region": "United Kingdom",
+    "category": "Work",
+    "categories": [
+      "Work"
+    ],
+    "authority": "GOV.UK",
+    "description": "Find out about help you can get moving from benefits to work - training, work trials, starting your own business, help with drug or alcohol problems, carer support",
+    "source": "https://www.gov.uk/moving-from-benefits-to-work",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-national-concessionary-fuel-scheme",
+    "title": "National Concessionary Fuel Scheme",
+    "region": "United Kingdom",
+    "category": "Income & savings",
+    "categories": [
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "National Concessionary Fuel Scheme provides free solid fuel to ex-employees of NCB and BCC - what you'll get, eligibility and applying.",
+    "source": "https://www.gov.uk/national-concessionary-fuel-scheme",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-neonatal-care-pay-leave",
+    "title": "Neonatal Care Pay and Leave",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Your Neonatal Care Leave and Statutory Neonatal Care Pay: what you can get, eligibility, how to claim and how to cancel.",
+    "source": "https://www.gov.uk/neonatal-care-pay-leave",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-parental-bereavement-pay-leave",
+    "title": "Statutory Parental Bereavement Pay and Leave",
+    "region": "United Kingdom",
+    "category": "Bereavement",
+    "categories": [
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "How to claim Statutory Parental Bereavement Pay and Leave: what you're entitled to, check if you're eligible and how to claim it.",
+    "source": "https://www.gov.uk/parental-bereavement-pay-leave",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-parental-leave",
+    "title": "Unpaid parental leave",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Employer and employee guide to unpaid parental leave - eligibility, how much leave can be taken and notice periods, postponing leave",
+    "source": "https://www.gov.uk/parental-leave",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-parents-learning-allowance",
+    "title": "Parents' Learning Allowance",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Parents' Learning Allowance for full-time students with children - funding, apply, eligibility.",
+    "source": "https://www.gov.uk/parents-learning-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-paternity-pay-leave",
+    "title": "Paternity pay and leave",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Your Statutory Paternity Pay and Leave - eligibility, what you get, how to claim.",
+    "source": "https://www.gov.uk/paternity-pay-leave",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-pension-credit",
+    "title": "Pension Credit",
+    "region": "United Kingdom",
+    "category": "Carers",
+    "categories": [
+      "Carers",
+      "Work",
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "Pension Credit is extra money for pensioners to bring your weekly income up to a minimum amount - what you'll get, apply, eligibility.",
+    "source": "https://www.gov.uk/pension-credit",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-reduced-earnings-allowance",
+    "title": "Reduced Earnings Allowance",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "Reduced Earnings Allowance can help if your income falls because of a work-related accident or disease - what you'll get, eligibility and how to claim",
+    "source": "https://www.gov.uk/reduced-earnings-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-shared-parental-leave-and-pay",
+    "title": "Shared Parental Leave and Pay",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "You can start Shared Parental Leave (SPL) and Statutory Shared Parental Pay (ShPP) if you're eligible and you or your partner ends your maternity or adoption leave early - eligibility, entitlement, starting SPL and splitting blocks of leave",
+    "source": "https://www.gov.uk/shared-parental-leave-and-pay",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-statutory-sick-pay",
+    "title": "Statutory Sick Pay (SSP)",
+    "region": "United Kingdom",
+    "category": "Work",
+    "categories": [
+      "Work"
+    ],
+    "authority": "GOV.UK",
+    "description": "Your Statutory Sick Pay (SSP) - how much you get, eligibility, how to claim SSP, fit notes, disputes.",
+    "source": "https://www.gov.uk/statutory-sick-pay",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-support-for-mortgage-interest",
+    "title": "Support for Mortgage Interest (SMI)",
+    "region": "United Kingdom",
+    "category": "Income & savings",
+    "categories": [
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "Support for Mortgage Interest (SMI) helps homeowners on certain benefits pay interest on loans or mortgages - what you'll get, eligibility and how to claim.",
+    "source": "https://www.gov.uk/support-for-mortgage-interest",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-sure-start-maternity-grant",
+    "title": "Sure Start Maternity Grant",
+    "region": "United Kingdom",
+    "category": "Families",
+    "categories": [
+      "Families"
+    ],
+    "authority": "GOV.UK",
+    "description": "Sure Start Maternity Grant is a £500 payment to help with the costs of a new baby: what you'll get, eligibility and how to apply (claim form SF100).",
+    "source": "https://www.gov.uk/sure-start-maternity-grant",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-the-warm-home-discount-scheme",
+    "title": "Warm Home Discount Scheme",
+    "region": "United Kingdom",
+    "category": "Income & savings",
+    "categories": [
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "The Warm Home Discount Scheme could take £150 off your winter electricity bill - eligibility, how to get your discount, deadlines.",
+    "source": "https://www.gov.uk/the-warm-home-discount-scheme",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-universal-credit",
+    "title": "Universal Credit",
+    "region": "United Kingdom",
+    "category": "Carers",
+    "categories": [
+      "Carers",
+      "Work",
+      "Income & savings",
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "Universal Credit is replacing 6 other benefits with a single monthly payment if you're out of work or on a low income - eligibility, how to prepare.",
+    "source": "https://www.gov.uk/universal-credit",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-vaccine-damage-payment",
+    "title": "Vaccine Damage Payment",
+    "region": "United Kingdom",
+    "category": "Disability",
+    "categories": [
+      "Disability"
+    ],
+    "authority": "GOV.UK",
+    "description": "A Vaccine Damage Payment is a one-off tax-free payment of £120,000 if you're severely disabled as a result of vaccination against certain diseases - what you'll get, eligibility and applying.",
+    "source": "https://www.gov.uk/vaccine-damage-payment",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-war-widow-pension",
+    "title": "War Widow(er) Pension",
+    "region": "United Kingdom",
+    "category": "Bereavement",
+    "categories": [
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "War Widow's or Widower's Pension if your wife, husband or civil partner died as a result of service in HM Armed Forces or during war - eligibility, how to claim, and how to claim funeral expenses",
+    "source": "https://www.gov.uk/war-widow-pension",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-widowed-parents-allowance",
+    "title": "Widowed Parent's Allowance",
+    "region": "United Kingdom",
+    "category": "Bereavement",
+    "categories": [
+      "Bereavement"
+    ],
+    "authority": "GOV.UK",
+    "description": "Widowed Parent's Allowance - what you'll get, eligibility, how to claim, bereavement benefits claim form BB2.",
+    "source": "https://www.gov.uk/widowed-parents-allowance",
+    "sourceChecked": "2026-12-06"
+  },
+  {
+    "slug": "govuk-winter-fuel-payment",
+    "title": "Winter Fuel Payment",
+    "region": "United Kingdom",
+    "category": "Income & savings",
+    "categories": [
+      "Income & savings"
+    ],
+    "authority": "GOV.UK",
+    "description": "Winter Fuel Payment helps older people with their heating bills - claim form, how much you get, eligibility",
+    "source": "https://www.gov.uk/winter-fuel-payment",
+    "sourceChecked": "2026-12-06"
+  }
+]

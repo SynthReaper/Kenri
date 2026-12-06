@@ -1,0 +1,306 @@
+{
+  "programs": [
+    {
+      "slug": "help-to-save",
+      "title": "Help to Save",
+      "region": "United Kingdom",
+      "category": "Income & savings",
+      "authority": "GOV.UK",
+      "description": "A government-backed savings account for eligible people receiving Universal Credit.",
+      "source": "https://www.gov.uk/get-help-savings-low-income/eligibility",
+      "sourceChecked": "2026-12-06",
+      "apply": "https://www.gov.uk/get-help-savings-low-income/how-to-apply",
+      "check": {
+        "path": "rulepacks/uk/hmrc/help-to-save/0.1.0.yaml",
+        "id": "uk.hmrc.help-to-save",
+        "scope": "Checks the published conditions for opening a new account. Use GOV.UK for existing accounts, bonus calculations or questions about unusual circumstances.",
+        "next": "Applicants on a joint claim apply separately for their own accounts. Use GOV.UK to check current requirements and open an account.",
+        "questions": {
+          "universal_credit": {
+            "label": "Do you receive Universal Credit?"
+          },
+          "pay_threshold": {
+            "label": "Was your take-home pay at least £1 in your last Universal Credit assessment period?",
+            "hint": "For a joint claim, include your partner’s take-home pay."
+          },
+          "lives_in_uk": {
+            "label": "Do you live in the UK?"
+          },
+          "overseas_exception": {
+            "label": "If you live overseas, does the Crown service or armed forces exception apply?",
+            "hint": "Check the official guidance for the rule covering spouses and civil partners."
+          }
+        },
+        "criteria": {
+          "universal-credit": "You receive Universal Credit",
+          "earnings": "Take-home pay meets the minimum for your last assessment period",
+          "residence": "You live in the UK or the overseas exception applies"
+        }
+      }
+    },
+    {
+      "slug": "canada-dental",
+      "title": "Canadian Dental Care Plan",
+      "region": "Canada",
+      "category": "Health",
+      "authority": "Government of Canada",
+      "description": "Help with dental costs for eligible Canadian residents.",
+      "source": "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/qualify.html",
+      "sourceChecked": "2026-12-06",
+      "apply": "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html",
+      "check": {
+        "path": "rulepacks/ca/federal/dental-care/0.1.0.yaml",
+        "id": "ca.federal.dental-care",
+        "scope": "Checks the four published application conditions. Canada.ca explains temporary changes in coverage, required evidence and how the plan coordinates with government dental programs.",
+        "next": "Use Canada.ca for the adjusted family income calculation, proof of insurance access and your application or renewal.",
+        "questions": {
+          "no_private_coverage": {
+            "label": "Are you without access to private dental coverage?",
+            "hint": "Answer based on access, even if you did not enrol. Government social-program coverage is separate."
+          },
+          "retired_pension_exception": {
+            "label": "Does the retired pension-plan exception apply to you?",
+            "hint": "This applies if you retired, opted out of dental coverage through your pension before December 11, 2023, and cannot opt back in."
+          },
+          "tax_returns_filed": {
+            "label": "Have you and your spouse or common-law partner, if applicable, filed Canadian tax returns for the previous year?"
+          },
+          "income_below_limit": {
+            "label": "Is your adjusted family net income below C$90,000?",
+            "hint": "Use the calculation in the official guidance if you are unsure."
+          },
+          "tax_residency": {
+            "label": "Are you and your spouse or common-law partner, if applicable, Canadian residents for tax purposes?"
+          }
+        },
+        "criteria": {
+          "private-coverage": "You meet the rule on access to private dental coverage",
+          "tax-returns": "The required Canadian tax returns have been filed",
+          "income": "Your adjusted family net income is below the published threshold",
+          "tax-residency": "You meet Canadian tax residency requirements"
+        }
+      }
+    },
+    {
+      "slug": "tv-licence",
+      "title": "Free TV Licence for people aged 75 and over",
+      "region": "United Kingdom",
+      "category": "Older adults",
+      "authority": "TV Licensing",
+      "description": "Free TV coverage for eligible households with a licence holder aged 75 or over.",
+      "source": "https://www.tvlicensing.co.uk/check-if-you-need-one/for-your-home/aged-74-and-over-aud3",
+      "sourceChecked": "2026-12-06",
+      "check": {
+        "path": "rulepacks/uk/tv-licensing/over-75/0.1.0.yaml",
+        "id": "uk.tv-licensing.over-75",
+        "scope": "Covers the age and Pension Credit rules for free coverage. The Isle of Man and Channel Islands have separate arrangements.",
+        "next": "TV Licensing explains applying early at age 74. Keep current payments in place until TV Licensing confirms coverage.",
+        "questions": {
+          "age": {
+            "label": "How old is the person applying for the licence?",
+            "min": 0,
+            "max": 130
+          },
+          "receives_pension_credit": {
+            "label": "Does the applicant receive Pension Credit?"
+          },
+          "partner_receives_pension_credit": {
+            "label": "Does their partner at the same address receive Pension Credit?"
+          }
+        },
+        "criteria": {
+          "minimum-age": "The applicant is at least 75",
+          "pension-credit": "The applicant or their partner at the same address receives Pension Credit"
+        }
+      }
+    },
+    {
+      "slug": "uk-housing",
+      "title": "Help with housing costs",
+      "region": "United Kingdom",
+      "category": "Housing",
+      "authority": "GOV.UK",
+      "description": "Find out how Universal Credit can help with rent and which housing situations use a different route.",
+      "source": "https://www.gov.uk/housing-and-universal-credit",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "uk-pip",
+      "title": "Personal Independence Payment",
+      "region": "United Kingdom",
+      "category": "Disability",
+      "authority": "GOV.UK",
+      "description": "Guidance on support with extra living costs linked to a long-term health condition or disability, including where to apply.",
+      "source": "https://www.gov.uk/pip",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "uk-child-benefit",
+      "title": "Child Benefit",
+      "region": "United Kingdom",
+      "category": "Families",
+      "authority": "GOV.UK",
+      "description": "Find information on Child Benefit and claiming for a child you are responsible for.",
+      "source": "https://www.gov.uk/child-benefit",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "uk-benefits",
+      "title": "UK benefits calculators",
+      "region": "United Kingdom",
+      "category": "Benefits finders",
+      "authority": "GOV.UK",
+      "description": "Find independent benefits calculators listed by GOV.UK and check what information to have ready.",
+      "source": "https://www.gov.uk/benefits-calculators",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "us-snap",
+      "title": "SNAP food assistance",
+      "region": "United States",
+      "category": "Food",
+      "authority": "USAGov",
+      "description": "Find your state’s application route for food assistance through SNAP.",
+      "source": "https://www.usa.gov/food-stamps",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "us-pell",
+      "title": "Federal Pell Grants",
+      "region": "United States",
+      "category": "Education",
+      "authority": "Federal Student Aid",
+      "description": "Understand Pell Grants and the role of the FAFSA in applying for federal student aid.",
+      "source": "https://studentaid.gov/understand-aid/types/grants/pell",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "us-medicaid",
+      "title": "Medicaid and CHIP",
+      "region": "United States",
+      "category": "Health",
+      "authority": "USAGov",
+      "description": "Find state-specific application information for Medicaid and the Children’s Health Insurance Program.",
+      "source": "https://www.usa.gov/medicaid",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "us-housing",
+      "title": "Housing assistance",
+      "region": "United States",
+      "category": "Housing",
+      "authority": "USAGov",
+      "description": "Find official resources for rental assistance, emergency housing and help with utility bills.",
+      "source": "https://www.usa.gov/housing-help",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "us-benefits",
+      "title": "US government Benefit Finder",
+      "region": "United States",
+      "category": "Benefits finders",
+      "authority": "USAGov",
+      "description": "Find government assistance by need, life event or circumstance.",
+      "source": "https://www.usa.gov/benefit-finder",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "india-csss",
+      "title": "Central Sector Scholarship (PM-USP CSSS)",
+      "region": "India",
+      "category": "Education",
+      "authority": "Ministry of Education",
+      "description": "Find the college and university scholarship guidance and check the application cycle on the National Scholarship Portal.",
+      "source": "https://www.education.gov.in/sites/upload_files/mhrd/files/upload_document/FAQs_PM_USP_CSSS_scheme.pdf",
+      "sourceChecked": "2026-12-06",
+      "apply": "https://scholarships.gov.in/"
+    },
+    {
+      "slug": "india-pmjay",
+      "title": "Ayushman Bharat PM-JAY",
+      "region": "India",
+      "category": "Health",
+      "authority": "National Health Authority",
+      "description": "Use the official beneficiary portal to check eligibility and access Ayushman Card services.",
+      "source": "https://www.india.gov.in/category/health-wellness/subcategory/health-resources/details/ayushman-bharat-pradhan-mantri-jan-arogya-yojana-beneficiary-portal?page=2",
+      "sourceChecked": "2026-12-06",
+      "apply": "https://beneficiary.nha.gov.in/"
+    },
+    {
+      "slug": "india-schemes",
+      "title": "myScheme",
+      "region": "India",
+      "category": "Benefits finders",
+      "authority": "myScheme",
+      "description": "Find government schemes by location, needs and circumstances.",
+      "source": "https://www.myscheme.gov.in/",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "canada-child",
+      "title": "Canada Child Benefit",
+      "region": "Canada",
+      "category": "Families",
+      "authority": "Canada Revenue Agency",
+      "description": "Learn about the Canada Child Benefit and how to apply for children in your care.",
+      "source": "https://www.canada.ca/en/revenue-agency/services/child-family-benefits/canada-child-benefit-overview.html",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "canada-finder",
+      "title": "Canada Benefits Finder",
+      "region": "Canada",
+      "category": "Benefits finders",
+      "authority": "Government of Canada",
+      "description": "Browse federal support and find links to provincial or territorial benefit resources.",
+      "source": "https://www.canada.ca/en/services/benefits/finder.html",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "au-parenting",
+      "title": "Parenting Payment",
+      "region": "Australia",
+      "category": "Families",
+      "authority": "Services Australia",
+      "description": "Read the official route for income support for a principal carer.",
+      "source": "https://www.servicesaustralia.gov.au/parenting-payment",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "au-finder",
+      "title": "Payment and Service Finder",
+      "region": "Australia",
+      "category": "Benefits finders",
+      "authority": "Services Australia",
+      "description": "Find Australian payments and services for work, caring, education and other circumstances.",
+      "source": "https://www.servicesaustralia.gov.au/payment-and-service-finder",
+      "sourceChecked": "2026-12-06"
+    },
+    {
+      "slug": "erasmus-students",
+      "title": "Erasmus+ opportunities for students",
+      "region": "European Union",
+      "category": "Education",
+      "authority": "European Commission",
+      "description": "Explore official study and traineeship options and learn when to apply through your institution.",
+      "source": "https://erasmus-plus.ec.europa.eu/opportunities/individuals/students",
+      "sourceChecked": "2026-12-06"
+    }
+  ],
+  "updates": [
+    {
+      "date": "2026-12-06",
+      "title": "Ayushman Bharat card services",
+      "slug": "india-pmjay",
+      "summary": "India’s National Health Authority confirmed the official routes for checking eligibility and obtaining an Ayushman Card.",
+      "source": "https://www.pib.gov.in/PressReleseDetailm.aspx?PRID=2346163&lang=1&reg=3"
+    },
+    {
+      "date": "2026-12-06",
+      "title": "Canadian Dental Care Plan renewals",
+      "slug": "canada-dental",
+      "summary": "Canada.ca lists spring 2027 for the next renewal period and explains how to submit a new application if you missed the previous deadline.",
+      "source": "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/renew.html"
+    }
+  ]
+}

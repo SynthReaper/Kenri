@@ -2,9 +2,9 @@
 
 # Kenri
 
-**A local-first eligibility checker for public benefits.**
+**A public benefits directory with private eligibility checks.**
 
-Answer a few questions. See which published conditions you meet and which answers are still needed.
+Find support by region and need, check selected schemes privately, and continue to the official service.
 
 [![Verify](https://github.com/SynthReaper/Kenri/actions/workflows/verify-all.yml/badge.svg)](https://github.com/SynthReaper/Kenri/actions/workflows/verify-all.yml)
 [![Code license: Apache 2.0](https://img.shields.io/badge/code-Apache%202.0-145941)](LICENSE)
@@ -16,15 +16,15 @@ Answer a few questions. See which published conditions you meet and which answer
 
 ## What Kenri does
 
-Benefits guidance is written for people, but working out how several conditions apply to one household can still take time. Kenri turns a small set of published conditions into questions and shows the reasoning behind the answer. The browser evaluates a versioned rulepack with a Go engine compiled to WebAssembly. The form sends no answers to Kenri and stores none in site data.
+Kenri brings together public benefits, scholarships and government benefit finders. Search by program name, then narrow the directory by country or type of support. Entries link to the issuing agency's guidance. UK listings can be refreshed in bulk from the official GOV.UK catalog. [Refresh the directory](apps/docs/README.md#refresh-govuk-listings-in-bulk)
 
-The current preview covers the UK free TV Licence for people aged 75 and over. It checks age and Pension Credit for the applicant and, where relevant, a partner at the same address. The rulepack is a draft interpretation awaiting independent jurisdiction review. TV Licensing handles applications and makes the final decision. [Official guidance](https://www.tvlicensing.co.uk/check-if-you-need-one/for-your-home/aged-74-and-over-aud3)
+The private checks cover UK Help to Save, the UK free TV Licence and the Canadian Dental Care Plan. The Go engine runs in the browser through WebAssembly. Your answers stay in the tab. These checks are draft interpretations awaiting independent jurisdiction review. The issuing agency determines official eligibility.
 
 <p align="center">
-  <img src="docs/images/eligibility-preview.png" alt="Kenri preview showing a successful local eligibility check using an age of 75 and a yes answer for Pension Credit" width="900">
+  <img src="docs/images/eligibility-preview.png" alt="Kenri directory with private checks and filters for region and type of support" width="900">
 </p>
 
-*The production export running with synthetic answers.*
+*The Kenri directory in the production export.*
 
 ## Run Kenri locally
 
@@ -45,13 +45,13 @@ pnpm --dir apps/web install --frozen-lockfile --ignore-scripts
 pnpm --dir apps/web dev
 ```
 
-Open [localhost:3000](http://localhost:3000), or use the URL printed in the terminal. The dev command builds the WASM engine, copies its matching Go runtime and generates the JSON rulepack before Next.js starts. Restart it after changing Go or rulepack files.
+Open [localhost:3000](http://localhost:3000), or use the URL printed in the terminal. The dev command builds the WASM engine, copies its matching Go runtime and generates the selected checks before Next.js starts. Restart it after changing Go, rulepack or catalog files.
 
 For a deployable build, run `pnpm --dir apps/web build`. Serve `apps/web/out` with an HTTP server and follow the [deployment guide](apps/docs/README.md) for asset checks, hosting and rollback.
 
 ## Walk through a check
 
-Start with the blank form and use synthetic answers. Submit after each change.
+Open **Free TV Licence for people aged 75 and over** from the directory. Start with the blank form and use synthetic answers. Submit after each change.
 
 | Age | Applicant gets Pension Credit | Partner at the same address gets Pension Credit | What to look for |
 | --- | --- | --- | --- |
@@ -81,12 +81,14 @@ A rulepack defines input fields, an effective interval, source citations, parame
 | --- | --- |
 | [`apps/web`](apps/web) | Static Next.js portal and export tests |
 | [`packages/engine`](packages/engine) | Go evaluator, conformance cases and WASM entry point |
-| [`rulepacks`](rulepacks) | Versioned rulepacks, including authoring drafts and synthetic fixtures. The static preview ships only the selected TV Licensing pack. |
+| [`rulepacks`](rulepacks) | Versioned rules, plus authoring drafts and synthetic fixtures. The [public catalog](apps/web/src/lib/programs.json) explicitly selects which files to export. |
 | [`tools`](tools) | Rulepack linting, mutation tests, semantic comparison and bundle tooling |
 | [`apps/api`](apps/api) | Optional Go API with a separate HTTP data boundary |
 | [`apps/monitor`](apps/monitor), [`apps/worker-packet`](apps/worker-packet), [`packages/consent`](packages/consent) | Source-fetching primitives, packet-worker scaffolding and consent libraries. Integration work is tracked in the roadmap. |
 
 ## Get involved
+
+Use the [cloud contributor workspace guide](apps/docs/workspace.md) to connect the hosted review queue, contributor accounts and admin controls.
 
 - **First contribution.** Choose a [good first issue](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or browse the [issue tracker](https://github.com/SynthReaper/Kenri/issues). The [contributor guide](CONTRIBUTING.md) covers setup, assignment, checks and commit sign-off.
 - **Eligibility rules.** Learn how to cite guidance and test boundary cases in the [authoring guide](docs/rulepack-authoring.md). Report a discrepancy with the rulepack version and synthetic inputs. [Issue forms](https://github.com/SynthReaper/Kenri/issues/new/choose)

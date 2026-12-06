@@ -12,6 +12,7 @@
     "test": "cd ../.. && node --test apps/web/tests/*.test.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
     "next": "16.5.0",
     "react": "19.0.0",
     "react-dom": "19.0.0"

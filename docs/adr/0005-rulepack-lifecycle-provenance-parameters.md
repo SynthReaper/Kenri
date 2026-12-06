@@ -22,4 +22,4 @@ Contributors need to track citations and boundary cases along with code. Source 
 
 ## Implementation and verification
 
-The [rulepack guide](../rulepack-authoring.md) describes schema, lint and mutation steps. The [portal](../../apps/web/src/app/page.tsx) reads the version's review date and suspends checks when overdue. Use the [TV Licensing rulepack](../../rulepacks/uk/tv-licensing/over-75/0.1.0.yaml) to trace the age threshold from a source to its regression cases.
+The [rulepack guide](../rulepack-authoring.md) describes schema, lint and mutation steps. The [portal](../../apps/web/src/app/programs) reads each selected version's review date and suspends checks when overdue. Use the [TV Licensing rulepack](../../rulepacks/uk/tv-licensing/over-75/0.1.0.yaml) to trace the age threshold from a source to its regression cases.

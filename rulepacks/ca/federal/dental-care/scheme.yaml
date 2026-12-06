@@ -1,0 +1,11 @@
+id: ca.federal.dental-care
+jurisdiction: CA
+authority: Government of Canada
+names:
+  en: Canadian Dental Care Plan
+categories:
+  - health
+official_url: https://www.canada.ca/en/services/benefits/dental/dental-care-plan/qualify.html
+application_url: https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html
+languages:
+  - en
