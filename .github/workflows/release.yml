@@ -5,11 +5,7 @@ on:
       - "v*"
 
 permissions:
-  contents: write
-  id-token: write
-
-env:
-  GIT_DEFAULT_HASH: sha256
+  contents: read
 
 jobs:
   build:
@@ -21,3 +17,8 @@ jobs:
           go-version: "1.23"
       - name: Build WASM artifact
         run: bash scripts/wasm-budget.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kenri-engine-wasm
+          path: packages/engine/cmd/wasm/kenri.wasm
+          if-no-files-found: error

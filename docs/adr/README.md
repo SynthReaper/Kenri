@@ -1,14 +1,20 @@
-# Architecture Decision Records
+# Architecture decision records
 
-| ADR | Title | Status | Date |
-|-----|-------|--------|------|
-| [0001](0001-local-first-static-export-csp.md) | Local-first execution, static export, and strict CSP | accepted | 2026-12-02 |
-| [0002](0002-go-and-typescript-only-wasm.md) | Go and TypeScript only; standard Go WASM with size gate | accepted | 2026-12-02 |
-| [0003](0003-three-valued-logic-and-outcome-algorithm.md) | Three-valued (Kleene K3) logic and outcome algorithm | accepted | 2026-12-02 |
-| [0004](0004-non-turing-complete-dsl-and-fixed-types.md) | Non-Turing-complete expression DSL and fixed-point types | accepted | 2026-12-02 |
-| [0005](0005-rulepack-lifecycle-provenance-parameters.md) | Rulepack lifecycle, provenance, effective-dating, and parameters | accepted | 2026-12-02 |
-| [0006](0006-vault-and-ecdsa-p256-consent-receipts.md) | Encrypted browser vault and ECDSA P-256 consent receipts | accepted | 2026-12-02 |
-| [0007](0007-data-handling-tiers.md) | Three-tier data-handling architecture | accepted | 2026-12-02 |
-| [0008](0008-signed-bundle-distribution.md) | Signed per-jurisdiction rulepack bundle distribution | accepted | 2026-12-02 |
-| [0009](0009-wocs-operating-policy.md) | WOCS operating policy (labels, assignment, COI, AI) | accepted | 2026-12-02 |
-| [0010](0010-licensing-apache2-ccby4-dco.md) | Dual licensing (Apache-2.0 code, CC-BY-4.0 data) and DCO | accepted | 2026-12-02 |
+ADRs record the constraints, trade-offs and decision that shaped Kenri. An accepted record may describe an intended design. Read its implementation section for what ships today.
+
+| Record | Decision |
+| --- | --- |
+| [0001](0001-local-first-static-export-csp.md) | Evaluate personal answers locally in a static portal |
+| [0002](0002-go-and-typescript-only-wasm.md) | Share one Go engine between native and browser callers |
+| [0003](0003-three-valued-logic-and-outcome-algorithm.md) | Keep missing information unknown and define outcome precedence |
+| [0004](0004-non-turing-complete-dsl-and-fixed-types.md) | Restrict expressions and represent numeric policy carefully |
+| [0005](0005-rulepack-lifecycle-provenance-parameters.md) | Version rulepacks, citation evidence and dated parameters |
+| [0006](0006-vault-and-ecdsa-p256-consent-receipts.md) | Use standard cryptography for optional profile storage and consent |
+| [0007](0007-data-handling-tiers.md) | Define privacy boundaries for browser and optional services |
+| [0008](0008-signed-bundle-distribution.md) | Verify distributed rulepacks against a publisher trust root |
+| [0009](0009-wocs-operating-policy.md) | Keep issue assignment, scoring and review policy auditable |
+| [0010](0010-licensing-apache2-ccby4-dco.md) | License code and rulepack data separately and use DCO sign-off |
+
+## Record a decision
+
+Discuss the problem and alternatives on an issue, then open a PR based on the [ADR template](template.md). Use the next available number and identify the impact on users, callers and operators. Add the record to this index. If an earlier record is superseded, link each record to the other so readers can follow the decision history. Ordinary implementation fixes use issue and PR history. [Governance](../../GOVERNANCE.md)

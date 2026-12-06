@@ -1,45 +1,33 @@
 # Maintainers
 
-Kenri is maintained by the people below. Roles and decision-making are described in [GOVERNANCE.md](GOVERNANCE.md).
+| Person | Role | Current responsibilities |
+| --- | --- | --- |
+| [@SynthReaper](https://github.com/SynthReaper) | Lead maintainer | Engine, architecture, repository triage and WOCS coordination |
 
-## Current maintainers
+For decisions, review requirements and continuity, see [governance](GOVERNANCE.md). The [conflict-of-interest register](.github/coi.json) and two-approval policy require independent reviewers on certain changes.
 
-| GitHub | Role | Focus |
-|---|---|---|
-| [@SynthReaper](https://github.com/SynthReaper) | Lead maintainer | Engine, architecture, WOCS coordination |
-| *Open seat* | Maintainer | Rulepacks and jurisdiction review |
-| *Open seat* | Maintainer | Web portal, accessibility and security |
+## What maintainers do
 
-> **Why two seats are open.** Kenri's conflict-of-interest rule requires **two independent maintainer approvals** for any pull request authored by a maintainer, mentor, teammate, friend or family member. That needs at least **three** people with write access. The project will not be submitted to Winter of Code Social until these seats are filled.
+| Activity | Expected practice |
+| --- | --- |
+| Triage | Aim to respond to new issues within 48 hours. Ask for the missing evidence, confirm scope and apply labels consistent with the [rubric](docs/wocs/LABELING.md). |
+| Review | Aim to review ready PRs within five days. Explain required changes and where evidence is needed. Use results from the latest commit for merge decisions. |
+| Release | Keep the main branch releasable, confirm what passes in the static export and record user-visible changes in the [changelog](CHANGELOG.md). |
+| Community | Apply the [Code of Conduct](CODE_OF_CONDUCT.md), use the private reporting routes, and recuse yourself when there is a conflict. |
+| Program operations | Confirm WOCS registration and scoring requirements with the organizers and coordinate mentor access. [Admin checklist](docs/wocs/ADMIN.md) |
 
-## Responsibilities
-
-Maintainers:
-
-- triage issues and respond within 48 hours; review pull requests within 5 days;
-- apply `difficulty/*` labels honestly, following the [labeling rubric](docs/wocs/LABELING.md);
-- uphold the [Code of Conduct](CODE_OF_CONDUCT.md) and handle reports with at least one other maintainer;
-- keep `main` releasable and never merge their own pull requests without the required independent approvals;
-- declare conflicts of interest in [`.github/coi.json`](.github/coi.json).
-
-## Becoming a maintainer
-
-Maintainers are invited by existing maintainers after a track record of constructive, sustained contribution. Typical signs:
-
-- several merged pull requests across more than one area, with good judgement in review;
-- reliable, kind communication and adherence to the [Code of Conduct](CODE_OF_CONDUCT.md);
-- for rulepack maintainers, demonstrated care with sources and boundary tests.
-
-Nominations are made privately to the lead maintainer. Approval requires consensus among current maintainers. Access is added to this file in the same pull request that grants it.
+Response times are volunteer targets. Use [security reporting](SECURITY.md) for suspected vulnerabilities.
 
 ## Rulepack reviewers
 
-Each jurisdiction directory under `rulepacks/` has an `OWNERS` file naming the people who review its rulepacks. They are not necessarily maintainers. Their approval is required for `reviewed` and `source-verified` status.
+Reviewers are recorded in each scheme directory's `OWNERS` file. Their job is to trace machine-checkable conditions to published evidence and verify boundary tests. Repository write access and jurisdiction expertise serve different purposes. The [rulepack lifecycle](GOVERNANCE.md#rulepack-authority) specifies who may approve each status.
 
-## Stepping down and emeritus
+## Joining or stepping down
 
-Maintainers may step down at any time. After about six months of inactivity, a maintainer may be moved to **Emeritus** after a private check-in. Emeritus maintainers are credited and are welcome to return.
+Maintainers look for a record of constructive contributions, careful review and reliable follow-through. Nominations go privately to the lead maintainer. Existing maintainers agree on appointments, and the change is recorded here alongside the access update.
+
+A maintainer can step down at any time. After roughly six months of inactivity, maintainers may move someone to emeritus status after a private check-in. Emeritus maintainers retain credit for past work.
 
 ## Contact
 
-For general questions use [GitHub Discussions](https://github.com/SynthReaper/Kenri/discussions). For security reports use [private vulnerability reporting](SECURITY.md). For conduct concerns see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Use the discussion on the relevant issue or PR for project work. For general questions see [support](SUPPORT.md). For a conduct concern involving the listed maintainer, use an independent route in the [Code of Conduct](CODE_OF_CONDUCT.md).

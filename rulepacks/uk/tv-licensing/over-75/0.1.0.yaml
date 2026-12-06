@@ -1,0 +1,83 @@
+schema_version: 1
+id: uk.tv-licensing.over-75
+version: 0.1.0
+status: draft
+jurisdiction: UK
+authority: TV Licensing
+effective:
+  from: 2026-12-06
+  to: null
+review_due: 2027-03-06
+sources:
+  - id: tv-licensing
+    title: "TV Licensing guidance for households aged 74 and over"
+    url: "https://www.tvlicensing.co.uk/check-if-you-need-one/for-your-home/aged-74-and-over-aud3"
+    retrieved: 2026-12-06
+inputs:
+  - id: age
+    type: int
+    pii: personal
+  - id: receives_pension_credit
+    type: bool
+    pii: sensitive
+  - id: partner_receives_pension_credit
+    type: bool
+    pii: sensitive
+parameters:
+  - id: minimum_age
+    type: int
+    values:
+      - from: 2026-12-06
+        value: 75
+    source: tv-licensing
+    clause: "Over 75? Check if you can get a free TV Licence"
+criteria:
+  - id: minimum-age
+    kind: require
+    when: "age >= minimum_age"
+    source: tv-licensing
+    clause: "Over 75? Check if you can get a free TV Licence"
+  - id: pension-credit
+    kind: require
+    when: "receives_pension_credit or partner_receives_pension_credit"
+    source: tv-licensing
+    clause: "Over 75? Check if you can get a free TV Licence"
+tests:
+  - name: licence holder qualifies at 75
+    as_of: 2026-12-06
+    given:
+      age: 75
+      receives_pension_credit: true
+    expect: eligible
+  - name: age 74 can apply early but does not meet the age rule for free coverage
+    as_of: 2026-12-06
+    given:
+      age: 74
+      receives_pension_credit: true
+    expect: ineligible
+  - name: Pension Credit from a partner at the same address qualifies
+    as_of: 2026-12-06
+    given:
+      age: 82
+      receives_pension_credit: false
+      partner_receives_pension_credit: true
+    expect: eligible
+  - name: neither person receives Pension Credit
+    as_of: 2026-12-06
+    given:
+      age: 82
+      receives_pension_credit: false
+      partner_receives_pension_credit: false
+    expect: ineligible
+  - name: an unknown partner answer can still change the result
+    as_of: 2026-12-06
+    given:
+      age: 82
+      receives_pension_credit: false
+    expect: needs_info
+  - name: dates before the recorded guidance are outside this version
+    as_of: 2026-12-05
+    given:
+      age: 82
+      receives_pension_credit: true
+    expect: not_in_force

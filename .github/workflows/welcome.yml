@@ -7,10 +7,6 @@ on:
 
 permissions:
   issues: write
-  pull-requests: write
-
-env:
-  GIT_DEFAULT_HASH: sha256
 
 jobs:
   greet:
@@ -23,7 +19,7 @@ jobs:
             const author = isPR ? context.payload.pull_request.user.login : context.payload.issue.user.login;
             if (author.endsWith('[bot]')) return;
             const body = isPR
-              ? `Thanks for opening this PR, @${author}! Please ensure commits are DCO-signed (\`git commit -s\`), \`Closes #<issue>\` is included, and \`make verify\` passes.`
+              ? `Thanks for opening this PR, @${author}! Link your issue with \`Closes #<issue>\`, sign off your commits with \`git commit -s\`, and run \`node scripts/verify.mjs\`.`
               : `Thanks for opening this issue, @${author}! If you'd like to work on it, comment with your approach and wait for a maintainer to assign it (see \`docs/wocs/README.md\`).`;
             await github.rest.issues.createComment({
               owner: context.repo.owner,

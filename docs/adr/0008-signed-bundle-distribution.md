@@ -1,31 +1,23 @@
-# ADR-0008: Signed Per-Jurisdiction Rulepack Bundle Distribution
+# ADR-0008 · Verify the origin and integrity of distributed rulepacks
 
-**Date**: 2026-12-02
-**Status**: accepted
-**Deciders**: SynthReaper
+- **Status** — Accepted
+- **Date** — 2026-12-02
+- **Decision owner** — SynthReaper
 
 ## Context
 
-Loading all global rulepacks on initial page load bloats the PWA, and unsigned static files could be tampered with in transit or on CDNs.
+If different jurisdictions and third-party mirrors serve rulepacks, a browser must identify the publisher it trusts and verify the exact payload before evaluating it. A hash from the same untrusted source cannot establish publisher identity by itself.
 
 ## Decision
 
-Rulepacks are packaged into **per-jurisdiction static bundles** (`manifest.json` listing each rulepack's SHA-256 digest). The manifest is signed with **ECDSA P-256**; the portal pins the public key at build time and verifies both the manifest signature and every rulepack digest before loading. Release artifacts are also signed with `cosign`.
+Design per-jurisdiction manifests with SHA-256 digests and ECDSA P-256 signatures. The verifier should use an independently trusted public key and check the downloaded rulepack bytes against the signed manifest. Define rotation, expiry and rollback as part of a release design.
 
-## Alternatives Considered
+## Alternatives considered
 
-### Alternative 1: Monolithic unsigned JSON bundle
-- **Pros**: One fetch, no key management.
-- **Cons**: Poor scaling across jurisdictions and vulnerable to silent bundle tampering.
-- **Why not**: Violates security and performance budgets.
+A single unsigned JSON bundle simplifies delivery for a preview. It expands asset size as the corpus grows and puts the entire trust decision on the hosting origin. Per-jurisdiction signing adds operational overhead and allows a deployed verifier to make a stronger independent integrity check.
 
-## Consequences
+## Current implementation and verification
 
-### Positive
-- Fast first load (fetch only the user's jurisdiction) and end-to-end integrity verification.
+The [bundle CLI](../../tools/bundle/main.go) can sign a digest map with a newly generated key. Its verification step currently checks the signature on the entries. The CLI does not establish a stable publisher trust root or verify the embedded rulepacks against those entries.
 
-### Negative
-- Requires signing key rotation and build-time public key pinning procedures.
-
-### Risks
-- Key compromise; mitigated by CI-protected release signing and `cosign` provenance.
+The public [asset builder](../../scripts/build-web-assets.mjs) publishes one selected JSON rulepack and trusts the HTTPS origin to deliver it. The [WASM test](../../apps/web/tests/wasm-preview.test.mjs) verifies behavior of the exported files. End-to-end payload verification, pinned publisher keys and release signing are future work.

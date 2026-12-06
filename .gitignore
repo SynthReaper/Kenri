@@ -16,6 +16,9 @@ coverage/
 *.wasm
 *.wasm.br
 *.wasm.gz
+/apps/web/public/kenri-wasm-runtime.js
+/apps/web/public/tv-licence.json
+*.tsbuildinfo
 
 # Environment & secrets
 .env

@@ -5,6 +5,7 @@ export interface WasmDecision {
   as_of: string;
   outcome: "eligible" | "ineligible" | "needs_info" | "not_in_force";
   missing_inputs: string[];
+  criteria: Array<{ id: string; result: 0 | 1 | 2 }>;
   assurance: string;
   rulepack_digest: string;
   decision_digest: string;
@@ -21,7 +22,7 @@ let wasmReady: Promise<boolean> | null = null;
 
 /**
  * Lazy-loads kenri.wasm on demand (ADR-0001/ADR-0002). Returns false if WASM
- * assets are not bundled in the current static export, allowing safe fallback.
+ * assets are unavailable so callers can show an explicit error.
  */
 export async function ensureWasmEngine(): Promise<boolean> {
   if (typeof window === "undefined") return false;

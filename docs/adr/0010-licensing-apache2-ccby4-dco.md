@@ -1,31 +1,25 @@
-# ADR-0010: Dual Licensing (Apache-2.0 Code, CC-BY-4.0 Data) and DCO
+# ADR-0010 · Separate code and rulepack licensing
 
-**Date**: 2026-12-02
-**Status**: accepted
-**Deciders**: SynthReaper
+- **Status** — Accepted
+- **Date** — 2026-12-02
+- **Decision owner** — SynthReaper
 
 ## Context
 
-Kenri contains both software (engine, tools, portal, API) and curated legal-rule datasets (`rulepacks/`). Software and data have different reuse and attribution needs.
+Kenri contains software and a curated representation of eligibility rules. People may reuse an evaluator or adapt a rulepack independently, and official sources can have their own copyright and reuse terms.
 
 ## Decision
 
-All software is licensed under **Apache-2.0** (`LICENSE`), and all rulepack data under `rulepacks/` is licensed under **CC-BY-4.0** (`LICENSE-DATA`). All commits require a **Developer Certificate of Origin (DCO)** `Signed-off-by:` trailer, enforced in CI.
+Use [Apache 2.0](../../LICENSE) for code and documentation and [CC BY 4.0](../../LICENSE-DATA) for rulepack data. Require each contributor to sign off commits under the Developer Certificate of Origin. Record attribution and third-party scope in [NOTICE](../../NOTICE).
 
-## Alternatives Considered
+## Alternatives considered
 
-### Alternative 1: Single MIT/Apache-2.0 license with CLA
-- **Pros**: One license file.
-- **Cons**: CLAs add friction for open-source/WOCS contributors; Apache-2.0 is less standard for pure datasets than CC-BY-4.0.
-- **Why not**: DCO + Apache-2.0/CC-BY-4.0 is frictionless and standard for civic-tech projects.
+A single software license would simplify repository labeling but make attribution for adapted datasets less direct. A separate contributor license agreement would add an administrative step before contributions. DCO sign-off keeps the attestation with each commit.
 
 ## Consequences
 
-### Positive
-- Clear patent grant on code and explicit attribution on curated rulepacks.
+Authors must respect source terms, cite official documents and keep attribution when adapting rulepack data. For published forms or documents with separate terms, use references and mappings unless redistribution is allowed.
 
-### Negative
-- Contributors must use `git commit -s`.
+## Implementation and verification
 
-### Risks
-- Official government form PDFs may have restrictive reuse terms; mitigated by using field mappings instead of redistributing PDFs.
+The [contributor guide](../../CONTRIBUTING.md#sign-off-every-commit-dco) explains the sign-off process. The [DCO workflow](../../.github/workflows/dco.yml) checks PR commits. [CITATION.cff](../../CITATION.cff) describes how to cite the project.

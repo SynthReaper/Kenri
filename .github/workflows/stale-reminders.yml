@@ -12,7 +12,9 @@ jobs:
     steps:
       - uses: actions/stale@5bef64f19d7facfb25b37b414482c7164d639639 # v9
         with:
+          only-assigned: true
           days-before-issue-stale: 7
+          days-before-pr-stale: -1
           days-before-issue-close: -1
           stale-issue-message: "Friendly reminder: this issue has been inactive for 7 days. Please share an update or a maintainer will unassign it in 3 days to keep the WOCS pool open."
           stale-issue-label: "status/stale"

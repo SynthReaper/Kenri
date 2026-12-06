@@ -7,14 +7,13 @@ on:
 permissions:
   contents: read
 
-env:
-  GIT_DEFAULT_HASH: sha256
-
 jobs:
   rulepack-checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.23"
@@ -23,3 +22,19 @@ jobs:
           cd tools
           go run ./rulepack-lint ../rulepacks
           go run ./rulepack-test --mutate ../rulepacks
+      - name: Compare changed versions against the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo '## Rulepack outcome changes' >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              */scheme.yaml|*/scheme.yml) continue ;;
+              *.yaml|*.yml)
+                git show "$BASE_SHA:$path" > "$RUNNER_TEMP/kenri-rulepack-base.yaml"
+                echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+                go run ./tools/rulepack-diff "$RUNNER_TEMP/kenri-rulepack-base.yaml" "$path" >> "$GITHUB_STEP_SUMMARY"
+                echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+                ;;
+            esac
+          done < <(git diff --name-only -z --diff-filter=M "$BASE_SHA" HEAD -- rulepacks/)

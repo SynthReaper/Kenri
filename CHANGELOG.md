@@ -1,30 +1,26 @@
 # Changelog
 
-All notable changes to Kenri are documented in this file.
+Significant user-facing changes belong here. Release entries should use the release tag and date. Keep unreleased work under **Unreleased** until it is tagged.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Rulepack bundles use date versions (for example `2027.01.15`), and each rulepack carries its own semantic version. Entries are generated and curated with release automation once releases begin.
-
-## [Unreleased]
+## Unreleased
 
 ### Added
 
-- Repository scaffold and governance: `README`, `CONTRIBUTING`, `GOVERNANCE`, `MAINTAINERS`, `SECURITY`, `SUPPORT`, `ROADMAP`, `CODE_OF_CONDUCT` (Contributor Covenant 2.1), `NOTICE` and `CITATION.cff`.
-- Dual licensing: Apache-2.0 for code and documentation, CC BY 4.0 for rulepack data.
-- Architecture Decision Records `0001`–`0010`, WOCS operating policy and threat model.
-- Language-neutral DSL specification and JSON Schemas.
-- Baseline Go/WASM engine and CLI tool stubs.
-- OpenAPI 3.1 specification for the optional stateless API.
-- Next.js static PWA skeleton.
-- `wocs-guard` GitHub check with unit tests.
-- `Makefile` entry points (`make help`) and an `.editorconfig`.
+- A UK free TV Licence preview backed by official age and Pension Credit guidance, with a draft rulepack and a direct link to the issuing authority.
+- Verification for the shipped JSON rulepack and WebAssembly engine, rulepack mutation tests and relative Markdown paths.
+- An illustrated README, contributor and security guides, and operating references for maintaining and reviewing the project.
 
 ### Changed
 
-- Replaced the truncated `LICENSE` with the complete, unmodified Apache License 2.0 text.
-- Replaced the `LICENSE-DATA` summary with the complete CC BY 4.0 legal text; the licensing scope now lives in `NOTICE` and the README.
-- Replaced the abbreviated Code of Conduct with the full Contributor Covenant 2.1.
-- Documented the Go workspace layout and how to run tests across modules.
+- The form begins blank, evaluates answers in the browser, explains missing information and clears answers on request. The checker disables evaluation after the pack's review date.
+- The static build generates its required files from the repository and uses the runtime from the same Go toolchain.
+- WOCS scoring checks use the organizer's exact PR labels and Kenri's issue assignment policy.
 
-### Fixed
+### Removed
 
-- `make test-go` no longer fails at the workspace root with "directory prefix . does not contain modules listed in go.work"; it now runs tests in every workspace module.
+- The demo's assumed application deadline and profile save that stored answers in local site data.
+- The cache-first service worker. The migration worker clears the old cache when an existing installation updates.
+
+### Upgrade note
+
+Keep `/sw.js` available when upgrading a deployment from the original preview. See the [deployment guide](apps/docs/README.md#update-and-roll-back) for migration and rollback.

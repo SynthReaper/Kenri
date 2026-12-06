@@ -1,31 +1,25 @@
-# ADR-0003: Three-Valued (Kleene K3) Logic and Outcome Algorithm
+# ADR-0003 · Preserve uncertainty in eligibility decisions
 
-**Date**: 2026-12-02
-**Status**: accepted
-**Deciders**: SynthReaper
+- **Status** — Accepted
+- **Date** — 2026-12-02
+- **Decision owner** — SynthReaper
 
 ## Context
 
-Citizens often do not have every document or answer upfront. Defaulting missing values to `0` or `false` produces wrong eligibility answers; returning `needs_info` whenever *any* input is missing forces users to answer irrelevant questions even after a definite disqualification.
+A person can answer some questions without knowing every fact. Treating a blank as false or zero can produce a confident wrong answer. Asking for all blanks can also add effort when an existing answer already settles the result.
 
 ## Decision
 
-Expressions evaluate under **three-valued Kleene logic (K3)**: `True`, `False`, `Unknown`. Missing inputs are `Unknown`. `False and Unknown = False` and `True or Unknown = True`. Outcomes follow: `not_in_force` -> `ineligible` (if any criterion definitely fails) -> `needs_info` (with minimal residual `missing_inputs`) -> `eligible`.
+Evaluate with strong Kleene three-valued logic. Expressions have true, false and unknown states. A known false settles a conjunction, and a known true settles a disjunction. A definite failed criterion takes precedence over uncertainty. Return `needs_info` only when a still-unknown criterion can affect the outcome. Check the effective interval first.
 
-## Alternatives Considered
+## Alternatives considered
 
-### Alternative 1: Two-valued logic with default values
-- **Pros**: Simpler evaluator.
-- **Cons**: Silently misclassifies missing income as `0` (false positive eligibility).
-- **Why not**: Violates Invariant I6 and causes real harm.
+Two-valued evaluation with defaults is simpler to implement but can silently invert eligibility. An all-fields-required form prevents some errors while asking for answers that may be irrelevant. Three-valued logic lets the evaluator express what can and cannot be concluded from the available facts.
 
 ## Consequences
 
-### Positive
-- Definite failures are never downgraded to "tell us more"; questionnaires stay minimal.
+The engine must track unresolved inputs through expressions. The browser should render `needs_info` as actionable follow-up, and the issuing authority remains responsible for the final decision.
 
-### Negative
-- Requires partial evaluation and residual variable extraction.
+## Implementation and verification
 
-### Risks
-- Subtle K3 bugs; mitigated by property tests and conformance vectors.
+The [DSL outcomes table](../../spec/dsl.md#outcomes) defines the public contract. The [WASM test](../../apps/web/tests/wasm-preview.test.mjs) checks that a known no from the applicant and an unanswered partner question produce a targeted missing input. [Native conformance vectors](../../spec/conformance/v0-basic.json) cover thresholds, unknown facts and date boundaries.

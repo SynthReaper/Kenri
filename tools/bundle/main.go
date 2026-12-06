@@ -11,19 +11,41 @@ import (
 	"encoding/pem"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/SynthReaper/Kenri/packages/engine"
 	"github.com/SynthReaper/Kenri/tools/internal/rpfile"
 )
 
 type bundleManifest struct {
-	Entries   map[string]string   `json:"entries"`
-	Rulepacks []engine.Rulepack   `json:"rulepacks"`
-	Signature string              `json:"signature_hex"`
-	PublicKey string              `json:"public_key_pem,omitempty"`
+	Entries   map[string]string `json:"entries"`
+	Rulepacks []engine.Rulepack `json:"rulepacks"`
+	Signature string            `json:"signature_hex"`
+	PublicKey string            `json:"public_key_pem,omitempty"`
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "web" {
+		doc, err := rpfile.Load(os.Args[2])
+		if err == nil {
+			if problems := rpfile.Lint(doc); len(problems) != 0 {
+				err = fmt.Errorf("%s: %v", os.Args[2], problems)
+			} else if _, dateErr := time.Parse(time.DateOnly, doc.ReviewDue); dateErr != nil {
+				err = fmt.Errorf("%s: web rulepack needs a valid review_due date", os.Args[2])
+			} else {
+				err = json.NewEncoder(os.Stdout).Encode(struct {
+					Rulepack  engine.Rulepack `json:"rulepack"`
+					ReviewDue string          `json:"review_due"`
+				}{Rulepack: doc.Rulepack, ReviewDue: doc.ReviewDue})
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	if len(os.Args) >= 4 && os.Args[1] == "verify" {
 		if err := verifyBundle(os.Args[2], os.Args[3]); err != nil {
 			fmt.Fprintf(os.Stderr, "bundle verify failed: %v\n", err)

@@ -10,6 +10,7 @@ function makeMock({
   userType = 'User',
   autoMerge = null,
   body = 'Closes #12',
+  labels = [],
   headSha = 'sha-latest',
   issues = {},
   events = {},
@@ -25,6 +26,7 @@ function makeMock({
             user: { login: author, type: userType },
             auto_merge: autoMerge,
             body,
+            labels: labels.map((name) => ({ name })),
             head: { sha: headSha },
           },
         }),
@@ -62,6 +64,7 @@ function makeMock({
 
 const validIssue = {
   labels: [{ name: 'type/feature' }, { name: 'area/engine' }, { name: 'difficulty/intermediate' }],
+  assignees: [{ login: 'contributor1' }],
 };
 const validEvents = [
   { event: 'labeled', label: { name: 'difficulty/intermediate' }, actor: { login: 'maintainer1' } },
@@ -161,3 +164,19 @@ test('10. Stale commit approval does not count for COI author', async () => {
   const failures = await guard({ ...m, prNumber: 10, coiPath: COI_PATH });
   assert.ok(failures.some((f) => f.includes('2 independent maintainer approvals')));
 });
+
+for (const [labels, issue, expected] of [
+  [['wocs', 'level 2'], validIssue, undefined],
+  [['wocs', 'Intermediate'], validIssue, 'exactly one'],
+  [['WOCS', 'level 2'], validIssue, 'exactly one'],
+  [['wocs', 'level 2', 'level 3'], validIssue, 'exactly one'],
+  [['wocs', 'level 1'], validIssue, 'must match'],
+  [['wocs', 'level 2'], { ...validIssue, assignees: [] }, 'must be assigned'],
+]) {
+  test(`WOCS scoring: ${labels.join(', ')} (${expected || 'valid'})`, async () => {
+    const m = makeMock({ labels, issues: { 12: issue }, events: { 12: validEvents } });
+    const failures = await guard({ ...m, prNumber: 11, coiPath: COI_PATH });
+    if (expected) assert.ok(failures.some((failure) => failure.includes(expected)));
+    else assert.deepEqual(failures, []);
+  });
+}

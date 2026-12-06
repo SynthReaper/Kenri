@@ -1,13 +1,9 @@
-const CACHE = 'kenri-v1';
-const ASSETS = ['/', '/bundle.json', '/wasm_exec.js', '/manifest.webmanifest'];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).catch(() => {}));
-});
-
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request)),
-  );
+// Replace the early preview's cache-first worker so clients can load fresh rules.
+self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    await caches.delete("kenri-v1");
+    await self.clients.claim();
+    await self.registration.unregister();
+  })());
 });

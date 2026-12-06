@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Kenri (権利) — Local-First Eligibility Engine",
+  title: "Kenri | Public benefit checks",
   description:
-    "Find out what you qualify for, traced to the cited legal clause, without your data leaving your device.",
+    "Check published eligibility conditions privately in your browser.",
 };
 
 export default function RootLayout({
@@ -17,10 +17,10 @@ export default function RootLayout({
       <head>
         <meta
           httpEquiv="Content-Security-Policy"
-          content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data:; base-uri 'none';"
+          content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none';"
         />
         <link rel="manifest" href="/manifest.webmanifest" />
-        <script src="/wasm_exec.js" defer />
+        <script src="/kenri-wasm-runtime.js" />
       </head>
       <body>{children}</body>
     </html>

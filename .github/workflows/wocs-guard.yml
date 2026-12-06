@@ -2,14 +2,17 @@ name: wocs-guard
 on:
   pull_request_target:
     types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review, auto_merge_enabled, auto_merge_disabled]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Pull request number to recheck after issue metadata changes
+        required: true
+        type: number
 
 permissions: {}
 
-env:
-  GIT_DEFAULT_HASH: sha256
-
 concurrency:
-  group: wocs-guard-${{ github.event.pull_request.number }}
+  group: wocs-guard-${{ github.event.pull_request.number || inputs.pull_request }}
   cancel-in-progress: true
 
 jobs:
@@ -28,4 +31,6 @@ jobs:
         with:
           script: |
             const guard = require('./.github/scripts/wocs-guard.js');
-            await guard({ github, context, core, prNumber: context.payload.pull_request.number });
+            const prNumber = context.payload.pull_request?.number ?? Number(context.payload.inputs.pull_request);
+            if (!Number.isSafeInteger(prNumber) || prNumber <= 0) throw new Error('Enter a valid pull request number.');
+            await guard({ github, context, core, prNumber });

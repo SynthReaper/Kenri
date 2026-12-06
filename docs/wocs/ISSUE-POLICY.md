@@ -1,8 +1,19 @@
-# WOCS Issue & Assignment Policy
+# Issue assignment and handoff
 
-1. Issues come from the public roadmap, ADRs, and bug reports. Maintainers do not create issues for themselves to self-assign.
-2. To claim an issue, comment with your approach; a maintainer assigns you. No private reservations.
-3. **One active issue per contributor** at a time unless maintainers agree otherwise.
-4. **Inactivity:** reminder after 7 days; unassigned after 3 more days without reply.
-5. Every PR must link its issue with `Closes #N`.
-6. PRs are merged only by a human maintainer after reviewing the latest commit (no auto-merge, no bulk end-of-program merges).
+## Opening an issue
+
+Publish issues with a user-facing problem or project outcome, known constraints, paths to inspect and a practical acceptance check. Set one type, one area and one difficulty label as described in the [rubric](LABELING.md). The [starter backlog](starter-backlog.md) contains proposals, and the [issue tracker](https://github.com/SynthReaper/Kenri/issues) shows availability.
+
+## Requesting assignment
+
+Comment on the issue with your approach and how you plan to check it. A maintainer confirms scope and assigns you publicly. Keep one active issue at a time unless a maintainer agrees otherwise. A contributor can ask clarifying questions while an issue is assigned to someone else. Coordinate any joint work on the issue.
+
+## Keeping work moving
+
+Post a progress note if you are blocked or need more time. If the work grows, agree on a smaller deliverable or update the acceptance criteria before expanding it. The scheduled reminder may flag an assigned issue after seven days of inactivity. After three more days, a maintainer reviews the situation and can make it available again.
+
+To hand off an issue, explain what you checked and where someone else can resume. A draft PR or a concise issue update can preserve work in progress. Avoid posting private data in handoff notes.
+
+## Review and handover
+
+Open the PR with `Closes #N` and describe how its checks map to the issue. A maintainer reviews the latest commit and handles merge. For program credit, the PR author must be the assignee of the single linked issue. [Scoring labels](LABELING.md) · [Review and merge policy](../../GOVERNANCE.md#merge-rules-on-main)

@@ -134,6 +134,10 @@ func (c *evalCtx) evalBinary(n *exprNode) (k3Val, error) {
 			if lv.known {
 				return knownVal(rb, lv.deps, rv.deps), nil
 			}
+			return lv, nil
+		}
+		if lv.known {
+			return rv, nil
 		}
 		return unknownVal(lv.deps, rv.deps), nil
 	}

@@ -1,81 +1,55 @@
-# Security Policy
+# Security policy
 
-Kenri handles questions about people's income, residency and identity, so we treat security and privacy as core features. Thank you for helping keep the project and its users safe.
+## Report privately
+
+Use GitHub's **Report a vulnerability** form if you suspect personal data exposure, tampered rules, or a weakness in the engine, hosting or maintainer automation. If the form is unavailable, contact a listed maintainer privately and ask for a secure channel. Share sensitive details inside the agreed private channel. [Report a vulnerability](https://github.com/SynthReaper/Kenri/security/advisories/new) · [Maintainer roster](MAINTAINERS.md)
+
+Include these items where available.
+
+- The affected component, commit or release, and the browser or operating system when relevant.
+- What you observed, what behavior you expected, and why the difference matters.
+- The smallest safe reproduction on your own instance with synthetic data. Include only sanitized output and screenshots.
+- Any workaround or proposed mitigation you have verified, along with your preferred attribution and contact details.
+
+Keep credentials, secrets, real application documents and other people's data out of reports. If you unexpectedly encounter such data during testing, stop and send a minimal description through the private channel.
+
+## What belongs in which channel
+
+| Observation | Channel |
+| --- | --- |
+| A form answer is transmitted, persisted unexpectedly or exposed in logs | Private vulnerability report |
+| A workflow can bypass intended permissions or publish altered artifacts | Private vulnerability report |
+| Untrusted inputs can compromise the evaluator, vault, consent functions or optional services | Private vulnerability report |
+| A rule is outdated or misstates an official condition | Public scheme bug using synthetic data. Use private reporting if tampering or a review bypass is suspected. [Issue forms](https://github.com/SynthReaper/Kenri/issues/new/choose) |
+| A question about a person's own application | The issuing authority. [Support guide](SUPPORT.md) |
+| Harassment or another conduct concern | The private reporting route in the [Code of Conduct](CODE_OF_CONDUCT.md) |
 
 ## Supported versions
 
-Kenri is **pre-alpha** and has not had an independent security audit. Until `v1.0.0`, only the latest release and the `main` branch receive security fixes.
+Kenri is in preview. Maintainers prioritize fixes on `main` and the latest published release once one exists. Include the exact build or commit where you can reproduce an issue. For a fork or independently hosted deployment, coordinate with its operator if the concern is specific to that environment.
 
-| Version | Supported |
-|---|---|
-| `main` | Yes |
-| Latest `0.x` release | Yes |
-| Older `0.x` releases | No |
+## Disclosure process
 
-## Reporting a vulnerability
+| Stage | Volunteer response target |
+| --- | --- |
+| Acknowledgement | Within 48 hours |
+| Initial assessment | Within five business days |
+| Fix, mitigation or follow-up | Shared privately after assessment, with urgent issues prioritized |
+| Public advisory | Coordinated with the reporter, normally within 90 days or earlier once a fix is available |
 
-**Please do not open a public issue, pull request or discussion for a security problem.**
+Maintainers may ask for additional context, confirm affected versions, and give downstream users time to apply a fix. Credit is included with the reporter's permission.
 
-Report it privately using GitHub's **[Report a vulnerability](https://github.com/SynthReaper/Kenri/security/advisories/new)** form on the repository's *Security* tab. If that is unavailable, contact a maintainer listed in [MAINTAINERS.md](MAINTAINERS.md) privately and ask for a secure channel; do not include exploit details in the first message.
+## Research boundaries
 
-Please include:
+Use local or separately authorized instances and synthetic inputs. Avoid service disruption, accessing other people's data or testing external infrastructure without permission. Give maintainers a reasonable opportunity to respond before sharing details publicly. Kenri considers good-faith research within this policy authorized and will refrain from pursuing or supporting legal action for such research. Third-party operators control their own systems and policies.
 
-- a description of the issue and its impact;
-- the affected component and version or commit;
-- steps to reproduce, proof-of-concept code, or a failing test;
-- any suggested fix, and how you would like to be credited.
+## Security and privacy boundaries
 
-Use synthetic data only. Never include real personal information.
+| Surface | Current behavior | Review evidence |
+| --- | --- | --- |
+| Public portal | Next.js exports static files. Answers stay in the active form and evaluation runs in Go/WASM. CSP restricts scripts, connections and regular form submissions. | [Web checks](apps/web/tests/zero-exfil.test.mjs) and [deployment smoke test](apps/docs/README.md) |
+| Rule distribution | The portal trusts its hosting origin to serve the selected rulepack and matching engine. The preview disables checks after the review date. | [Exported WASM test](apps/web/tests/wasm-preview.test.mjs), [distribution design](docs/adr/0008-signed-bundle-distribution.md) |
+| Optional components | The Go API receives data across an HTTP boundary. Consent and packet tooling are separate from the public portal. | [API contract](apps/api/openapi.yaml), [consent tests](packages/consent/consent.test.mjs) |
+| Repository | PR verification builds the export. Write-capable WOCS automation handles metadata using trusted code. | [Verify workflow](.github/workflows/verify-all.yml), [guard tests](.github/scripts/wocs-guard.test.js), [scan workflows](.github/workflows/security.yml) |
 
-## What to expect
-
-| Step | Target |
-|---|---|
-| Acknowledgement | within 48 hours |
-| Initial assessment and severity | within 5 business days |
-| Fix or mitigation plan | communicated after assessment; critical issues are prioritized above all other work |
-| Public disclosure | coordinated with you, by default no later than 90 days after the report, or sooner once a fix is released |
-
-These are targets from a volunteer-run project, not guarantees. We will keep you informed and credit you in the advisory unless you prefer otherwise.
-
-## Scope
-
-**In scope**
-
-- Anything that could cause user data to leave the device in the default web build (the static portal and its CSP).
-- Flaws in the vault, key derivation, consent receipts and signed bundle verification.
-- Parser or evaluator denial of service, sandbox escapes, or non-determinism that changes decisions.
-- Server-side issues in the optional stateless API and packet worker (SSRF, injection, path traversal, unsafe logging of request bodies).
-- Supply-chain problems: unpinned or compromised CI actions, dependency confusion, tampered releases.
-- Weaknesses in GitHub workflows, including the `wocs-guard` checks.
-
-**Out of scope**
-
-- A wrong or outdated eligibility rule on its own. Report it as a public **scheme-bug** issue so a reviewer can fix it (unless it results from tampering or a bypass of the review process, in which case report it privately).
-- Vulnerabilities in third-party services, official government portals or source websites.
-- Findings that require physical access to an unlocked device, or a user choosing a weak vault passphrase.
-- Social engineering of maintainers or contributors, and volumetric denial of service against hosted infrastructure.
-- Reports from automated scanners without a demonstrated impact.
-
-## Safe harbor
-
-If you make a good-faith effort to follow this policy (test only against your own instances and synthetic data, avoid privacy violations and disruption, and give us reasonable time to respond before disclosure), we will consider your research authorized and will not pursue or support legal action against you.
-
-## Security design
-
-These are the project's design goals and controls. Some are still under construction; the [roadmap](ROADMAP.md) shows what has landed.
-
-| Area | Control | How it is checked |
-|---|---|---|
-| Default privacy | Static export of `apps/web`, CSP with `connect-src 'self'`, no third-party scripts or analytics | CSP headers and Playwright network assertions |
-| Vault and receipts | AES-256-GCM with a fresh 96-bit nonce per encryption; PBKDF2-HMAC-SHA256 with at least 600,000 iterations; ECDSA P-256 receipts; WebCrypto only | Unit tests in `packages/consent` |
-| Expression safety | Non-Turing-complete language, depth and fuel limits, fixed-point money | Go unit tests and fuzzing |
-| Distribution | Signed rulepack bundles verified before use | Bundle verification tests |
-| Server components | Stateless API, no request-body logging, sandboxed packet worker without network | Redaction tests, sandbox profile tests |
-| Supply chain | Actions pinned by commit SHA, secret scanning, `govulncheck`, `osv-scanner`, CodeQL, signed releases | `.github/workflows/security.yml` |
-
-The full STRIDE analysis is in [`docs/threat-model.md`](docs/threat-model.md).
-
-## Hall of fame
-
-Security researchers who report valid issues are credited in the published advisory and in this section, with their permission.
+See the [threat model](docs/threat-model.md) for current controls and the review required before broader deployment.

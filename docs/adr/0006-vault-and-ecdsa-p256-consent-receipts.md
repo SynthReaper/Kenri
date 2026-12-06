@@ -1,31 +1,25 @@
-# ADR-0006: Encrypted Browser Vault and ECDSA P-256 Consent Receipts
+# ADR-0006 · Cryptography for optional vault and consent receipts
 
-**Date**: 2026-12-02
-**Status**: accepted
-**Deciders**: SynthReaper
+- **Status** — Accepted
+- **Date** — 2026-12-02
+- **Decision owner** — SynthReaper
 
 ## Context
 
-Users may save their profile locally across sessions and generate consent receipts for sharing claims or packets. Key derivation and signing must use standard WebCrypto primitives with universal browser support.
+If a future optional feature saves a profile across sessions or shares selected claims, it must define how private data is encrypted and how the user can later identify what they consented to share.
 
 ## Decision
 
-The browser vault encrypts profiles with **AES-256-GCM** (random 96-bit nonce per encryption, non-extractable `CryptoKey`) derived from a passphrase via **PBKDF2-HMAC-SHA256** (`>= 600,000` iterations, KDF metadata stored in the vault header) and stored in IndexedDB. Consent receipts are signed with **ECDSA P-256** via WebCrypto using a device-bound key (100% browser support; Ed25519 remains a future upgrade option).
+Use WebCrypto primitives. For passphrase encryption, derive a non-extractable AES-256 key with PBKDF2-HMAC-SHA256 and at least 600,000 iterations. Use a fresh nonce for AES-GCM encryption and retain the KDF metadata with the ciphertext. Use ECDSA P-256 for signing consent receipts.
 
-## Alternatives Considered
+## Alternatives considered
 
-### Alternative 1: Ed25519 via WebCrypto
-- **Pros**: Compact keys and signatures.
-- **Cons**: Incomplete WebCrypto support across older mobile browsers and Safari versions.
-- **Why not**: ECDSA P-256 works reliably across every target browser without polyfills.
+Storing ordinary JSON is simple but leaves profile fields readable whenever the storage is accessible. Ed25519 was considered for receipts. P-256 matched the WebCrypto support targeted by this decision.
 
 ## Consequences
 
-### Positive
-- Zero custom cryptography; full compatibility with low-end Android and desktop browsers.
+Before integrating persistence, define key lifetime, passphrase recovery behavior, deletion and cross-browser compatibility. A receipt attests to signed data from the corresponding key. A separate source must establish the truth of a claim. Receipt serialization and trust decisions matter as much as the signing algorithm.
 
-### Negative
-- User-signed receipts alone are audit records, not third-party cryptographic proof (documented clearly in UI and docs).
+## Implementation and verification
 
-### Risks
-- Weak passphrases; mitigated by >= 600k PBKDF2 iterations and auto-lock on inactivity.
+The [vault module](../../packages/consent/vault.mjs) and [receipt module](../../packages/consent/receipts.mjs) implement library primitives. The [consent tests](../../packages/consent/consent.test.mjs) exercise encryption and signature handling. The public preview keeps answers in memory. Browser persistence and a user-facing consent workflow remain integration work.

@@ -1,34 +1,25 @@
-# ADR-0007: Three-Tier Data-Handling Architecture
+# ADR-0007 · Data boundaries by deployment
 
-**Date**: 2026-12-02
-**Status**: accepted
-**Deciders**: SynthReaper
+- **Status** — Accepted
+- **Date** — 2026-12-02
+- **Decision owner** — SynthReaper
 
 ## Context
 
-Citizens need zero-PII local execution, while NGOs or partners integrating via backend systems may need a stateless API or sandboxed PDF worker when WASM is not feasible.
+A browser checker can evaluate answers without sending them to Kenri. A partner service may need to call an API or render a packet outside the browser. These paths have different data custody and operating requirements.
 
 ## Decision
 
-Kenri defines three explicit data-handling tiers:
-- **Tier 0 (Local, Default):** Browser WASM engine, IndexedDB vault, client-side PDF (`pdf-lib`). Server sees nothing.
-- **Tier 1 (Stateless API, Opt-in):** Go `net/http` API, in-memory evaluation, zero request-body logging, redaction middleware.
-- **Tier 2 (Packet Worker, Opt-in/Self-host):** Sandboxed worker with `--network none`, read-only root, and path-jailed templates.
+| Tier | Intended boundary | Design implication |
+| --- | --- | --- |
+| Local browser | Personal inputs stay inside the tab during evaluation. | The host supplies public assets. Optional local persistence needs separate consent and controls. |
+| Opt-in API | Inputs cross HTTP to a partner-controlled service. | Operators own transport protection, access, logging and retention. |
+| Opt-in packet worker | Templates and packet data cross into a separate processing environment. | The runtime requires scoped templates, filesystem restrictions and tightly defined network access. |
 
-## Alternatives Considered
+## Alternatives considered
 
-### Alternative 1: API-first backend for all users
-- **Pros**: Simpler client code.
-- **Cons**: Forces citizens to trust a hosted server with PII.
-- **Why not**: Violates Invariant I4.
+Using the API for all browser checks would simplify some deployments but require trust in an operator for every eligibility question. A separate local path keeps that decision with users and partner deployers.
 
-## Consequences
+## Implementation and verification
 
-### Positive
-- Citizens never need a server; partners get a clean, auditable opt-in path.
-
-### Negative
-- Two packet-rendering paths (`pdf-lib` in TS, `pdfcpu` in Go) must share declarative `packages/form-templates/` mappings.
-
-### Risks
-- Accidental PII logging in Tier 1; mitigated by allowlisted structured log fields and canary redaction tests.
+The [public portal](../../apps/web) currently uses the local path. The [Go API](../../apps/api) and [packet worker](../../apps/worker-packet) are separate modules. The worker includes template-path scaffolding. A production isolation profile and real-data processing require deployment verification. Review the [threat model](../threat-model.md) when changing a boundary.

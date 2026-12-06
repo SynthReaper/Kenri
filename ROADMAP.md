@@ -1,37 +1,24 @@
 # Roadmap
 
-This roadmap shows where Kenri is going and what "done" means for each stage. It is a plan, not a promise: dates may move, and scope is cut before quality is. Update this file in the same pull request that lands a milestone.
+Kenri's next release milestone is a reviewed eligibility checker that someone else can verify from the published evidence, build from a checkout and operate after a rule changes.
 
-**Legend:** 🟡 in progress · ⚪ planned · 🟢 done
+## What exists today
 
-## 2026–2027 milestones (Winter of Code Social window)
+| Area | Current state |
+| --- | --- |
+| Public preview | One UK TV Licensing rulepack, a blank browser questionnaire, condition-level results and official next steps. The pack is a draft awaiting a jurisdiction reviewer. |
+| Rules engine | Go and WebAssembly evaluation, missing-input handling, checked-in conformance cases and rulepack tooling. |
+| Build and repository | Static export, automated rulepack and WASM checks, deployment configuration and WOCS review automation. Hosted configuration is an operational task for maintainers. |
+| Companion components | A separate Go API, monitoring primitives, consent and packet libraries, and packet-worker scaffolding. |
 
-| Phase | Window | Status | Deliverables | Exit criteria |
-|---|---|---|---|---|
-| **0 · Decide** | Dec 2–4, 2026 | 🟡 | ADRs `0001`–`0010`; repository naming (`SynthReaper/Kenri`); conflict-of-interest register; launch scheme selection | Decisions recorded in `docs/adr/`; two co-maintainers recruited; six launch schemes each with a named reviewer |
-| **1 · Scaffold and gates** | Dec 4–9, 2026 | 🟡 | Governance files; `wocs-guard` with tests; DSL schemas; baseline Go/WASM engine; starter backlog | Guard rehearsal on a throwaway repo passes; at least 15 well-scoped issues published; project submitted |
-| **2 · Engine and corpus** | Dec 9–23, 2026 | ⚪ | Full three-valued evaluator; counterfactual hints; `rulepack-lint`; `rulepack-test --mutate`; `rulepack-diff`; conformance vectors; six launch rulepacks | Native and WASM engines pass every conformance vector; all launch rulepacks lint and test clean |
-| **3 · Portal and local-first** | Dec 23, 2026 – Jan 10, 2027 | ⚪ | Static Next.js PWA with WASM; encrypted vault; signed receipts; English and Hindi; client-side PDF packets; signed bundles | Network assertion test proves no third-party or PII-bearing requests; performance and size budgets met |
-| **4 · API, monitor and docs** | Jan 10–24, 2027 | ⚪ | Stateless Go API; TypeScript SDK; source-change monitor; documentation site; reviewed threat model; `v0.1.0` | Signed release verifies; docs links clean; SSRF tests green |
-| **5 · Freeze and wrap-up** | Jan 24–31, 2027 | ⚪ | Stabilization only; contributor recognition; retrospective; next-quarter plan | Tagged release; all open pull requests reviewed on time |
+## Work toward a first reviewed release
 
-**Scope discipline.** If Phase 2 slips, EU and UK rulepacks are cut before anything else. No rulepack ships without a named reviewer.
+| Priority | Milestone | Evidence for completion |
+| --- | --- | --- |
+| First | Review the published scheme | A named reviewer records exact source clauses, coverage gaps, effective dates and boundary results. |
+| First | Verify a hosted export | The deployed URL loads fresh assets and passes the smoke test for blank, eligible, incomplete, stale and failed-load states. |
+| Next | Keep checks current | Maintainers can discover upcoming review dates, confirm a source change and roll back the export if a rule is wrong. |
+| Next | Add another real scheme | An owner, official next step and independently reviewed boundary tests are available before connecting the pack to the portal. |
+| Later | Review optional workflows for real data | The consent, packet or partner API flow has an agreed scope, threat review and end-to-end evidence before processing actual answers. |
 
-## After the program (2027 and beyond)
-
-| Horizon | Themes |
-|---|---|
-| **Next** | Household and aggregate rules (`list<person>`); OpenFisca import adapter; more locales; first NGO and Common Service Centre pilots |
-| **Later** | Verified-claims adapters under partner and regulatory agreements (DigiLocker, Account Aggregator, SD-JWT VC wallets); independent security review; hosted beta; additional jurisdictions and verticals |
-| **Exploring** | Benefit amount calculators; status tracking; messaging channels (WhatsApp, SMS, IVR); neutral governance or fiscal hosting if adoption grows |
-
-## Non-goals
-
-- Legal advice or guarantees of approval
-- Automatic submission to government portals in 0.x
-- Collecting government-portal credentials
-- Machine learning in the decision path
-
-## How to influence the roadmap
-
-Open a [discussion](https://github.com/SynthReaper/Kenri/discussions) or an issue. Changes to scope or semantics go through the [ADR process](GOVERNANCE.md#decision-making). See the [CHANGELOG](CHANGELOG.md) for what has shipped.
+Discuss planned changes on [GitHub Issues](https://github.com/SynthReaper/Kenri/issues). The [starter backlog](docs/wocs/starter-backlog.md) gives scoped proposals. The [changelog](CHANGELOG.md) records delivered changes.

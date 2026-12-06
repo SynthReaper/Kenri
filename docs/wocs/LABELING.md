@@ -1,15 +1,19 @@
-# WOCS Labeling Rubric
+# Issue difficulty and PR scoring
 
-Difficulty levels follow the official [Winter of Code Social (WOCS) guidelines](https://woc.codesocial.tech/guidelines) and reflect **the work required**, never the contributor:
+Maintainers apply Kenri's issue labels and the organizer's PR labels at different stages. Issue labels give contributors an idea of the work. PR labels are the metadata the organizer uses for points.
 
-| Level | Label(s) | WOCS Points | Scope & Examples |
-|---|---|---|---|
-| **Beginner** | `Beginner` + `difficulty/beginner` | **2 points** | Docs, typos, synthetic boundary tests, single-key translations. Documentation and typo fixes are always Beginner. |
-| **Intermediate** | `Intermediate` + `difficulty/intermediate` | **5 points** | Moderate features, bug fixes, rulepack lint checks, API endpoints, Playwright/axe audits. |
-| **Advanced** | `Advanced` + `difficulty/advanced` | **11 points** | Complex logic, $K_3$ evaluator, cryptography, fuzzing, WASM size/perf, CI hardening. |
+| Scope and likely verification | Kenri issue difficulty | Eligible scoring PR labels | Points |
+| --- | --- | --- | --- |
+| One focused documentation, test or logic change with a straightforward check | `difficulty/beginner` | `wocs` and `level 1` | 2 |
+| Moderate implementation or analysis across several files or a documented workflow | `difficulty/intermediate` | `wocs` and `level 2` | 5 |
+| Substantial change to evaluation, privacy boundaries or release automation with several independent checks | `difficulty/advanced` | `wocs` and `level 3` | 11 |
 
-## Rules
-- Points are awarded **only for merged PRs** linked to an assigned issue (`Closes #N`).
-- Every scored issue has **exactly one** `type/*`, **one** `area/*`, **one** `difficulty/*` label (plus its matching `Beginner` / `Intermediate` / `Advanced` level label).
-- `difficulty/*` is applied **only by a write-access maintainer who is not the PR author** before assignment (`wocs-guard` enforces this).
-- Maintainers and COI-register members (`.github/coi.json`) never carry the `wocs` label.
+## When you open or assign an issue
+
+Apply exactly one `type/*`, `area/*` and `difficulty/*` label. A maintainer other than the eventual PR author applies the difficulty label. Explain a later difficulty adjustment on the issue if the work changes in scope.
+
+## Before merging an eligible PR
+
+Confirm the author is registered, the PR closes one issue assigned to that author, and the author is eligible under the [conflict-of-interest policy](../../GOVERNANCE.md#conflicts-of-interest). Apply lowercase `wocs` and exactly one matching lowercase level label, including the space before the number. Check them before merging manually.
+
+The guard checks repository labels, assignment and reviews. Registration, webhook delivery and leaderboard processing are handled through the organizer. For real scoring, both the project check and the organizer's requirements must be satisfied. [Official guidelines](https://woc.codesocial.tech/guidelines) · [Leaderboard](https://woc.codesocial.tech/leaderboard)

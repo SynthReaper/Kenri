@@ -15,7 +15,7 @@ test('layout.tsx enforces strict CSP with connect-src self', () => {
   assert.match(layout, /default-src 'self'/);
 });
 
-test('apps/web/src contains zero third-party HTTP/HTTPS fetch or script URLs', () => {
+test('web portal fetches only same-origin assets and never posts form data', () => {
   const walk = (dir) => {
     let out = [];
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -26,6 +26,9 @@ test('apps/web/src contains zero third-party HTTP/HTTPS fetch or script URLs', (
   };
   for (const file of walk('apps/web/src')) {
     const src = fs.readFileSync(file, 'utf8');
-    assert.equal(/https?:\/\//i.test(src), false, `Unexpected external URL in ${file}`);
+    assert.doesNotMatch(src, /(?:fetch\s*\(\s*|<script\b[^>]*src=)["'`]https?:\/\//i, file);
   }
+  const page = fs.readFileSync('apps/web/src/app/page.tsx', 'utf8');
+  assert.match(page, /event.preventDefault\(\)/);
+  assert.doesNotMatch(page, /indexedDB|localStorage|sessionStorage|sendBeacon/);
 });

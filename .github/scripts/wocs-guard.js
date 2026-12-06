@@ -5,6 +5,11 @@ const path = require('path');
 
 const WRITE = new Set(['admin', 'maintain', 'write']);
 const ONE_OF = ['type/', 'area/', 'difficulty/'];
+const LEVEL_BY_DIFFICULTY = {
+  'difficulty/beginner': 'level 1',
+  'difficulty/intermediate': 'level 2',
+  'difficulty/advanced': 'level 3',
+};
 
 module.exports = async ({ github, context, core, prNumber, coiPath }) => {
   const { owner, repo } = context.repo;
@@ -56,6 +61,15 @@ module.exports = async ({ github, context, core, prNumber, coiPath }) => {
   if (issueNumbers.length === 0) {
     failures.push('Link the issue this PR resolves with "Closes #N".');
   }
+  const prLabels = (pr.labels || []).map((label) => label.name);
+  const levels = prLabels.filter((label) => /^(beginner|intermediate|advanced|level[\s_-]*[123])$/i.test(label));
+  const scoringLabels = prLabels.some((label) => /^wocs$/i.test(label)) || levels.length > 0;
+  if (scoringLabels && (!prLabels.includes('wocs') || levels.length !== 1 || !Object.values(LEVEL_BY_DIFFICULTY).includes(levels[0]))) {
+    failures.push('For WOCS scoring, apply wocs and exactly one of level 1, level 2 or level 3 to the PR.');
+  }
+  if (scoringLabels && issueNumbers.length !== 1) {
+    failures.push('A scored PR must close exactly one assigned issue.');
+  }
 
   // 3. Honest labels: exactly one type/area/difficulty; difficulty applied by a maintainer who is not the PR author.
   for (const number of issueNumbers) {
@@ -70,6 +84,15 @@ module.exports = async ({ github, context, core, prNumber, coiPath }) => {
       if (n !== 1) failures.push(`#${number} needs exactly one "${prefix}*" label (found ${n}).`);
     }
     const difficulty = names.find((x) => x.startsWith('difficulty/'));
+    if (scoringLabels && issueNumbers.length === 1) {
+      const expected = LEVEL_BY_DIFFICULTY[difficulty];
+      if (!expected || levels[0] !== expected) {
+        failures.push(`PR level must match the linked issue's difficulty (${expected || 'unset'}).`);
+      }
+      if (!issue.assignees?.some(({ login }) => login.toLowerCase() === author.toLowerCase())) {
+        failures.push('The linked issue must be assigned to the scored PR author.');
+      }
+    }
     if (difficulty) {
       const events = await github.paginate(github.rest.issues.listEvents, {
         owner,
@@ -89,6 +112,9 @@ module.exports = async ({ github, context, core, prNumber, coiPath }) => {
   const resolvedCoiPath = coiPath || path.join(process.cwd(), '.github', 'coi.json');
   const coi = JSON.parse(fs.readFileSync(resolvedCoiPath, 'utf8')).handles.map((h) => h.toLowerCase());
   const needsTwo = coi.includes(author.toLowerCase());
+  if (scoringLabels && (needsTwo || await isMaintainer(author))) {
+    failures.push('Maintainer and conflict-of-interest PRs are ineligible for WOCS scoring.');
+  }
   const reviews = await github.paginate(github.rest.pulls.listReviews, {
     owner,
     repo,

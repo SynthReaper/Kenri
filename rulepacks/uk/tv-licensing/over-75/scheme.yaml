@@ -1,0 +1,11 @@
+id: uk.tv-licensing.over-75
+jurisdiction: UK
+authority: TV Licensing
+names:
+  en: Free TV Licence for people aged 75 and over
+categories:
+  - concession
+official_url: https://www.tvlicensing.co.uk/check-if-you-need-one/for-your-home/aged-74-and-over-aud3
+application_url: https://www.tvlicensing.co.uk/cs/over-75/apply-for-free-licence.app
+languages:
+  - en

@@ -1,30 +1,15 @@
-# Starter Backlog (15+ Issues to Publish for WOCS)
+# Starter backlog
 
-Publish at least 15 of these issues with `wocs`, `status/ready`, and exact `type/*`, `area/*`, `difficulty/*` labels before submitting to WOCS:
+These are issue proposals. Before claiming work, check [open issues](https://github.com/SynthReaper/Kenri/issues) and ask a maintainer to publish or assign the corresponding issue. A usable task has an expected result, a relevant code path and a check that someone else can run.
 
-| # | Title | Area | Type | Difficulty |
-|---|---|---|---|---|
-| 1 | Walk through `CONTRIBUTING.md` and `docs/rulepack-authoring.md`; fix every gap | `area/docs` | `type/docs` | `difficulty/beginner` |
-| 2 | Add 3 synthetic boundary tests to `in.example.merit-scholarship` | `area/rulepacks` | `type/rulepack` | `difficulty/beginner` |
-| 3 | Translate example rulepack `reason_key` messages into Hindi | `area/web` | `type/feature` | `difficulty/beginner` |
-| 4 | Add glossary page: criterion, outcome, assurance, status | `area/docs` | `type/docs` | `difficulty/beginner` |
-| 5 | `rulepack-lint`: detect duplicate IDs and unknown input references | `area/engine` | `type/feature` | `difficulty/intermediate` |
-| 6 | `scheme-scaffold`: starter templates per jurisdiction (`in`, `us`, `eu`) | `area/engine` | `type/feature` | `difficulty/intermediate` |
-| 7 | i18n completeness checker (missing keys across shipped locales) | `area/web` | `type/chore` | `difficulty/intermediate` |
-| 8 | Playwright test: assert zero third-party and zero PII-bearing requests | `area/web` | `type/security` | `difficulty/intermediate` |
-| 9 | Accessibility audit and fixes for questionnaire (axe WCAG 2.2 AA) | `area/web` | `type/bug` | `difficulty/intermediate` |
-| 10 | `GET /v1/schemes` filtering and pagination tests | `area/api` | `type/feature` | `difficulty/intermediate` |
-| 11 | Monitor: allowlist loader and `robots.txt` cache | `area/monitor` | `type/feature` | `difficulty/intermediate` |
-| 12 | Full Hindi locale catalog for portal UI | `area/web` | `type/feature` | `difficulty/intermediate` |
-| 13 | Launch rulepack: India Scheme A (with named reviewer) | `area/rulepacks` | `type/rulepack` | `difficulty/intermediate` |
-| 14 | Launch rulepack: US Scheme A (with named reviewer) | `area/rulepacks` | `type/rulepack` | `difficulty/intermediate` |
-| 15 | Packet field mapping for one form in `packages/form-templates/` | `area/packet` | `type/feature` | `difficulty/intermediate` |
-| 16 | K3 evaluator with partial evaluation and minimal `missing_inputs` | `area/engine` | `type/feature` | `difficulty/advanced` |
-| 17 | Counterfactual hint solver over mutable inputs | `area/engine` | `type/feature` | `difficulty/advanced` |
-| 18 | `rulepack-test --mutate` boundary mutation testing | `area/engine` | `type/feature` | `difficulty/advanced` |
-| 19 | `rulepack-diff` semantic diff and PR comment | `area/engine` | `type/feature` | `difficulty/advanced` |
-| 20 | WASM build with <= 1.2 MB brotli budget gate in CI | `area/ci` | `type/chore` | `difficulty/advanced` |
-| 21 | Vault (PBKDF2 + AES-256-GCM) and ECDSA P-256 consent receipts | `area/web` | `type/security` | `difficulty/advanced` |
-| 22 | Conformance vectors v0 and native/WASM runner | `area/engine` | `type/feature` | `difficulty/advanced` |
-| 23 | Fuzzing and property tests for parser and evaluator | `area/engine` | `type/security` | `difficulty/advanced` |
-| 24 | Signed bundle format and client-side ECDSA P-256 verification | `area/engine` | `type/security` | `difficulty/advanced` |
+| Proposal | Entry point | Acceptance check | Difficulty |
+| --- | --- | --- | --- |
+| Add a both-answers-unknown fixture | [TV Licensing rulepack](../../rulepacks/uk/tv-licensing/over-75/0.1.0.yaml) | A synthetic 75-year-old with both credit answers absent returns `needs_info`. | Beginner |
+| Add a case for the final effective day | [Engine conformance tests](../../packages/engine/conformance_test.go) | A fixture with a specified end date evaluates on that date and returns `not_in_force` the following day. | Beginner |
+| Verify keyboard and mobile behavior | [Portal source](../../apps/web/src/app/page.tsx) | A keyboard-only user can submit, clear and reach guidance at a narrow viewport. Findings include reproduction details. | Intermediate |
+| Automate a complete browser smoke test | [Web tests](../../apps/web/tests) | An exported site passes age boundary, partial answer and zero-network-submit checks in a browser. | Intermediate |
+| Review the TV Licensing source mapping | [Rulepack guide](../rulepack-authoring.md) | A PR records scope, independent source evidence, tested boundaries and remaining uncertainty. | Intermediate |
+| Report upcoming rule reviews | [Rulepack loader](../../tools/internal/rpfile) | A dated report identifies affected IDs, versions and review dates for a maintainer. | Intermediate |
+| Prototype publisher-key pinning | [Distribution ADR](../adr/0008-signed-bundle-distribution.md) | An integration check rejects modified payloads and keys outside the configured trust set. | Advanced |
+
+Maintainers can use the [labeling rubric](LABELING.md) to translate the suggested level into issue metadata. Update acceptance criteria on the published issue when the proposal changes.

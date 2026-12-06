@@ -1,16 +1,20 @@
-# Kenri Glossary
+# Kenri glossary
 
-| Term | Definition | Reference |
-|---|---|---|
-| **Rulepack** | A versioned, effective-dated YAML file describing a single scheme's inputs, parameters, cited criteria, and boundary tests. | [`spec/dsl.md`](../spec/dsl.md) |
-| **Criterion (`require`)** | A machine-checkable condition that must evaluate to `True`; if `False`, the outcome is `ineligible`. | [`spec/dsl.md`](../spec/dsl.md) |
-| **Criterion (`exclude`)** | A disqualifying condition that must evaluate to `False`; if `True`, the outcome is `ineligible`. | [`spec/dsl.md`](../spec/dsl.md) |
-| **Criterion (`verify`)** | A requirement checked by the issuing authority (e.g., an enrolment certificate). Never blocks eligibility; always listed in the packet checklist. | [`spec/dsl.md`](../spec/dsl.md) |
-| **Kleene $K_3$** | Strong three-valued logic (`True`, `False`, `Unknown`) where missing inputs never default to `0` or `false`, and `False and Unknown = False`. | [ADR-0003](adr/0003-three-valued-logic-and-outcome-algorithm.md) |
-| **Outcome (`eligible`)** | Every machine-checkable criterion holds. **Never** a guarantee of official approval. | [ADR-0003](adr/0003-three-valued-logic-and-outcome-algorithm.md) |
-| **Outcome (`ineligible`)** | At least one `require` is `False` or `exclude` is `True`. | [ADR-0003](adr/0003-three-valued-logic-and-outcome-algorithm.md) |
-| **Outcome (`needs_info`)** | No definite failure, but at least one criterion is `Unknown`; `missing_inputs` lists the minimal inputs needed. | [ADR-0003](adr/0003-three-valued-logic-and-outcome-algorithm.md) |
-| **Outcome (`not_in_force`)** | The evaluation date (`as_of`) falls outside the rulepack's `effective` interval. | [ADR-0005](adr/0005-rulepack-lifecycle-provenance-parameters.md) |
-| **Assurance** | Weakest provenance among inputs used: `self_declared`, `partially_verified`, or `verified`. | [ADR-0005](adr/0005-rulepack-lifecycle-provenance-parameters.md) |
-| **Status Ladder** | Lifecycle state of a rulepack: `draft` → `reviewed` → `source-verified` → `deprecated`. | [ADR-0005](adr/0005-rulepack-lifecycle-provenance-parameters.md) |
-| **Consent Receipt** | An `ECDSA P-256` signed JSON record of purpose, scope, recipient, and `rulepack_digest`. | [ADR-0006](adr/0006-vault-and-ecdsa-p256-consent-receipts.md) |
+| Term | Meaning in Kenri |
+| --- | --- |
+| Scheme | A benefit, scholarship or concession administered by an authority. |
+| Rulepack | Executable version of selected conditions for one scheme, including inputs, dates, tests and evidence references. |
+| Jurisdiction | The place or authority whose rules govern the scheme. |
+| Parameter | A named rule value that can change on a known date, such as a threshold. |
+| Criterion | A requirement, exclusion or authority check. A machine-checkable criterion has an expression evaluated by the engine. |
+| Clause | The exact section, article or heading a rule cites in an official source. |
+| Effective interval | The inclusive dates covered by a rulepack version when supplied to the engine. |
+| Review date | The project's deadline for rechecking a published interpretation against its source. |
+| Unknown | An expression value that cannot be settled with the available facts. |
+| Outcome | The engine's overall result for the supplied pack, date and facts. |
+| Assurance | A decision field describing the strength of evidence for input claims. Preview answers are self-declared. |
+| Synthetic data | Invented inputs used for demos, tests, images and reports. |
+| Consent receipt | In the separate consent design, a signed record of an agreed sharing action. |
+| Static export | Website files that can be served without a Next.js server. |
+
+See the [DSL reference](../spec/dsl.md) for precise values and outcomes, [governance](../GOVERNANCE.md#rulepack-authority) for review status and the [data handling decision](adr/0007-data-handling-tiers.md) for deployment boundaries.

@@ -20,9 +20,10 @@ type TestCase struct {
 
 // Document holds a parsed rulepack and its embedded tests.
 type Document struct {
-	Path     string
-	Rulepack engine.Rulepack
-	Tests    []TestCase
+	Path      string
+	Rulepack  engine.Rulepack
+	ReviewDue string
+	Tests     []TestCase
 }
 
 // FindRulepacks walks root for versioned rulepack YAML files (excluding scheme.yaml).
@@ -77,6 +78,8 @@ func Load(path string) (*Document, error) {
 				doc.Rulepack.Jurisdiction = unquote(v)
 			case "authority":
 				doc.Rulepack.Authority = unquote(v)
+			case "review_due":
+				doc.ReviewDue = unquote(v)
 			case "effective", "sources", "inputs", "parameters", "derived", "criteria", "tests":
 				section = k
 			default:

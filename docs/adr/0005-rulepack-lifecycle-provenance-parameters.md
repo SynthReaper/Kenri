@@ -1,31 +1,25 @@
-# ADR-0005: Rulepack Lifecycle, Provenance, Effective-Dating, and Parameters
+# ADR-0005 · Version rulepacks and cite each condition
 
-**Date**: 2026-12-02
-**Status**: accepted
-**Deciders**: SynthReaper
+- **Status** — Accepted
+- **Date** — 2026-12-02
+- **Decision owner** — SynthReaper
 
 ## Context
 
-Government benefit thresholds change annually, and unverified rules can mislead citizens. Mixing annual thresholds into rule logic or treating draft rules as authoritative undermines trust.
+A changed age or income threshold can be a legitimate policy update or a mistaken interpretation. The project needs a way to tell the difference, reproduce an old decision and show what an author checked.
 
 ## Decision
 
-Rulepacks follow a four-stage status ladder (`draft` -> `reviewed` -> `source-verified` -> `deprecated`), require `source` + `clause` citations for all non-draft criteria, separate effective-dated `parameters` from rule logic, and enforce `review_due` staleness badges.
+Keep stable scheme IDs and versioned rulepacks. Cite clauses and date-sensitive sources. Put changing constants in effective-dated parameter values and distinguish policy effective dates from project review dates. Use `draft`, `reviewed`, `source-verified` and `deprecated` states with the evidence described in [governance](../../GOVERNANCE.md#rulepack-authority).
 
-## Alternatives Considered
+## Alternatives considered
 
-### Alternative 1: Unversioned rule files with inline constants
-- **Pros**: Faster initial authoring.
-- **Cons**: Breaks historical `as_of` evaluation and makes annual threshold updates risky.
-- **Why not**: Violates auditability and Invariants I1–I3.
+Inline constants and a single mutable rule file are easy to edit. They make it harder to explain why the threshold changed, recover the previous decision and prove that a boundary test covers the correct dates.
 
 ## Consequences
 
-### Positive
-- Every decision embeds `RulepackDigest` and `DecisionDigest`, and threshold updates are clean data diffs.
+Contributors need to track citations and boundary cases along with code. Source freshness needs an owner in addition to automated checks. Human review determines whether a pack accurately reflects its source.
 
-### Negative
-- Requires `rulepack-lint` and `rulepack-diff` tooling to keep authoring ergonomic.
+## Implementation and verification
 
-### Risks
-- Stale rulepacks; mitigated by CI warnings and automatic stale badges past `review_due`.
+The [rulepack guide](../rulepack-authoring.md) describes schema, lint and mutation steps. The [portal](../../apps/web/src/app/page.tsx) reads the version's review date and suspends checks when overdue. Use the [TV Licensing rulepack](../../rulepacks/uk/tv-licensing/over-75/0.1.0.yaml) to trace the age threshold from a source to its regression cases.

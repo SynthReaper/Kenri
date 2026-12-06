@@ -1,31 +1,26 @@
-# ADR-NNNN: [Decision Title]
+# ADR-NNNN · Decision title
 
-**Date**: YYYY-MM-DD
-**Status**: proposed | accepted | deprecated | superseded by ADR-NNNN
-**Deciders**: [who was involved]
+- **Status** — Proposed, accepted, deprecated or superseded
+- **Date** — YYYY-MM-DD
+- **Decision owners** — Names or GitHub handles
+- **Discussion** — Issue or PR link
 
 ## Context
 
-What is the issue motivating this decision?
+Describe the problem, people affected, constraints and evidence available when the decision was made.
 
 ## Decision
 
-What is the change we are making?
+State what the project will do and what contracts follow from the decision. Identify affected components and behavior that developers or operators can rely on.
 
-## Alternatives Considered
+## Alternatives considered
 
-### Alternative 1: [Name]
-- **Pros**:
-- **Cons**:
-- **Why not**:
+Describe the practical options and the trade-off that determined the choice. Include relevant costs, risks, compatibility and operational dependencies.
 
 ## Consequences
 
-### Positive
--
+Explain what changes for users and maintainers. Record any migration, rollout, rollback or follow-up decision.
 
-### Negative
--
+## Implementation and verification
 
-### Risks
--
+Link the implementation and tests where available. List any piece that is still planned and what evidence would show it is complete.

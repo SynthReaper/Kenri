@@ -5,17 +5,23 @@ on:
     branches: [main]
     paths:
       - "apps/web/**"
+      - "packages/engine/**"
+      - "rulepacks/uk/tv-licensing/**"
+      - "scripts/build-web-assets.mjs"
+      - "tools/**"
+      - "go.work"
       - "vercel.json"
 
 permissions:
   contents: read
 
-env:
-  GIT_DEFAULT_HASH: sha256
+concurrency:
+  group: deploy-vercel-production
+  cancel-in-progress: false
 
 jobs:
   deploy:
-    if: ${{ vars.VERCEL_ENABLED == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.VERCEL_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -24,39 +30,18 @@ jobs:
           go-version: "1.23"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "22"
-      - name: Build Go WASM and rulepack bundle into apps/web/public
-        run: |
-          GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o apps/web/public/kenri.wasm ./packages/engine/cmd/wasm
-          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" apps/web/public/wasm_exec.js || cp "$(go env GOROOT)/misc/wasm/wasm_exec.js" apps/web/public/wasm_exec.js
-          (cd tools && go run ./bundle ../rulepacks) > apps/web/public/bundle.json
+          node-version: "24"
       - name: Build static Next.js export
         run: |
-          corepack enable
-          cd apps/web
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build
+          npm install --global pnpm@11.10.0
+          pnpm --dir apps/web install --frozen-lockfile --ignore-scripts
+          pnpm --dir apps/web build
+          pnpm --dir apps/web test
       - name: Deploy to Vercel
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          cat > apps/web/out/vercel.json <<'EOF'
-          {
-            "framework": null,
-            "installCommand": "echo skip",
-            "buildCommand": "echo skip",
-            "outputDirectory": ".",
-            "headers": [
-              {
-                "source": "/(.*)",
-                "headers": [
-                  { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none';" },
-                  { "key": "X-Content-Type-Options", "value": "nosniff" }
-                ]
-              }
-            ]
-          }
-          EOF
+          cp vercel.json apps/web/out/vercel.json
           npx vercel deploy apps/web/out --prod --yes --token="$VERCEL_TOKEN"

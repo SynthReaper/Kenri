@@ -1,74 +1,64 @@
 :root {
-  --kenri-paper: #fff8f5;
-  --kenri-parchment: #ffddb6;
-  --kenri-dot: #e5d8d0;
-  --kenri-ink: #1e1b19;
-  --kenri-terracotta: #cb4914;
-  --kenri-sage: #37613d;
-  --kenri-amber: #d97706;
+  color-scheme: light;
+  --ink: #142c26;
+  --muted: #48635a;
+  --line: #cbd9d1;
+  --paper: #f5f8f4;
+  --accent: #145941;
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
-html,
 body {
   margin: 0;
-  padding: 0;
-  background-color: var(--kenri-paper);
-  background-image: radial-gradient(var(--kenri-dot) 1px, transparent 1px);
-  background-size: 16px 16px;
-  color: var(--kenri-ink);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  line-height: 1.5;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  line-height: 1.55;
 }
 
-.zine-card {
-  background: #ffffff;
-  border: 2px solid var(--kenri-ink);
-  box-shadow: 4px 4px 0 var(--kenri-ink);
-  padding: 1.5rem;
+.site-header {
+  display: flex;
+  align-items: baseline;
+  gap: 1.25rem;
+  padding: 1rem max(1.25rem, calc((100% - 68rem) / 2));
+  color: white;
+  background: var(--ink);
 }
 
-.zine-button {
-  background: var(--kenri-terracotta);
-  color: #ffffff;
-  border: 2px solid var(--kenri-ink);
-  box-shadow: 3px 3px 0 var(--kenri-ink);
-  padding: 0.65rem 1.25rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 100ms ease-out, box-shadow 100ms ease-out;
-}
+.brand { font-size: 1.35rem; font-weight: 750; }
+.site-header span + span { color: #d1e8dd; font-size: .9rem; }
+.content { width: min(68rem, calc(100% - 2.5rem)); margin: 0 auto; padding: 3rem 0 5rem; }
+.intro { max-width: 44rem; }
+.region { color: var(--accent); font-weight: 700; }
+h1 { font-size: clamp(2.1rem, 5vw, 4rem); line-height: 1.06; letter-spacing: -.035em; margin: .5rem 0 1rem; }
+h2 { font-size: 1.3rem; line-height: 1.25; margin: 0 0 .65rem; }
+p { margin: 0 0 1rem; }
+.scope, .muted { color: var(--muted); }
+.columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; margin-top: 2rem; }
+.panel { padding: clamp(1.15rem, 3vw, 2rem); border: 1px solid var(--line); border-radius: .75rem; background: white; }
+.guidance { align-self: start; background: #e8f1eb; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+label { display: grid; gap: .35rem; margin-bottom: 1rem; font-weight: 650; }
+input, select, button { font: inherit; border-radius: .4rem; }
+input, select { width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid #6c8379; background: white; color: var(--ink); }
+.age-input { max-width: 10rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+button { padding: .65rem 1rem; min-height: 2.75rem; font-weight: 700; cursor: pointer; }
+.primary { background: var(--accent); color: white; border: 1px solid var(--accent); }
+.secondary { background: white; color: var(--accent); border: 1px solid #789288; }
+button:disabled { opacity: .55; cursor: default; }
+a { color: var(--accent); font-weight: 700; text-underline-offset: .18em; }
+.result { margin-top: 1rem; }
+.criteria { list-style: none; padding: 0; }
+.criteria li { display: grid; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+:focus-visible { outline: 3px solid #9b4e0c; outline-offset: 3px; }
 
-/* Apple Fluidity §1: instant pointer-down response */
-.zine-button:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 var(--kenri-ink);
-}
-
-.rubber-stamp {
-  display: inline-block;
-  border: 2px solid var(--kenri-sage);
-  color: var(--kenri-sage);
-  padding: 0.2rem 0.55rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  transform: rotate(-2deg);
-}
-
-:focus-visible {
-  outline: 3px solid var(--kenri-terracotta);
-  outline-offset: 2px;
+@media (max-width: 43rem) {
+  .columns { grid-template-columns: 1fr; }
+  .content { padding-top: 1.75rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-    transform: none !important;
-  }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }

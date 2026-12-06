@@ -2,11 +2,14 @@
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@11.10.0",
   "scripts": {
+    "predev": "node ../../scripts/build-web-assets.mjs",
     "dev": "next dev",
+    "prebuild": "node ../../scripts/build-web-assets.mjs",
     "build": "next build",
-    "lint": "next lint",
-    "test": "vitest run"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "cd ../.. && node --test apps/web/tests/*.test.mjs"
   },
   "dependencies": {
     "next": "16.5.0",

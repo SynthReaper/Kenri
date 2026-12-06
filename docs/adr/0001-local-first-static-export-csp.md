@@ -1,32 +1,25 @@
-# ADR-0001: Local-First Execution, Static Export, and Strict CSP
+# ADR-0001 · Local-first evaluation in a static portal
 
-**Date**: 2026-12-02
-**Status**: accepted
-**Deciders**: SynthReaper
+- **Status** — Accepted
+- **Date** — 2026-12-02
+- **Decision owner** — SynthReaper
 
 ## Context
 
-Citizens checking eligibility for benefits enter sensitive personal and financial details (income, age, category, enrollment). Sending this data to a central server creates privacy risk, compliance burden, and a single point of failure.
+Eligibility answers can disclose age, income or other personal circumstances. A remote evaluator needs data transfer, request retention decisions and hosting infrastructure before it can return a result.
 
 ## Decision
 
-The default `apps/web` portal is built with Next.js `output: 'export'` as a static PWA with no server runtime, strict Content Security Policy (`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'`), self-hosted fonts, and zero third-party analytics. All eligibility evaluation, vault encryption, and packet generation run locally on the user's device.
+Use a static Next.js export and evaluate personal answers in the browser with Go WebAssembly. Fetch public assets from the site's own origin. Use Content Security Policy to limit scripts, connections and normal form submissions. Keep third-party analytics out of the public page.
 
-## Alternatives Considered
+## Alternatives considered
 
-### Alternative 1: Server-side Next.js evaluation API
-- **Pros**: Smaller client bundle; easier PDF generation.
-- **Cons**: Sends user PII over the network; requires hosting, privacy compliance, and trust in server operators.
-- **Why not**: Violates Kenri's core local-first privacy guarantee (Invariant I4).
+A server-side evaluator could simplify older-client support and centralize updates, but every check would cross a network boundary. Duplicating rules in frontend code would reduce the WASM dependency but could make native tools and browser outcomes diverge.
 
 ## Consequences
 
-### Positive
-- Zero PII leaves the device in the default build, verified by Playwright network assertions.
-- Works offline as a PWA on low-end devices.
+The static host distributes the policy and engine. Those files must remain compatible through deployment and cache updates. The app needs clear failure behavior if it cannot load an asset. Persistence and packet generation can be considered separately under their own consent and threat models.
 
-### Negative
-- Initial JS (<= 170 KB gz) and lazy-loaded WASM (<= 1.2 MB br) budgets must be strictly gated in CI.
+## Implementation and verification
 
-### Risks
-- Low-end mobile devices may experience slower first WASM load; mitigated by lazy loading and per-jurisdiction bundles.
+The [portal](../../apps/web) keeps the form in memory, and the [Vercel configuration](../../vercel.json) supplies response CSP headers. The earlier cache-first worker is retired through the [deployment migration](../../apps/docs/README.md#update-and-roll-back). The [web privacy checks](../../apps/web/tests/zero-exfil.test.mjs) verify selected source-level protections, and the [deployment smoke test](../../apps/docs/README.md#smoke-test-the-deployed-site) checks network behavior in a browser.

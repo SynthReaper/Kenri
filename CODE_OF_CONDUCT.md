@@ -1,83 +1,37 @@
-# Contributor Covenant Code of Conduct
+# Code of Conduct
 
-## Our Pledge
+## Our commitment
 
-We as members, contributors, and leaders pledge to make participation in our community a harassment-free experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, caste, color, religion, or sexual identity and orientation.
+Everyone should be able to contribute to Kenri and receive a fair review. We welcome participants regardless of age, body size, disability, ethnicity, race, caste, religion, nationality, sex characteristics, gender identity or expression, sexual orientation, education, experience or socioeconomic status.
 
-We pledge to act and interact in ways that contribute to an open, welcoming, diverse, inclusive, and healthy community.
+This policy applies to project GitHub discussions, issues and pull requests, project community spaces, and occasions when someone officially represents Kenri.
 
-## Our Standards
+## How we work together
 
-Examples of behavior that contributes to a positive environment for our community include:
+- Give feedback about the work and explain what evidence or change you need.
+- Make space for questions, especially from people contributing for the first time.
+- Respect different experiences and communication styles. Keep disagreements focused on decisions and evidence.
+- Take responsibility for mistakes, correct them and help the discussion move forward.
 
-* Demonstrating empathy and kindness toward other people
-* Being respectful of differing opinions, viewpoints, and experiences
-* Giving and gracefully accepting constructive feedback
-* Accepting responsibility and apologizing to those affected by our mistakes, and learning from the experience
-* Focusing on what is best not just for us as individuals, but for the overall community
+Harassment, threats, insults, discriminatory language, unwelcome sexual attention, sustained disruption and publishing someone else's private information without permission violate this policy. Conduct that excludes others can warrant action even when it happens outside a single issue or thread.
 
-Examples of unacceptable behavior include:
+## Report a concern
 
-* The use of sexualized language or imagery, and sexual attention or advances of any kind
-* Trolling, insulting or derogatory comments, and personal or political attacks
-* Public or private harassment
-* Publishing others' private information, such as a physical or email address, without their explicit permission
-* Other conduct which could reasonably be considered inappropriate in a professional setting
+Contact a listed maintainer privately with a link, approximate time and a description of what happened. Share only the information necessary to understand the concern. GitHub's **Report content** option is available on individual items. If the concern involves the listed maintainer, use an independent route. Code Social organizers also accept reports about WOCS spaces. [Maintainers](MAINTAINERS.md) · [Code Social contacts](https://woc.codesocial.tech/faqs)
 
-## Enforcement Responsibilities
+Maintainers handle reports privately, limit access to people needed to review the case and recuse themselves if they have a conflict. They aim to review reports promptly and fairly.
 
-Community leaders are responsible for clarifying and enforcing our standards of acceptable behavior and will take appropriate and fair corrective action in response to any behavior that they deem inappropriate, threatening, offensive, or harmful.
+## How reports are handled
 
-Community leaders have the right and responsibility to remove, edit, or reject comments, commits, code, wiki edits, issues, and other contributions that are not aligned to this Code of Conduct, and will communicate reasons for moderation decisions when appropriate.
+Reviewers consider the behavior, harm, recurrence and context. They may remove offending content and explain the action privately when possible. Action can include:
 
-## Scope
+1. A private correction explaining the behavior and what needs to change.
+2. A warning with a clear boundary and consequences for further incidents.
+3. A temporary restriction on participation or contact.
+4. A permanent ban for serious, repeated or sustained violations.
 
-This Code of Conduct applies within all community spaces, and also applies when an individual is officially representing the community in public spaces. Examples of representing our community include using an official e-mail address, posting via an official social media account, or acting as an appointed representative at an online or offline event.
-
-## Enforcement
-
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement at the project maintainers listed in [MAINTAINERS.md](MAINTAINERS.md), privately: send a direct message to any maintainer on GitHub or the WOCS Discord, or use GitHub's *Report content* feature on the offending comment, issue or pull request. Reports may be made to any maintainer; if the report concerns a maintainer, send it to a different one. All complaints will be reviewed and investigated promptly and fairly.
-
-All community leaders are obligated to respect the privacy and security of the reporter of any incident.
-
-## Enforcement Guidelines
-
-Community leaders will follow these Community Impact Guidelines in determining the consequences for any action they deem in violation of this Code of Conduct:
-
-### 1. Correction
-
-**Community Impact**: Use of inappropriate language or other behavior deemed unprofessional or unwelcome in the community.
-
-**Consequence**: A private, written warning from community leaders, providing clarity around the nature of the violation and an explanation of why the behavior was inappropriate. A public apology may be requested.
-
-### 2. Warning
-
-**Community Impact**: A violation through a single incident or series of actions.
-
-**Consequence**: A warning with consequences for continued behavior. No interaction with the people involved, including unsolicited interaction with those enforcing the Code of Conduct, for a specified period of time. This includes avoiding interactions in community spaces as well as external channels like social media. Violating these terms may lead to a temporary or permanent ban.
-
-### 3. Temporary Ban
-
-**Community Impact**: A serious violation of community standards, including sustained inappropriate behavior.
-
-**Consequence**: A temporary ban from any sort of interaction or public communication with the community for a specified period of time. No public or private interaction with the people involved, including unsolicited interaction with those enforcing the Code of Conduct, is allowed during this period. Violating these terms may lead to a permanent ban.
-
-### 4. Permanent Ban
-
-**Community Impact**: Demonstrating a pattern of violation of community standards, including sustained inappropriate behavior, harassment of an individual, or aggression toward or disparagement of classes of individuals.
-
-**Consequence**: A permanent ban from any sort of public interaction within the community.
+People affected by a moderation action can ask an independent maintainer or, for WOCS matters, the relevant organizer to reconsider it. Security vulnerabilities belong in [private security reporting](SECURITY.md).
 
 ## Attribution
 
-This Code of Conduct is adapted from the [Contributor Covenant][homepage], version 2.1, available at [https://www.contributor-covenant.org/version/2/1/code_of_conduct.html][v2.1].
-
-Community Impact Guidelines were inspired by [Mozilla's code of conduct enforcement ladder][Mozilla CoC].
-
-For answers to common questions about this code of conduct, see the FAQ at [https://www.contributor-covenant.org/faq][FAQ]. Translations are available at [https://www.contributor-covenant.org/translations][translations].
-
-[homepage]: https://www.contributor-covenant.org
-[v2.1]: https://www.contributor-covenant.org/version/2/1/code_of_conduct.html
-[Mozilla CoC]: https://github.com/mozilla/diversity
-[FAQ]: https://www.contributor-covenant.org/faq
-[translations]: https://www.contributor-covenant.org/translations
+Adapted from the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct.html). Its enforcement framework draws on [Mozilla's code of conduct enforcement ladder](https://github.com/mozilla/diversity).

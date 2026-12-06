@@ -26,7 +26,7 @@ setup: ## Check that the required toolchain is installed
 	@echo "==> Workspace modules:"; for d in $(GO_MODULES); do echo "    $$d"; done
 
 verify: ## Run every check CI runs (identical locally and in CI)
-	@bash scripts/verify.sh
+	@node scripts/verify.mjs
 
 test: test-go test-guard ## Run Go and WOCS-guard tests
 

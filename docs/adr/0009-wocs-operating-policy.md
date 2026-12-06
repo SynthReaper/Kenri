@@ -1,31 +1,25 @@
-# ADR-0009: WOCS Operating Policy (Labels, Assignment, COI, AI)
+# ADR-0009 · Auditable WOCS contribution handling
 
-**Date**: 2026-12-02
-**Status**: accepted
-**Deciders**: SynthReaper
+- **Status** — Accepted
+- **Date** — 2026-12-02
+- **Decision owner** — SynthReaper
 
 ## Context
 
-Kenri participates in Winter of Code Social (WOCS), which enforces strict rules around fair issue access, honest difficulty labels, no auto-merge, and conflict-of-interest (COI) reviews.
+Program credit depends on registration, issue assignment, PR metadata and a successful organizer delivery. Contributors need to know who made an assignment or difficulty decision and how to correct it.
 
 ## Decision
 
-All WOCS rules are enforced in-repo via `.github/scripts/wocs-guard.js` (split across `pull_request_target` and `workflow_run` so untrusted PR code never runs with write permissions), `.github/coi.json`, public `docs/wocs/` policies, and branch protection with no admin bypass.
+Keep assignment public and maintainer-managed. Require exact program labels on scored PRs and match their difficulty to the assigned issue. Use the conflict-of-interest register and independent approvals where specified. Evaluate repository policy in a trusted workflow while the organizers own registration and leaderboard ingestion.
 
-## Alternatives Considered
+## Alternatives considered
 
-### Alternative 1: Manual maintainer checklist only
-- **Pros**: No workflow maintenance.
-- **Cons**: Easy to accidentally merge an unlinked PR, stale approval, or self-labeled difficulty issue.
-- **Why not**: Automated guard provides defense-in-depth alongside repo settings.
+A wholly manual process is easy to start but vulnerable to last-minute label errors and hidden decisions. Automatic first-comment assignment would reduce triage effort but would prevent maintainers from checking scope, current assignments and fit before allocation.
 
 ## Consequences
 
-### Positive
-- Transparent, auditable compliance with WOCS guidelines.
+Maintainers must keep issue labels and configured branch rules current. WOCS scoring needs the organizer's webhook and a human pre-merge check even when the guard passes.
 
-### Negative
-- Requires at least 3 write-access maintainers so COI PRs can receive 2 independent approvals.
+## Implementation and verification
 
-### Risks
-- Guard workflow misconfiguration; mitigated by 10+ unit tests in `wocs-guard.test.js`.
+Read the [assignment policy](../wocs/ISSUE-POLICY.md), [scoring rubric](../wocs/LABELING.md), [admin runbook](../wocs/ADMIN.md) and [guard tests](../../.github/scripts/wocs-guard.test.js). AI assistance remains subject to disclosure, contributor responsibility and the [standard PR process](../../CONTRIBUTING.md#open-a-pull-request).

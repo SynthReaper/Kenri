@@ -5,10 +5,8 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-
-env:
-  GIT_DEFAULT_HASH: sha256
+  pull-requests: read
+  issues: write
 
 jobs:
   label:
@@ -20,9 +18,7 @@ jobs:
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
-            const fs = require('fs');
             const prNumber = context.payload.pull_request.number;
-            const author = context.payload.pull_request.user.login.toLowerCase();
             const files = await github.paginate(github.rest.pulls.listFiles, {
               owner: context.repo.owner, repo: context.repo.repo, pull_number: prNumber, per_page: 100
             });
@@ -38,8 +34,6 @@ jobs:
               if (p.startsWith('docs/') || p.endsWith('.md')) labels.add('area/docs');
               if (p.startsWith('.github/') || p.startsWith('scripts/') || p === 'Makefile' || p === 'vercel.json') labels.add('area/ci');
             }
-            const coi = JSON.parse(fs.readFileSync('.github/coi.json', 'utf8')).handles.map(h => h.toLowerCase());
-            if (!coi.includes(author) && !author.endsWith('[bot]')) labels.add('wocs');
             if (labels.size > 0) {
               await github.rest.issues.addLabels({
                 owner: context.repo.owner, repo: context.repo.repo, issue_number: prNumber, labels: [...labels]
