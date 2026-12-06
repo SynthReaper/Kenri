@@ -1,18 +1,59 @@
-## Change
+## Summary
 
 Closes #
 
-Describe the previous behavior, what changes and why. For a rulepack, include its ID and version, the relevant official clause or heading, and any limitation a reviewer should know.
+<!--
+  Required: replace `#` above with the issue number assigned to you (e.g. `Closes #123`).
+  Do not link another PR. PRs without a linked open issue are blocked by CI.
+-->
 
-## Verification
+Describe the behavior **before** and **after** this change, who is affected, and why this approach was chosen.
 
-List the commands or scenarios you ran and the result. Use synthetic data in screenshots, logs and examples. For a change to the web flow, include a short walkthrough or screenshot where it helps review.
+## Type of change
 
-## Review notes
+- [ ] Bug fix
+- [ ] New feature
+- [ ] Rulepack addition or update
+- [ ] Documentation
+- [ ] CI / tooling / tests
+- [ ] Accessibility / localization (i18n)
 
-- [ ] Each commit has a DCO sign-off from `git commit -s`.
-- [ ] I updated the relevant docs or user guidance if behavior changed.
+## Verification & evidence
 
-If you used AI assistance, describe its role and how you checked the result.
+Commands run locally (for example, `node scripts/verify.mjs` or `node scripts/verify.mjs --no-race`):
 
-If anything remains unverified, explain what still needs to be checked.
+```text
+# Paste command(s) and pass/fail summary here
+```
+
+| Scenario | How to reproduce | Observed result |
+| --- | --- | --- |
+| Main user path | | |
+| Boundary, unknown-input, or failure case | | |
+
+> **UI changes:** Attach before/after screenshots (desktop and mobile widths) using **synthetic data only**.
+
+## Area-specific notes (complete what applies)
+
+| Area | Details for reviewers |
+| --- | --- |
+| **Rulepack / catalog** | Scheme ID & version, official source URL + clause, effective/review dates, uncovered edge cases |
+| **Privacy / accessibility** | Data boundaries, keyboard navigation, screen-reader labels, `prefers-reduced-motion` |
+| **CI / automation** | Trigger, `permissions`, idempotency/retry behavior, hosted run URL |
+
+## AI assistance disclosure
+
+> **Policy:** AI-assisted contributions are allowed with restrictions and **mandatory human maintainer review**. You must understand and be able to explain every line in your diff. AI-drafted rulepacks remain `status: draft` until independently verified against the official source.
+
+- [ ] No AI tools were used
+- [ ] AI tools were used (describe what was generated, what you changed, and how you verified it below)
+
+Details (if used):
+
+## Checklist before requesting review
+
+- [ ] I am assigned to the linked issue (starred `SynthReaper/Kenri` and claimed within the 2-open-issue limit).
+- [ ] Every commit is signed off for DCO (`git commit -s`).
+- [ ] All relevant local checks pass (`node scripts/verify.mjs` / `--no-race`), and any skipped checks are noted above.
+- [ ] Diff, screenshots, and fixtures contain **no** secrets, real PII, or real citizen data.
+- [ ] *(Maintainers)* WOCS labels (`wocs` + one of `level 1` / `level 2` / `level 3`) verified before merge.
