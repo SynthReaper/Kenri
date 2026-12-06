@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { programs, type Program } from "../lib/programs";
-import { fetchLivePrograms, type LiveProgram } from "../lib/cloud-programs";
+import { fetchLivePrograms, saveProgramHref, workspaceKey, type LiveProgram } from "../lib/cloud-programs";
 import { CategoryIcon, Icon } from "./ui-icon";
 
 type Listing = Program & { cloud?: boolean };
@@ -54,7 +54,7 @@ export function Catalog() {
 
   useEffect(() => {
     if (nextFocus.current === null) return;
-    grid.current?.querySelectorAll("a")[nextFocus.current]?.focus();
+    grid.current?.querySelectorAll<HTMLAnchorElement>("h3 a")[nextFocus.current]?.focus();
     nextFocus.current = null;
   }, [limit]);
 
@@ -78,7 +78,7 @@ export function Catalog() {
     const existing = bySource.get(source);
     bySource.set(source, {
       ...program, categories: [...new Set([...(existing?.categories ?? (existing ? [existing.category] : [])), program.category])],
-      slug: existing?.check ? existing.slug : `published-${id}`,
+      slug: existing?.slug ?? `published-${id}`,
       check: existing?.check, cloud: !existing?.check, sourceChecked: published_at.slice(0, 10),
     });
   }
@@ -141,7 +141,11 @@ export function Catalog() {
                     : <Link href={`/programs/${program.slug}`} prefetch={false}>{program.title}</Link>}
                   </h3>
                   <p className="card-description">{program.description}</p>
-                  <span className="card-arrow"><Icon name="arrow" /></span>
+                  <div className="card-actions">
+                    {workspaceKey && <Link className="card-save" href={saveProgramHref(program.slug)}
+                      aria-label={`Save ${program.title} for later`} prefetch={false}>Save for later</Link>}
+                    <span className="card-arrow"><Icon name="arrow" /></span>
+                  </div>
                 </li>
               ))}
             </ul>

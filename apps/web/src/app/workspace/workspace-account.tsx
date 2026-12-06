@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchLivePrograms } from "../../lib/cloud-programs";
 import { programs } from "../../lib/programs";
 
@@ -9,17 +9,24 @@ const bundledLinks: DirectoryLink[] = programs.map((program) => ({
   key: program.slug, title: program.title, region: program.region, href: `/programs/${program.slug}/`,
 }));
 
-export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved }: {
+export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved, pendingProgram, onClearProgram }: {
   client: SupabaseClient; displayName: string; refresh: number; onProfileSaved: (name: string) => void;
+  pendingProgram?: string; onClearProgram: () => void;
 }) {
   const [saved, setSaved] = useState<string[]>();
   const [live, setLive] = useState<DirectoryLink[]>([]);
   const [directoryUnavailable, setDirectoryUnavailable] = useState(false);
+  const [directoryReady, setDirectoryReady] = useState(false);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [savedLoadError, setSavedLoadError] = useState(false);
+  const pendingHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (pendingProgram) pendingHeading.current?.focus();
+  }, [pendingProgram]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -32,6 +39,7 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved 
     void fetchLivePrograms(controller.signal).then((entries) => {
       if (controller.signal.aborted) return;
       setDirectoryUnavailable(false);
+      setDirectoryReady(true);
       setLive(entries.map((entry) => ({
         key: `published-${entry.id}`, title: entry.title, region: entry.region, href: entry.source,
       })));
@@ -40,6 +48,7 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved 
   }, [client, refresh]);
 
   const directory = [...bundledLinks, ...live];
+  const requested = directory.find(({ key }) => key === pendingProgram);
   const search = query.trim().toLowerCase();
   const matches = search.length >= 2
     ? directory.filter((entry) => `${entry.title} ${entry.region}`.toLowerCase().includes(search) && !saved?.includes(entry.key)).slice(0, 8)
@@ -76,7 +85,10 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved 
       const result = remove
         ? await store.delete().eq("program_key", key)
         : await store.upsert({ program_key: key }, { onConflict: "member_id,program_key", ignoreDuplicates: true });
-      if (!result.error) setSaved((current) => remove ? current?.filter((entry) => entry !== key) : [key, ...(current ?? []).filter((entry) => entry !== key)]);
+      if (!result.error) {
+        setSaved((current) => remove ? current?.filter((entry) => entry !== key) : [key, ...(current ?? []).filter((entry) => entry !== key)]);
+        if (!remove && key === pendingProgram) onClearProgram();
+      }
       return result;
     }, remove ? "Program removed from your saved list." : "Program saved to your account.");
   }
@@ -91,9 +103,20 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved 
           <button type="submit" className="secondary" disabled={busy}>Save profile</button>
         </form>
       </section>
-      <section className="panel">
+      <section className="panel" id="workspace-saved">
         <h2>Saved programs</h2>
         <p>Keep a private shortlist of official guidance. Eligibility answers stay in your browser.</p>
+        {pendingProgram && <section className="workspace-actions" aria-labelledby="workspace-save-request">
+          <h3 id="workspace-save-request" ref={pendingHeading} tabIndex={-1}>Save this program</h3>
+          {requested ? <p><a href={requested.href} rel="noreferrer">{requested.title}</a>{saved?.includes(requested.key) ? " is already saved." : ""}</p>
+            : <p>{directoryUnavailable ? "The live directory could not load. Use Refresh to try again."
+              : directoryReady ? "This program is no longer available in the directory." : "Looking up the selected program…"}</p>}
+          <div className="actions">
+            {requested && saved && !saved.includes(requested.key) && <button className="primary" type="button" disabled={busy || savedLoadError}
+              onClick={() => toggleSave(requested.key, false)}>Add to saved programs</button>}
+            <button className="secondary" type="button" disabled={busy} onClick={onClearProgram}>Dismiss</button>
+          </div>
+        </section>}
         {savedLoadError && <p role="alert">Your saved programs could not load. Use Refresh to try again.</p>}
         {directoryUnavailable && <p role="status">Recently published listings could not load.</p>}
         {saved && <>

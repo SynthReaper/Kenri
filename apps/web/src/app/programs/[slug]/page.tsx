@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { displayDate, programs } from "../../../lib/programs";
+import { saveProgramHref, workspaceKey } from "../../../lib/cloud-programs";
 import { EligibilityCheck } from "./eligibility-check";
 import { CategoryIcon, Icon } from "../../ui-icon";
 
@@ -31,6 +32,7 @@ export default async function ProgramPage({ params }: Props) {
         <div className="detail-meta"><CategoryIcon category={program.category} /><p className="eyebrow">{program.region} <span aria-hidden="true">·</span> {program.category}</p></div>
         <h1>{program.title}</h1>
         <p>{program.description}</p>
+        {workspaceKey && <Link className="button secondary detail-save" href={saveProgramHref(slug)} prefetch={false}>Save for later</Link>}
       </section>
       <div className={program.check ? "detail-grid" : "detail-grid guidance-only"}>
         {program.check && <EligibilityCheck key={slug} program={slug} check={program.check} />}

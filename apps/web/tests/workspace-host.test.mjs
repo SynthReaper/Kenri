@@ -48,3 +48,29 @@ test("workspace deploy rejects a connection for another project", () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /target the same Supabase project/);
 });
+
+for (const status of [401, 200]) {
+  test(`workspace smoke check ${status === 401 ? "accepts denied" : "rejects exposed"} private routes`, () => {
+    const result = spawnSync(process.execPath, ["--input-type=module", "-"], {
+      encoding: "utf8",
+      env: { ...fixtureEnv, KENRI_PRODUCTION_URL: "https://kenri.example" },
+      input: `
+        import assert from "node:assert/strict";
+        globalThis.setTimeout = (callback) => { callback(); };
+        globalThis.fetch = async (input, options) => {
+          const url = new URL(input);
+          assert.equal(url.origin, "https://kenri.example");
+          assert.equal(options.redirect, "error");
+          if (url.pathname === "/workspace/") return new Response("<h1>Your dashboard</h1>");
+          assert.equal(options.headers.apikey, "sb_publishable_fixture");
+          if (url.pathname.endsWith("/workspace_live_programs")) return Response.json([]);
+          assert.ok(["/workspace_proposals", "/workspace_saved_programs"].some((route) => url.pathname.endsWith(route)));
+          return new Response(null, { status: ${status} });
+        };
+        await import("./scripts/smoke-workspace.mjs");
+      `,
+    });
+    assert.equal(result.status, status === 401 ? 0 : 1, result.stderr);
+    if (status === 200) assert.match(result.stderr, /must deny signed-out requests/);
+  });
+}

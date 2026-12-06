@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { workspaceKey } from "../lib/cloud-programs";
 import { Icon } from "./ui-icon";
 import "./globals.css";
 
@@ -33,7 +34,8 @@ export default function RootLayout({
               <Link href="/#browse">Programs</Link>
               <Link href="/#updates">Official updates</Link>
             </nav>
-            <Link className="button nav-action" href="/#checks">Private checks <Icon name="arrow" /></Link>
+            {workspaceKey ? <Link className="button nav-action" href="/workspace/" prefetch={false}>My workspace <Icon name="arrow" /></Link>
+              : <Link className="button nav-action" href="/#checks">Private checks <Icon name="arrow" /></Link>}
           </div>
         </header>
         {children}
@@ -46,7 +48,7 @@ export default function RootLayout({
             <nav aria-label="Footer navigation">
               <Link href="/#browse">Programs</Link>
               <Link href="/#updates">Official updates</Link>
-              <Link href="/workspace">Contributor workspace</Link>
+              {workspaceKey && <Link href="/workspace/" prefetch={false}>Member and contributor workspace</Link>}
               <a href="https://github.com/SynthReaper/Kenri/issues" rel="noreferrer">Project roadmap <Icon name="external" /></a>
             </nav>
           </div>

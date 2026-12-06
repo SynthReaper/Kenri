@@ -9,6 +9,7 @@ on:
       - "rulepacks/**"
       - "scripts/build-web-assets.mjs"
       - "scripts/configure-workspace-host.mjs"
+      - "scripts/smoke-workspace.mjs"
       - "supabase/**"
       - ".github/workflows/deploy-vercel.yml"
       - "tools/**"
@@ -37,6 +38,7 @@ jobs:
     environment: production
     env:
       WORKSPACE_ENABLED: ${{ vars.WORKSPACE_ENABLED }}
+      KENRI_PRODUCTION_URL: ${{ vars.KENRI_PRODUCTION_URL }}
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.WORKSPACE_ENABLED == 'true' && secrets.SUPABASE_PUBLISHABLE_KEY || '' }}
     steps:
@@ -51,7 +53,9 @@ jobs:
         if: env.WORKSPACE_ENABLED == 'true'
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: node scripts/configure-workspace-host.mjs --verify-auth
+        run: |
+          node scripts/smoke-workspace.mjs --check-config
+          node scripts/configure-workspace-host.mjs --verify-auth
       - name: Build static Next.js export
         run: |
           npm install --global pnpm@11.10.0
@@ -76,3 +80,6 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           npx --yes vercel@59.11.7 deploy apps/web/out --prod --yes --token="$VERCEL_TOKEN"
+      - name: Verify the public deployment and private route access
+        if: env.WORKSPACE_ENABLED == 'true'
+        run: node scripts/smoke-workspace.mjs

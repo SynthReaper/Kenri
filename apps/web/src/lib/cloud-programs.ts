@@ -1,5 +1,9 @@
 export const workspaceKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
+export function saveProgramHref(key: string) {
+  return `/workspace/#save=${encodeURIComponent(key)}`;
+}
+
 export interface LiveProgram {
   id: string;
   title: string;

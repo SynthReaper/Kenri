@@ -53,6 +53,8 @@ const isAdmin = (role: Role | undefined) => role === "admin" || role === "master
 type TextField = Exclude<keyof Proposal, "id" | "author_id" | "status" | "version">;
 interface DraftEdits { version: number | null; fields: Partial<Record<TextField, string>> }
 let workspaceClient: SupabaseClient | undefined;
+const pendingProgramStorage = "kenri-pending-program";
+const validProgramKey = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const fields: Array<{ key: TextField; label: string; min: number; max: number }> = [
   { key: "title", label: "Program title", min: 3, max: 150 },
   { key: "region", label: "Country or region", min: 2, max: 60 },
@@ -67,9 +69,20 @@ export function Workspace() {
   const [client, setClient] = useState<SupabaseClient>();
   const [session, setSession] = useState<Session | null>();
   const [error, setError] = useState("");
+  const [pendingProgram, setPendingProgram] = useState<string>();
 
   useEffect(() => {
     if (!workspaceKey) return;
+    const requested = new URLSearchParams(location.hash.slice(1)).get("save");
+    const incoming = requested && validProgramKey.test(requested) ? requested : undefined;
+    setPendingProgram(incoming);
+    try {
+      if (incoming) sessionStorage.setItem(pendingProgramStorage, incoming);
+      else {
+        const previous = sessionStorage.getItem(pendingProgramStorage);
+        if (previous && validProgramKey.test(previous)) setPendingProgram(previous);
+      }
+    } catch { /* The current page can still show the request without session storage. */ }
     const instance = workspaceClient ??= createClient(window.location.origin + "/workspace-api", workspaceKey, {
       auth: { flowType: "pkce", storageKey: "kenri-workspace-auth" },
     });
@@ -85,8 +98,8 @@ export function Workspace() {
   if (!session) {
     return (
       <section className="panel workspace-login">
-        <h2>Sign in to contribute</h2>
-        <p>Save programs with a free account. You can start contributing from your dashboard.</p>
+        <h2>{pendingProgram ? "Sign in to save this program" : "Sign in to your workspace"}</h2>
+        <p>{pendingProgram ? "After sign-in, confirm the selected program to add it to your private list." : "Save programs with a free account or start contributing to the directory."}</p>
         {error && <p role="alert">{error}</p>}
         <button className="primary" type="button" onClick={async () => {
           setError("");
@@ -100,10 +113,18 @@ export function Workspace() {
     );
   }
 
-  return <Dashboard key={session.user.id} client={client} />;
+  return <Dashboard key={session.user.id} client={client} pendingProgram={pendingProgram} onClearProgram={() => {
+    setPendingProgram(undefined);
+    try { sessionStorage.removeItem(pendingProgramStorage); } catch { /* Storage may be disabled. */ }
+    if (location.hash.startsWith("#save=")) {
+      history.replaceState(history.state, "", `${location.pathname}${location.search}#workspace-saved`);
+    }
+  }} />;
 }
 
-function Dashboard({ client }: { client: SupabaseClient }) {
+function Dashboard({ client, pendingProgram, onClearProgram }: {
+  client: SupabaseClient; pendingProgram?: string; onClearProgram: () => void;
+}) {
   const [member, setMember] = useState<Member>();
   const [members, setMembers] = useState<Member[]>([]);
   const [memberPage, setMemberPage] = useState(0);
@@ -469,6 +490,7 @@ function Dashboard({ client }: { client: SupabaseClient }) {
         </section>
       )}
       {member && <WorkspaceAccount client={client} displayName={member.display_name} refresh={refresh}
+        pendingProgram={pendingProgram} onClearProgram={onClearProgram}
         onProfileSaved={(name) => setMember((current) => current && { ...current, display_name: name })} />}
     </>
   );

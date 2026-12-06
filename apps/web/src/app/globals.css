@@ -115,6 +115,9 @@ svg { width: 1.1em; height: 1.1em; flex: none; vertical-align: -.17em; }
 .tag { display: inline-flex; align-items: center; border-radius: 5rem; padding: .2rem .52rem; font-size: .67rem; line-height: 1.4; font-weight: 800; color: #5e4c64; background: #f3ebf2; }
 .check-tag { background: #f9dfd0; color: #6c321d; }
 .card-arrow { margin-top: auto; margin-left: auto; width: 2.3rem; height: 2.3rem; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--violet); }
+.card-actions { display: flex; align-items: center; gap: .75rem; width: 100%; margin-top: auto; }
+.card-save { position: relative; z-index: 1; display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .85rem; }
+.detail-save { margin-top: .75rem; }
 .more-results { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem 1rem; margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
 .empty { padding: 1.8rem; }
 .empty h3, .empty p { margin-block: .75rem; }

@@ -1,6 +1,6 @@
 # Cloud contributor workspace
 
-Kenri uses **Supabase Postgres and Auth** for the contributor workspace. GitHub sign-in creates a contributor profile in Postgres. The public eligibility checker still evaluates in the browser and has no connection to editorial account records.
+Kenri uses **Supabase Postgres and Auth** for the contributor workspace. GitHub sign-in creates a member profile in Postgres. The public eligibility checker evaluates in the browser and has no connection to editorial account records.
 
 | Role | Work |
 | --- | --- |
@@ -10,7 +10,7 @@ Kenri uses **Supabase Postgres and Auth** for the contributor workspace. GitHub 
 | Admin | Assign reviewer and contributor roles, publish independently approved listings, withdraw published listings and inspect review history. |
 | Master admin | Manage administrator access, see the role-change audit, and perform all editorial admin actions. |
 
-Every member can use **My account** for their display name and saved programs. Postgres limits each saved list to its owner. Editorial submissions and review evidence remain separate from eligibility answers, which stay in the browser.
+Choose **Save for later** in the directory or on a program page. After signing in, confirm the selected program under **Saved programs**. Postgres limits each saved list to its owner. Workspace requests use HTTPS. The server reads the saved program identifiers needed for account sync and the editorial material needed for review. Eligibility answers stay in the browser.
 
 A publication transaction writes the public listing and its audit event together. The static website loads reviewed listings from an anonymous read-only endpoint, so catalog publication does not require rebuilding the site. Entries published from the workspace link to official guidance. Executable eligibility rules continue through the rulepack review and build process.
 
@@ -29,6 +29,7 @@ Use a **Free** Supabase project and the existing Kenri Vercel project. Supabase 
 | --- | --- | --- |
 | `WORKSPACE_ENABLED` | Repository variable | `true`, after the provider is configured |
 | `SUPABASE_URL` | Repository variable | `https://<project-ref>.supabase.co` |
+| `KENRI_PRODUCTION_URL` | Repository variable | The public site’s HTTPS origin. Use the same origin as the Supabase Site URL. |
 | `SUPABASE_PUBLISHABLE_KEY` | Production environment secret | The project's `sb_publishable_…` key. The deployment bundles this public client credential. |
 | `SUPABASE_DB_URL` | Production environment secret | Copy the same project's **Session pooler** connection string from Supabase **Connect** and add `sslmode=verify-full`. This connection works on hosted runners with IPv4. |
 | `VERCEL_ENABLED` | Repository variable | `true` to enable the production deploy workflow |
@@ -38,7 +39,7 @@ Keep the GitHub OAuth client secret in Supabase. The site receives only the publ
 
 The workflows verify the pooler's hostname and certificate with the public [Supabase Root 2021 CA](../../supabase/supabase-prod-ca-2021.crt). Refresh it from Supabase when the provider rotates the root. [Supabase SSL configuration](https://supabase.com/docs/guides/platform/ssl-enforcement)
 
-3. Run **deploy-vercel** on `main` from GitHub Actions. It runs database policy tests against an isolated PostgreSQL service. Before building, it verifies that the migration URL targets the same Supabase project and that GitHub sign-in is enabled. It then builds the site, applies pending migrations, and deploys the export with a same-origin gateway for the workspace.
+3. Run **deploy-vercel** on `main` from GitHub Actions. It runs database policy tests against an isolated PostgreSQL service. Before building, it verifies that the migration URL targets the same Supabase project and that GitHub sign-in is enabled. It then builds the site, applies pending migrations, and deploys the export with a same-origin gateway for the workspace. The final step verifies the deployed workspace and public catalog and checks that signed-out requests to proposals and saved programs are denied.
 4. Open `/workspace/` on the deployed site and sign in. Use the Supabase SQL editor to bootstrap the first master admin, after verifying the intended user in **Authentication → Users**. Replace the UUID with that authenticated user's ID.
 
 ```sql
@@ -55,7 +56,7 @@ If zero rows change, sign in to the workspace first and confirm the project and 
 
 Verify the workflow with four test accounts:
 
-1. A new member saves a program, selects **Start contributing**, claims an import, saves a draft and submits source evidence.
+1. A new member opens an official program from the homepage, uses **Save for later**, signs in, and confirms the save. They then select **Start contributing**, claim an import, save a draft, and submit source evidence.
 2. A reviewer requests changes or approves the submitted revision. Confirm the author cannot approve their own work.
 3. An admin publishes the approved listing. Check that it appears in a fresh signed-out directory session. Withdraw the test listing and check that it disappears.
 4. Confirm signed-out users cannot list submissions, review notes or account profiles.
