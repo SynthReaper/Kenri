@@ -19,6 +19,9 @@ concurrency:
   group: deploy-vercel-production
   cancel-in-progress: false
 
+env:
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   deploy:
     if: ${{ github.ref == 'refs/heads/main' && vars.VERCEL_ENABLED == 'true' }}

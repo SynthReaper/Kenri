@@ -5,6 +5,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   dco:
     runs-on: ubuntu-latest

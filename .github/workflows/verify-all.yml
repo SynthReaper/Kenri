@@ -11,6 +11,9 @@ concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   verify:
     runs-on: ubuntu-latest
