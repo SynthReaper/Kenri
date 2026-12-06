@@ -3,7 +3,7 @@
 Closes #
 
 <!--
-  Required: replace `#` above with the issue number assigned to you (e.g. `Closes #123`).
+  Required: replace `#` above with the open issue number assigned to you (for example, `#42`).
   Do not link another PR. PRs without a linked open issue are blocked by CI.
 -->
 

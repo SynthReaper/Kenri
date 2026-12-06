@@ -23,6 +23,7 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
   const [error, setError] = useState("");
   const [savedLoadError, setSavedLoadError] = useState(false);
   const pendingHeading = useRef<HTMLHeadingElement>(null);
+  const mutationSeq = useRef(0);
 
   useEffect(() => {
     if (pendingProgram) pendingHeading.current?.focus();
@@ -30,9 +31,10 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
 
   useEffect(() => {
     const controller = new AbortController();
+    const seqAtStart = mutationSeq.current;
     void client.from("workspace_saved_programs").select("program_key").order("saved_at", { ascending: false })
       .abortSignal(controller.signal).then(({ data, error: failure }) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || mutationSeq.current !== seqAtStart) return;
         setSavedLoadError(Boolean(failure));
         if (!failure) setSaved(data.map((item) => item.program_key));
       });
@@ -80,6 +82,7 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
   }
 
   function toggleSave(key: string, remove: boolean) {
+    mutationSeq.current += 1;
     void change(async () => {
       const store = client.from("workspace_saved_programs");
       const result = remove
@@ -99,7 +102,7 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
         <h2>My profile</h2>
         <p>Your display name appears in the editorial workspace.</p>
         <form onSubmit={saveProfile} key={displayName}>
-          <label>Display name<input name="displayName" defaultValue={displayName} required maxLength={80} /></label>
+          <label>Display name<input name="displayName" defaultValue={displayName} required maxLength={80} disabled={busy} /></label>
           <button type="submit" className="secondary" disabled={busy}>Save profile</button>
         </form>
       </section>

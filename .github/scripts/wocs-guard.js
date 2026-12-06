@@ -57,7 +57,8 @@ module.exports = async ({ github, context, core, prNumber, coiPath }) => {
 
   // 2. Linked issue(s).
   const closing = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
-  const visibleBody = (pr.body || '').replace(/<!--[\s\S]*?(?:-->|$)/g, ' ');
+  const withoutFences = (pr.body || '').replace(/```[\s\S]*?```/g, ' ');
+  const visibleBody = withoutFences.replace(/<!--[\s\S]*?(?:-->|$)/g, ' ');
   const issueNumbers = [...new Set([...visibleBody.matchAll(closing)].map((m) => Number(m[1])))];
   if (issueNumbers.length === 0) {
     failures.push('Link the issue this PR resolves with "Closes #N".');
@@ -77,6 +78,10 @@ module.exports = async ({ github, context, core, prNumber, coiPath }) => {
     const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: number });
     if (issue.pull_request) {
       failures.push(`#${number} is a PR, not an issue.`);
+      continue;
+    }
+    if (issue.state && issue.state !== 'open') {
+      failures.push(`#${number} is ${issue.state}, not open.`);
       continue;
     }
     const names = issue.labels.map((l) => (typeof l === 'string' ? l : l.name));

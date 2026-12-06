@@ -24,9 +24,9 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001'
 do $$
 declare item public.workspace_proposals;
 begin
-  if (public.workspace_join()).role <> 'user' then raise exception 'Unexpected default role'; end if;
+  if (public.workspace_join()).role is distinct from 'user' then raise exception 'Unexpected default role'; end if;
   if (select count(*) from public.workspace_members) <> 1 then raise exception 'Contributor can see other member records'; end if;
-  if (public.workspace_update_profile(' Guide Reader ')).display_name <> 'Guide Reader' then raise exception 'Profile name was not saved'; end if;
+  if (public.workspace_update_profile(' Guide Reader ')).display_name is distinct from 'Guide Reader' then raise exception 'Profile name was not saved'; end if;
   insert into public.workspace_saved_programs(program_key) values ('tv-licence'), ('canada-dental');
   insert into public.workspace_saved_programs(program_key) values ('tv-licence') on conflict (member_id, program_key) do nothing;
   if (select count(*) from public.workspace_saved_programs) <> 2 then raise exception 'Duplicate bookmark created'; end if;
@@ -42,10 +42,10 @@ begin
     raise sqlstate 'P0004' using message = 'A reader can draft without opting into contribution';
   exception when raise_exception then null;
   end;
-  if (public.workspace_start_contributing()).role <> 'contributor' then raise exception 'Could not opt into contribution'; end if;
-  if (public.workspace_start_contributing()).role <> 'contributor' then raise exception 'Opt-in retry did not preserve role'; end if;
+  if (public.workspace_start_contributing()).role is distinct from 'contributor' then raise exception 'Could not opt into contribution'; end if;
+  if (public.workspace_start_contributing()).role is distinct from 'contributor' then raise exception 'Opt-in retry did not preserve role'; end if;
   item := public.workspace_claim_import('https://www.gov.uk/test-benefit');
-  if item.status <> 'draft' or (select count(*) from public.workspace_imports) <> 0 then raise exception 'Claiming did not stage a private draft'; end if;
+  if item.status is distinct from 'draft' or (select count(*) from public.workspace_imports) <> 0 then raise exception 'Claiming did not stage a private draft'; end if;
   begin
     perform public.workspace_claim_import('https://www.gov.uk/test-benefit');
     raise sqlstate 'P0004' using message = 'Duplicate claim accepted';

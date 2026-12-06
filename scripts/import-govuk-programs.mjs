@@ -68,6 +68,7 @@ async function fetchTopic(topic) {
     url.search = new URLSearchParams({
       filter_mainstream_browse_pages: `benefits/${topic}`,
       fields: "title,description,link,content_store_document_type",
+      order: "title",
       count: String(pageSize),
       start: String(entries.length),
     }).toString();
