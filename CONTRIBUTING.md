@@ -181,11 +181,18 @@ Rulepacks are **legal facts**, so the bar is high.
 
 ## Using AI tools
 
-AI-assisted contributions are welcome when they are honest and understood.
+**Policy: AI-assisted contributions are allowed with restrictions and mandatory human review.**
 
 - Disclose AI use in the pull request checkbox.
-- You must be able to explain every line during review. Unexplained or low-effort output will be closed with feedback.
+- You must be able to explain every line during review. Unexplained, unverified, or low-effort AI output will be closed.
+- Every AI-assisted PR requires **human maintainer review** before merge.
 - **AI-drafted rulepacks stay `status: draft`** until a human verifies every criterion against the archived source.
+
+## Claiming issues (WOCS)
+
+- Star the repository (`SynthReaper/Kenri`) before claiming an issue.
+- A contributor may hold **at most 2 open assigned issues** at a time.
+- Comment `/claim` on an unassigned issue to claim it automatically.
 
 ## Security issues
 

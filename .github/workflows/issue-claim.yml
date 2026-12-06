@@ -1,0 +1,94 @@
+name: issue-claim
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  claim:
+    if: ${{ !github.event.issue.pull_request && (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/assign')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - name: Enforce star and max-2-open-issues policy
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ff86c37a9e4353 # v7.0.1
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const actor = context.payload.comment.user.login;
+            const issueNumber = context.payload.issue.number;
+
+            // 1. Check if the issue is already assigned
+            const assignees = context.payload.issue.assignees || [];
+            if (assignees.length > 0) {
+              const names = assignees.map(a => `@${a.login}`).join(', ');
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body: `@${actor} This issue is already assigned to ${names}.`
+              });
+              return;
+            }
+
+            // 2. Require the user to star the repository
+            let hasStarred = false;
+            for await (const response of github.paginate.iterator(
+              github.rest.activity.listStargazersForRepo,
+              { owner, repo, per_page: 100 }
+            )) {
+              if (response.data.some(u => u.login.toLowerCase() === actor.toLowerCase())) {
+                hasStarred = true;
+                break;
+              }
+            }
+
+            if (!hasStarred) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body: `@${actor} Please **star** this repository (\`${owner}/${repo}\`) before claiming an issue, then comment \`/claim\` again.`
+              });
+              return;
+            }
+
+            // 3. Enforce max 2 open assigned issues per user
+            const openAssigned = await github.paginate(
+              github.rest.issues.listForRepo,
+              { owner, repo, state: 'open', assignee: actor, per_page: 100 }
+            );
+            const openIssuesOnly = openAssigned.filter(i => !i.pull_request);
+
+            if (openIssuesOnly.length >= 2) {
+              const list = openIssuesOnly.map(i => `#${i.number}`).join(', ');
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body: `@${actor} You already have **${openIssuesOnly.length}** open assigned issues (${list}). Contributors can hold at most **2 open issues** at a time — please finish or unassign one first.`
+              });
+              return;
+            }
+
+            // 4. Assign the issue
+            await github.rest.issues.addAssignees({
+              owner,
+              repo,
+              issue_number: issueNumber,
+              assignees: [actor]
+            });
+
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: issueNumber,
+              body: `Assigned to @${actor} (${openIssuesOnly.length + 1}/2 open issues used). Please follow \`CONTRIBUTING.md\` and sign off commits with \`git commit -s\`.`
+            });
