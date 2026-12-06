@@ -57,7 +57,8 @@ begin
   exception when insufficient_privilege then null;
   end;
   item := public.workspace_save(null, null, 'Synthetic housing guide', 'Canada', 'Housing', 'Test Authority',
-    'This is a synthetic catalog entry.', 'https://example.gov/test', 'Synthetic official source evidence.');
+    'This is a synthetic catalog entry.', 'https://example.gov/test/?path=/eligibility/#section/', 'Synthetic official source evidence.');
+  if item.source <> 'https://example.gov/test?path=/eligibility/#section/' then raise exception 'Create changed query or fragment'; end if;
   perform set_config('test.proposal', item.id::text, true);
 
   begin
@@ -67,11 +68,6 @@ begin
   end;
   item := public.workspace_transition(item.id, item.version, 'submit', '');
   if item.status <> 'submitted' or item.version <> 2 then raise exception 'Submission did not advance'; end if;
-  begin
-    perform public.workspace_transition(item.id, item.version, 'approve', 'Technical eligibility details verified');
-    raise sqlstate 'P0004' using message = 'Contributor approved own submission';
-  exception when raise_exception then null;
-  end;
 end $$;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
@@ -84,6 +80,15 @@ begin
   if exists (select 1 from public.workspace_queue_counts() where status = 'draft') then
     raise exception 'Reviewer can count another member private drafts';
   end if;
+  item := public.workspace_save(null, null, 'Synthetic duplicate guide', 'Canada', 'Housing', 'Test Authority',
+    'This is a synthetic duplicate source.', 'https://example.gov/test', 'Synthetic duplicate official source evidence.');
+  item := public.workspace_transition(item.id, item.version, 'submit', '');
+  perform set_config('test.duplicate', item.id::text, true);
+  begin
+    perform public.workspace_transition(item.id, item.version, 'approve', 'Technical eligibility details verified');
+    raise sqlstate 'P0004' using message = 'Reviewer approved their own submission';
+  exception when raise_exception then null;
+  end;
   item := public.workspace_transition(current_setting('test.proposal')::uuid, 2, 'request_changes', 'Improve source and coverage note.');
   if item.status <> 'changes_requested' then raise exception 'Reviewer could not return a proposal'; end if;
 end $$;
@@ -93,16 +98,19 @@ do $$
 declare item public.workspace_proposals;
 begin
   item := public.workspace_save(current_setting('test.proposal')::uuid, 3, 'Synthetic housing guide revised', 'Canada', 'Housing',
+    'Test Authority', 'This is a synthetic catalog entry.', 'https://example.gov/test?path=/eligibility/', 'Revised synthetic source evidence.');
+  if item.source <> 'https://example.gov/test?path=/eligibility/' then raise exception 'Update changed query value'; end if;
+  item := public.workspace_save(item.id, item.version, 'Synthetic housing guide revised', 'Canada', 'Housing',
     'Test Authority', 'This is a synthetic catalog entry.', 'https://example.gov/test/', 'Revised synthetic source evidence.');
   item := public.workspace_transition(item.id, item.version, 'submit', '');
-  if item.version <> 5 or item.source <> 'https://example.gov/test' then raise exception 'Resubmit or source normalization failed'; end if;
+  if item.version <> 6 or item.source <> 'https://example.gov/test' then raise exception 'Resubmit or source normalization failed'; end if;
 end $$;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
 do $$
 declare item public.workspace_proposals;
 begin
-  item := public.workspace_transition(current_setting('test.proposal')::uuid, 5, 'approve', 'Reviewed the synthetic source.');
+  item := public.workspace_transition(current_setting('test.proposal')::uuid, 6, 'approve', 'Reviewed the synthetic source.');
   if item.status <> 'approved' then raise exception 'Independent approval failed'; end if;
   begin
     perform public.workspace_transition(item.id, item.version, 'publish', '');
@@ -114,20 +122,38 @@ end $$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
 do $$
 declare item public.workspace_proposals;
+  duplicate public.workspace_proposals;
 begin
-  item := public.workspace_transition(current_setting('test.proposal')::uuid, 6, 'publish', '');
-  if item.status <> 'published' then raise exception 'Admin publish failed'; end if;
   begin
-    perform public.workspace_transition(item.id, 6, 'publish', '');
+    perform public.workspace_transition(current_setting('test.proposal')::uuid, 6, 'publish', '');
     raise sqlstate 'P0004' using message = 'A stale request succeeded';
   exception when raise_exception then null;
   end;
+  if exists (select 1 from public.workspace_live_programs)
+    or exists (select 1 from public.workspace_events where action = 'publish') then
+    raise exception 'Stale publish created a public listing or event';
+  end if;
+  item := public.workspace_transition(current_setting('test.proposal')::uuid, 7, 'publish', '');
+  if item.status <> 'published' then raise exception 'Admin publish failed'; end if;
+  duplicate := public.workspace_transition(current_setting('test.duplicate')::uuid, 2, 'approve', 'Reviewed the duplicate source.');
+  begin
+    perform public.workspace_transition(duplicate.id, duplicate.version, 'publish', '');
+    raise sqlstate 'P0004' using message = 'A duplicate source was published';
+  exception when unique_violation then null;
+  end;
+  duplicate := public.workspace_transition(duplicate.id, duplicate.version, 'request_changes', 'Correct the source before publishing.');
+  if duplicate.status <> 'changes_requested' or (select count(*) from public.workspace_live_programs where id = item.id) <> 1 then
+    raise exception 'Duplicate could not be returned without affecting the live listing';
+  end if;
   begin
     perform public.workspace_set_role(auth.uid(), 'contributor');
     raise sqlstate 'P0004' using message = 'Admin removed own access';
   exception when raise_exception then null;
   end;
   perform public.workspace_set_role('10000000-0000-4000-8000-000000000001', 'reviewer');
+  if exists (select 1 from public.workspace_events where action = 'role_change') then
+    raise exception 'Ordinary admin could read master admin audit history';
+  end if;
   if exists (select 1 from public.workspace_saved_programs) then raise exception 'Admin saw another member bookmark'; end if;
   begin
     perform public.workspace_set_role('10000000-0000-4000-8000-000000000001', 'admin');
@@ -175,7 +201,7 @@ begin
     raise sqlstate 'P0004' using message = 'Master admin could change their own role';
   exception when raise_exception then null;
   end;
-  perform public.workspace_transition(current_setting('test.proposal')::uuid, 7, 'withdraw', 'Synthetic correction after publication.');
+  perform public.workspace_transition(current_setting('test.proposal')::uuid, 8, 'withdraw', 'Synthetic correction after publication.');
 end $$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 do $$
@@ -188,5 +214,16 @@ set local role anon;
 do $$
 begin
   if exists (select 1 from public.workspace_live_programs) then raise exception 'Withdrawn material is still public'; end if;
+end $$;
+reset role;
+delete from auth.users where id = '10000000-0000-4000-8000-000000000001';
+do $$
+begin
+  if not exists (select 1 from public.workspace_proposals where id = current_setting('test.proposal')::uuid and author_id is null)
+    or not exists (select 1 from public.workspace_events where action = 'role_change' and actor_id is null and subject_id is null)
+    or not exists (select 1 from public.workspace_events where action = 'submit' and actor_id is null and proposal_id = current_setting('test.proposal')::uuid)
+    or exists (select 1 from public.workspace_saved_programs where member_id = '10000000-0000-4000-8000-000000000001') then
+    raise exception 'Auth deletion failed to detach editorial identities and remove bookmarks';
+  end if;
 end $$;
 rollback;

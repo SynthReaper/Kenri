@@ -1,5 +1,5 @@
-import data from "./programs.json";
-import govuk from "./programs.govuk.json";
+import data from "./programs.json" with { type: "json" };
+import govuk from "./programs.govuk.json" with { type: "json" };
 
 export interface Question {
   label: string;

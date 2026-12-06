@@ -3,11 +3,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { programs } from "../src/lib/programs.ts";
 
 test("all sourced programs export and only selected rulepacks reach the browser", () => {
-  const { programs: curated } = JSON.parse(readFileSync(new URL("../src/lib/programs.json", import.meta.url)));
-  const imported = JSON.parse(readFileSync(new URL("../src/lib/programs.govuk.json", import.meta.url)));
-  const programs = [...curated, ...imported];
   const output = new URL("../out/", import.meta.url);
   const checks = JSON.parse(readFileSync(new URL("checks.json", output)));
   assert.deepEqual(Object.keys(checks).sort(), programs.filter((program) => program.check).map((program) => program.slug).sort());
@@ -46,8 +44,9 @@ test("the exported Go WASM evaluates benefit-specific rules", async () => {
   assert.equal(evaluate("help-to-save", { ...savings, overseas_exception: true }).outcome, "eligible");
   assert.equal(evaluate("help-to-save", { ...savings, lives_in_uk: true, pay_threshold: false }).outcome, "ineligible");
 
-  const dental = { no_private_coverage: false, tax_returns_filed: true, tax_residency: true, income_below_limit: true };
+  const dental = { other_private_coverage: false, no_own_pension_coverage: false, tax_returns_filed: true, tax_residency: true, income_below_limit: true };
   assert.deepEqual(evaluate("canada-dental", dental).missing_inputs, ["retired_pension_exception"]);
   assert.equal(evaluate("canada-dental", { ...dental, retired_pension_exception: true }).outcome, "eligible");
-  assert.equal(evaluate("canada-dental", { ...dental, no_private_coverage: true, income_below_limit: false }).outcome, "ineligible");
+  assert.equal(evaluate("canada-dental", { ...dental, other_private_coverage: true, retired_pension_exception: true }).outcome, "ineligible");
+  assert.equal(evaluate("canada-dental", { ...dental, no_own_pension_coverage: true, income_below_limit: false }).outcome, "ineligible");
 });

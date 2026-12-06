@@ -9,8 +9,8 @@ const bundledLinks: DirectoryLink[] = programs.map((program) => ({
   key: program.slug, title: program.title, region: program.region, href: `/programs/${program.slug}/`,
 }));
 
-export function WorkspaceAccount({ client, displayName, onProfileSaved }: {
-  client: SupabaseClient; displayName: string; onProfileSaved: (name: string) => void;
+export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved }: {
+  client: SupabaseClient; displayName: string; refresh: number; onProfileSaved: (name: string) => void;
 }) {
   const [saved, setSaved] = useState<string[]>();
   const [live, setLive] = useState<DirectoryLink[]>([]);
@@ -19,22 +19,25 @@ export function WorkspaceAccount({ client, displayName, onProfileSaved }: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [savedLoadError, setSavedLoadError] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     void client.from("workspace_saved_programs").select("program_key").order("saved_at", { ascending: false })
       .abortSignal(controller.signal).then(({ data, error: failure }) => {
         if (controller.signal.aborted) return;
-        if (failure) setError("Your saved programs could not load. Refresh to try again.");
-        else setSaved(data.map((item) => item.program_key));
+        setSavedLoadError(Boolean(failure));
+        if (!failure) setSaved(data.map((item) => item.program_key));
       });
     void fetchLivePrograms(controller.signal).then((entries) => {
+      if (controller.signal.aborted) return;
+      setDirectoryUnavailable(false);
       setLive(entries.map((entry) => ({
         key: `published-${entry.id}`, title: entry.title, region: entry.region, href: entry.source,
       })));
     }).catch(() => { if (!controller.signal.aborted) setDirectoryUnavailable(true); });
     return () => controller.abort();
-  }, [client]);
+  }, [client, refresh]);
 
   const directory = [...bundledLinks, ...live];
   const search = query.trim().toLowerCase();
@@ -91,6 +94,7 @@ export function WorkspaceAccount({ client, displayName, onProfileSaved }: {
       <section className="panel">
         <h2>Saved programs</h2>
         <p>Keep a private shortlist of official guidance. Eligibility answers stay in your browser.</p>
+        {savedLoadError && <p role="alert">Your saved programs could not load. Use Refresh to try again.</p>}
         {directoryUnavailable && <p role="status">Recently published listings could not load.</p>}
         {saved && <>
           <label>Find a program to save<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>

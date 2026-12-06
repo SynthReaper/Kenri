@@ -57,7 +57,8 @@ module.exports = async ({ github, context, core, prNumber, coiPath }) => {
 
   // 2. Linked issue(s).
   const closing = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
-  const issueNumbers = [...new Set([...(pr.body || '').matchAll(closing)].map((m) => Number(m[1])))];
+  const visibleBody = (pr.body || '').replace(/<!--[\s\S]*?(?:-->|$)/g, ' ');
+  const issueNumbers = [...new Set([...visibleBody.matchAll(closing)].map((m) => Number(m[1])))];
   if (issueNumbers.length === 0) {
     failures.push('Link the issue this PR resolves with "Closes #N".');
   }

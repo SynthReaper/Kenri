@@ -67,6 +67,7 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           PGSSLROOTCERT: ${{ github.workspace }}/supabase/supabase-prod-ca-2021.crt
+          PGSSLMODE: verify-full
         run: npx --yes supabase@2.72.7 db push --db-url "$SUPABASE_DB_URL"
       - name: Deploy to Vercel
         env:

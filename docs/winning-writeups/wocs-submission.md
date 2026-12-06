@@ -13,7 +13,7 @@ The same engine runs in native tests and in the WASM distributed with the portal
 ## Reproduce and review
 
 1. [Run the portal](../../README.md#run-kenri-locally) and reproduce the [example decisions](../../README.md#walk-through-a-check) with synthetic answers.
-2. [Read the rulepack](../../rulepacks/uk/tv-licensing/over-75/0.1.0.yaml) and compare its criteria to the linked authority guidance.
+2. [Read the rulepack](../../rulepacks/uk/tv-licensing/over-75/0.1.0.yaml) and compare its criteria with the [official TV Licensing guidance for people aged 74 and over](https://www.tvlicensing.co.uk/check-if-you-need-one/for-your-home/aged-74-and-over-aud3).
 3. [Inspect the verification workflow](../../.github/workflows/verify-all.yml) to see how CI builds and tests the shipped app.
 4. Check the [roadmap](../../ROADMAP.md) for independent review, deployment evidence and further real schemes.
 

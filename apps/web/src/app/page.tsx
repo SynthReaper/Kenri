@@ -18,7 +18,7 @@ export default function HomePage() {
             <a className="button primary" href="#browse">Explore programs <Icon name="arrow" /></a>
             <a className="quiet-link" href="#checks">See private checks <Icon name="down" /></a>
           </div>
-          <p className="hero-meta"><strong>{programs.length}</strong> programs <span aria-hidden="true">/</span> <strong>{regions}</strong> regions</p>
+          <p className="hero-meta">Bundled directory <span aria-hidden="true">·</span> <strong>{programs.length}</strong> programs across <strong>{regions}</strong> regions</p>
         </div>
         <div className="hero-art" aria-hidden="true">
           {/* Static export serves an optimized local source. */}

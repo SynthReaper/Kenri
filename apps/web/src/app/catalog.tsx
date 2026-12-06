@@ -77,7 +77,8 @@ export function Catalog() {
     const source = program.source.replace(/\/$/, "");
     const existing = bySource.get(source);
     bySource.set(source, {
-      ...program, slug: existing?.check ? existing.slug : `published-${id}`,
+      ...program, categories: [...new Set([...(existing?.categories ?? (existing ? [existing.category] : [])), program.category])],
+      slug: existing?.check ? existing.slug : `published-${id}`,
       check: existing?.check, cloud: !existing?.check, sourceChecked: published_at.slice(0, 10),
     });
   }

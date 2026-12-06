@@ -54,13 +54,17 @@
         "scope": "Checks the four published application conditions. Canada.ca explains temporary changes in coverage, required evidence and how the plan coordinates with government dental programs.",
         "next": "Use Canada.ca for the adjusted family income calculation, proof of insurance access and your application or renewal.",
         "questions": {
-          "no_private_coverage": {
-            "label": "Are you without access to private dental coverage?",
-            "hint": "Answer based on access, even if you did not enrol. Government social-program coverage is separate."
+          "other_private_coverage": {
+            "label": "Can you get private dental coverage from any source besides your own pension plan?",
+            "hint": "Include your work, a spouse or other family member’s plan, a student or professional plan, and private coverage you or a family member bought. Count coverage you can get even if you did not enrol. Government social-program coverage is separate."
+          },
+          "no_own_pension_coverage": {
+            "label": "Are you without access to dental coverage through your own pension plan?",
+            "hint": "Answer yes if your own pension plan did not offer dental coverage or you have no pension plan. If the plan offered coverage and you opted out, answer no and complete the exception question."
           },
           "retired_pension_exception": {
             "label": "Does the retired pension-plan exception apply to you?",
-            "hint": "This applies if you retired, opted out of dental coverage through your pension before December 11, 2023, and cannot opt back in."
+            "hint": "This applies only to coverage through your own pension. You must be retired, have opted out before December 11, 2023, and be unable to opt back in."
           },
           "tax_returns_filed": {
             "label": "Have you and your spouse or common-law partner, if applicable, filed Canadian tax returns for the previous year?"

@@ -14,6 +14,10 @@ Every member can use **My account** for their display name and saved programs. P
 
 A publication transaction writes the public listing and its audit event together. The static website loads reviewed listings from an anonymous read-only endpoint, so catalog publication does not require rebuilding the site. Entries published from the workspace link to official guidance. Executable eligibility rules continue through the rulepack review and build process.
 
+If publication fails because another listing already uses the source, an independent reviewer can request changes on the approved proposal. The author can correct the draft and submit it for fresh review. The existing public listing remains available.
+
+Deleting a Supabase Auth account removes the profile and saved programs. Proposal and audit records remain, with references to the deleted member cleared. Master admins can read role-change history.
+
 ## Connect production once
 
 Use a **Free** Supabase project and the existing Kenri Vercel project. Supabase Free can pause inactive projects and its limits can change. [Supabase pricing](https://supabase.com/pricing)

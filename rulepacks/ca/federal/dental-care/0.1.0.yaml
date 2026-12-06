@@ -14,7 +14,9 @@ sources:
     url: "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/qualify.html"
     retrieved: 2026-12-06
 inputs:
-  - id: no_private_coverage
+  - id: other_private_coverage
+    type: bool
+  - id: no_own_pension_coverage
     type: bool
   - id: retired_pension_exception
     type: bool
@@ -27,7 +29,7 @@ inputs:
 criteria:
   - id: private-coverage
     kind: require
-    when: "no_private_coverage or retired_pension_exception"
+    when: "not other_private_coverage and (no_own_pension_coverage or retired_pension_exception)"
     source: official
     clause: "Requirement 1"
   - id: tax-returns
@@ -49,7 +51,8 @@ tests:
   - name: Meets all four conditions
     as_of: 2026-12-06
     given:
-      no_private_coverage: true
+      other_private_coverage: false
+      no_own_pension_coverage: true
       tax_returns_filed: true
       income_below_limit: true
       tax_residency: true
@@ -57,7 +60,8 @@ tests:
   - name: Retired pension exception applies
     as_of: 2026-12-06
     given:
-      no_private_coverage: false
+      other_private_coverage: false
+      no_own_pension_coverage: false
       retired_pension_exception: true
       tax_returns_filed: true
       income_below_limit: true
@@ -66,7 +70,8 @@ tests:
   - name: Private coverage without an exception
     as_of: 2026-12-06
     given:
-      no_private_coverage: false
+      other_private_coverage: false
+      no_own_pension_coverage: false
       retired_pension_exception: false
       tax_returns_filed: true
       income_below_limit: true
@@ -75,7 +80,8 @@ tests:
   - name: Adjusted income meets or exceeds the limit
     as_of: 2026-12-06
     given:
-      no_private_coverage: true
+      other_private_coverage: false
+      no_own_pension_coverage: true
       tax_returns_filed: true
       income_below_limit: false
       tax_residency: true
@@ -83,15 +89,28 @@ tests:
   - name: Tax filing answer left blank
     as_of: 2026-12-06
     given:
-      no_private_coverage: true
+      other_private_coverage: false
+      no_own_pension_coverage: true
       income_below_limit: true
       tax_residency: true
     expect: needs_info
   - name: Canadian tax residency condition fails
     as_of: 2026-12-06
     given:
-      no_private_coverage: true
+      other_private_coverage: false
+      no_own_pension_coverage: true
       tax_returns_filed: true
       income_below_limit: true
       tax_residency: false
+    expect: ineligible
+
+  - name: Spouse coverage overrides the applicant pension exception
+    as_of: 2026-12-06
+    given:
+      other_private_coverage: true
+      no_own_pension_coverage: false
+      retired_pension_exception: true
+      tax_returns_filed: true
+      income_below_limit: true
+      tax_residency: true
     expect: ineligible

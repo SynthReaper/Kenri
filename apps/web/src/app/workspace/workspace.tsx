@@ -12,7 +12,7 @@ type Action = "submit" | "approve" | "request_changes" | "publish" | "withdraw";
 interface Member { id: string; display_name: string; role: Role }
 interface Proposal {
   id: string;
-  author_id: string;
+  author_id: string | null;
   title: string;
   region: string;
   category: string;
@@ -24,7 +24,10 @@ interface Proposal {
   version: number;
 }
 interface Event { id: number; action: string; note: string; happened_at: string }
-interface RoleEvent extends Event { actor_id: string; subject_id: string }
+interface RoleEvent extends Event {
+  actor: { display_name: string } | null;
+  subject: { display_name: string } | null;
+}
 interface Candidate { source: string; title: string; category: string; refreshed_at: string }
 
 const roles: Record<Role, { label: string; heading: string; description: string }> = {
@@ -45,8 +48,10 @@ const actionLabels: Record<Action, string> = {
 const roleOptions = Object.keys(roles) as Role[];
 const queueStatuses = Object.keys(statuses) as Status[];
 const queuePageSize = 20;
+const memberPageSize = 25;
 const isAdmin = (role: Role | undefined) => role === "admin" || role === "master_admin";
 type TextField = Exclude<keyof Proposal, "id" | "author_id" | "status" | "version">;
+interface DraftEdits { version: number | null; fields: Partial<Record<TextField, string>> }
 let workspaceClient: SupabaseClient | undefined;
 const fields: Array<{ key: TextField; label: string; min: number; max: number }> = [
   { key: "title", label: "Program title", min: 3, max: 150 },
@@ -101,7 +106,10 @@ export function Workspace() {
 function Dashboard({ client }: { client: SupabaseClient }) {
   const [member, setMember] = useState<Member>();
   const [members, setMembers] = useState<Member[]>([]);
+  const [memberPage, setMemberPage] = useState(0);
+  const [memberCount, setMemberCount] = useState(0);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [outsideQueue, setOutsideQueue] = useState<Proposal | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
   const [roleEvents, setRoleEvents] = useState<RoleEvent[]>([]);
   const [counts, setCounts] = useState<Partial<Record<Status, number>>>({});
@@ -110,6 +118,7 @@ function Dashboard({ client }: { client: SupabaseClient }) {
   const [inbox, setInbox] = useState<Candidate[]>([]);
   const [selected, setSelected] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const [edits, setEdits] = useState<DraftEdits>();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -133,6 +142,14 @@ function Dashboard({ client }: { client: SupabaseClient }) {
       if (!active) return;
       if (list.error) { setError(list.error.message); return; }
       setProposals(list.data as Proposal[]);
+      if (selected && !list.data.some(({ id }) => id === selected)) {
+        const record = await client.from("workspace_proposals").select("*").eq("id", selected).maybeSingle();
+        if (!active) return;
+        if (record.error) setError(record.error.message);
+        setOutsideQueue(record.data as Proposal | null);
+      } else {
+        setOutsideQueue(null);
+      }
       if (totals.error) setError(totals.error.message);
       else setCounts(Object.fromEntries((totals.data as Array<{ status: Status; total: number }>).map(({ status, total }) => [status, total])));
       const staged = await client.from("workspace_imports").select("source,title,category,refreshed_at")
@@ -141,22 +158,29 @@ function Dashboard({ client }: { client: SupabaseClient }) {
       if (staged.error) setError(staged.error.message);
       else setInbox(staged.data as Candidate[]);
       if (isAdmin(current.role)) {
-        const people = await client.from("workspace_members").select("id,display_name,role").order("display_name").limit(100);
+        const first = memberPage * memberPageSize;
+        const people = await client.from("workspace_members").select("id,display_name,role", { count: "exact" })
+          .order("display_name").order("id").range(first, first + memberPageSize - 1);
         if (!active) return;
         if (people.error) setError(people.error.message);
-        else setMembers(people.data as Member[]);
+        else {
+          setMembers(people.data as Member[]);
+          setMemberCount(people.count ?? 0);
+        }
       }
       if (current.role === "master_admin") {
-        const audit = await client.from("workspace_events").select("id,action,actor_id,subject_id,note,happened_at")
+        const audit = await client.from("workspace_events").select(
+          "id,action,note,happened_at,actor:workspace_members!workspace_events_actor_id_fkey(display_name),subject:workspace_members!workspace_events_subject_id_fkey(display_name)",
+        )
           .eq("action", "role_change").order("id", { ascending: false }).limit(25);
         if (!active) return;
         if (audit.error) setError(audit.error.message);
-        else setRoleEvents(audit.data as RoleEvent[]);
+        else setRoleEvents(audit.data as unknown as RoleEvent[]);
       }
     }
     void load();
     return () => { active = false; };
-  }, [client, filter, page, refresh]);
+  }, [client, filter, memberPage, page, refresh, selected]);
 
   useEffect(() => {
     let active = true;
@@ -171,7 +195,7 @@ function Dashboard({ client }: { client: SupabaseClient }) {
     return () => { active = false; };
   }, [client, selected, refresh]);
 
-  const item = proposals.find((proposal) => proposal.id === selected);
+  const item = proposals.find((proposal) => proposal.id === selected) ?? (outsideQueue?.id === selected ? outsideQueue : null);
   const view = member ? roles[member.role] : undefined;
   const showEditorial = member && member.role !== "user";
   const total = filter ? counts[filter] ?? 0 : Object.values(counts).reduce((sum, count) => sum + count, 0);
@@ -179,19 +203,28 @@ function Dashboard({ client }: { client: SupabaseClient }) {
   const actions: Action[] = [];
   const own = item && item.author_id === member?.id;
   const editable = own && (item.status === "draft" || item.status === "changes_requested");
+  const needsReconciliation = Boolean(edits && !creating && (!editable || item?.version !== edits.version));
   if (item && member) {
     if (editable) actions.push("submit");
     if (item.status === "submitted" && !own && member.role !== "contributor") actions.push("approve", "request_changes");
+    if (item.status === "approved" && !own && member.role !== "contributor") actions.push("request_changes");
     if (item.status === "approved" && isAdmin(member.role)) actions.push("publish");
     if (item.status === "published" && isAdmin(member.role)) actions.push("withdraw");
   }
 
   function changeQueue(nextFilter: Status | "", nextPage = 0) {
+    if (!leaveEditor()) return;
     setSelected(undefined);
     setCreating(false);
     setEvents([]);
     setFilter(nextFilter);
     setPage(nextPage);
+  }
+
+  function leaveEditor() {
+    if (busy || (edits && !window.confirm("Discard the unsaved changes to this listing?"))) return false;
+    setEdits(undefined);
+    return true;
   }
 
   async function run(operation: () => PromiseLike<{ error: { message: string } | null }>, success: string) {
@@ -212,6 +245,7 @@ function Dashboard({ client }: { client: SupabaseClient }) {
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || needsReconciliation || (!creating && !editable)) return;
     const data = new FormData(event.currentTarget);
     const values = Object.fromEntries(fields.map(({ key }) => [`${key}_input`, String(data.get(key) ?? "")]));
     const previous = creating ? undefined : item;
@@ -223,7 +257,10 @@ function Dashboard({ client }: { client: SupabaseClient }) {
         setFilter("");
         setPage(0);
         setEvents([]);
-        setSelected((response.data as Proposal).id);
+        const saved = response.data as Proposal;
+        setProposals((current) => [saved, ...current.filter(({ id }) => id !== saved.id)]);
+        setSelected(saved.id);
+        setEdits(undefined);
         setCreating(false);
       }
       return response;
@@ -238,8 +275,10 @@ function Dashboard({ client }: { client: SupabaseClient }) {
           <h2>{view.heading}</h2><p>{view.description}</p>
         </> : <p role="status">Loading workspace…</p>}</div>
         <div className="actions">
-          <button className="secondary" type="button" onClick={() => { setError(""); setRefresh((value) => value + 1); }}>Refresh</button>
-          <button className="secondary" type="button" onClick={() => void run(() => client.auth.signOut({ scope: "local" }), "Signed out.")}>Sign out</button>
+          <button className="secondary" type="button" disabled={busy} onClick={() => { setError(""); setRefresh((value) => value + 1); }}>Refresh</button>
+          <button className="secondary" type="button" disabled={busy} onClick={() => {
+            if (leaveEditor()) void run(() => client.auth.signOut({ scope: "local" }), "Signed out.");
+          }}>Sign out</button>
         </div>
       </div>
       {error && <p className="checker-message" role="alert">{error}</p>}
@@ -266,16 +305,19 @@ function Dashboard({ client }: { client: SupabaseClient }) {
         <div className="workspace-grid">
           <section className="panel workspace-list" id="workspace-queue">
             <h2>{member.role === "contributor" ? "My submissions" : "Editorial queue"}</h2>
-            <label>Filter by status<select value={filter} onChange={(event) => changeQueue(event.target.value as Status | "")}>
+            <label>Filter by status<select disabled={busy} value={filter} onChange={(event) => changeQueue(event.target.value as Status | "")}>
               <option value="">All statuses ({Object.values(counts).reduce((sum, count) => sum + count, 0)})</option>
               {visibleStatuses.map((status) => <option key={status} value={status}>{statuses[status]} ({counts[status] ?? 0})</option>)}
             </select></label>
-            <button className="primary" type="button" onClick={() => { setSelected(undefined); setCreating(true); }}>New listing <Icon name="arrow" /></button>
+            <button className="primary" type="button" disabled={busy} onClick={() => {
+              if (leaveEditor()) { setSelected(undefined); setCreating(true); }
+            }}>New listing <Icon name="arrow" /></button>
             {proposals.length ? <ul>
               {proposals.map((proposal) => (
-                <li key={proposal.id}><button type="button" aria-pressed={item?.id === proposal.id}
+                <li key={proposal.id}><button type="button" disabled={busy} aria-pressed={item?.id === proposal.id}
                   onClick={() => {
-                    if (proposal.id !== selected) setEvents([]);
+                    if (proposal.id === selected || !leaveEditor()) return;
+                    setEvents([]);
                     setCreating(false);
                     setSelected(proposal.id);
                   }}>
@@ -284,24 +326,40 @@ function Dashboard({ client }: { client: SupabaseClient }) {
               ))}
             </ul> : <p>There are no submissions in this queue yet.</p>}
             {(page > 0 || total > queuePageSize) && <div className="actions workspace-pagination" aria-label="Queue pagination">
-              <button className="secondary" type="button" disabled={page === 0} onClick={() => changeQueue(filter, page - 1)}>Previous</button>
-              <button className="secondary" type="button" disabled={(page + 1) * queuePageSize >= total} onClick={() => changeQueue(filter, page + 1)}>Next</button>
+              <button className="secondary" type="button" disabled={busy || page === 0} onClick={() => changeQueue(filter, page - 1)}>Previous</button>
+              <button className="secondary" type="button" disabled={busy || (page + 1) * queuePageSize >= total} onClick={() => changeQueue(filter, page + 1)}>Next</button>
             </div>}
           </section>
 
           <section className="panel workspace-entry">
-            {creating || editable ? (
-              <form key={creating ? "new" : `${item?.id}-${item?.version}`} onSubmit={save}>
+            {creating || editable || edits ? (
+              <form key={creating ? "new" : selected} onSubmit={save}>
                 <h2>{creating ? "New listing" : "Edit listing"}</h2>
                 <p>Use official public sources. Leave out personal records and eligibility answers.</p>
-                {fields.map(({ key, label, min, max }) => (
-                  <label key={key}>{label}
-                    {key === "description" || key === "evidence" ?
-                      <textarea name={key} required minLength={min} maxLength={max} rows={3} defaultValue={creating ? "" : item?.[key]} /> :
-                      <input name={key} type={key === "source" ? "url" : "text"} required minLength={min} maxLength={max} defaultValue={creating ? "" : item?.[key]} />}
-                  </label>
-                ))}
-                <button className="primary" disabled={busy} type="submit">Save draft</button>
+                {needsReconciliation && <div className="checker-message" role="status">
+                  <p>{editable ? "This listing changed in another session. Unedited fields show the latest values. Your edits are still here." : "This listing can no longer be edited. You can copy your unsaved changes."}</p>
+                  <div className="actions">
+                    {editable && item && <button className="secondary" type="button" disabled={busy} onClick={() =>
+                      setEdits((current) => current && { ...current, version: item.version })}>Keep my edits on the latest version</button>}
+                    <button className="secondary" type="button" disabled={busy} onClick={() => setEdits(undefined)}>Discard edits and reload</button>
+                  </div>
+                </div>}
+                {fields.map(({ key, label, min, max }) => {
+                  const field = {
+                    name: key, required: true, minLength: min, maxLength: max, disabled: busy,
+                    value: edits?.fields[key] ?? item?.[key] ?? "",
+                    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                      const value = event.currentTarget.value;
+                      setEdits((current) => ({
+                        version: current ? current.version : item?.version ?? null,
+                        fields: { ...current?.fields, [key]: value },
+                      }));
+                    },
+                  };
+                  return <label key={key}>{label}{key === "description" || key === "evidence"
+                    ? <textarea {...field} rows={3} /> : <input {...field} type={key === "source" ? "url" : "text"} />}</label>;
+                })}
+                <button className="primary" disabled={busy || needsReconciliation || (!creating && !editable)} type="submit">Save draft</button>
               </form>
             ) : item ? (
               <>
@@ -320,7 +378,7 @@ function Dashboard({ client }: { client: SupabaseClient }) {
                 event.preventDefault();
                 const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
                 const action = submitter?.value as Action | undefined;
-                if (!action || !actions.includes(action)) return;
+                if (busy || edits || !action || !actions.includes(action)) return;
                 const form = new FormData(event.currentTarget);
                 void run(() => client.rpc("workspace_transition", {
                   proposal: item.id, expected_version: item.version, action_input: action, note_input: form.get("note") || "",
@@ -329,7 +387,7 @@ function Dashboard({ client }: { client: SupabaseClient }) {
                 {!editable && <label>Decision notes<textarea name="note" maxLength={1000} rows={3} /></label>}
                 {editable && <p>Only saved changes are submitted for review.</p>}
                 <div className="actions">{actions.map((action) => (
-                  <button key={action} value={action} type="submit" disabled={busy}
+                  <button key={action} value={action} type="submit" disabled={busy || Boolean(edits)}
                     className={action === "request_changes" || action === "withdraw" ? "secondary" : "primary"}>{actionLabels[action]}</button>
                 ))}</div>
               </form>
@@ -352,17 +410,20 @@ function Dashboard({ client }: { client: SupabaseClient }) {
           {inbox.length ? <ul className="workspace-imports">
             {inbox.map((candidate) => <li key={candidate.source}>
               <span><a href={candidate.source} rel="noreferrer">{candidate.title}</a><small> · {candidate.category}</small></span>
-              <button type="button" className="secondary" disabled={busy} onClick={() => void run(async () => {
-                const response = await client.rpc("workspace_claim_import", { source_input: candidate.source });
-                if (!response.error) {
-                  setFilter("");
-                  setPage(0);
-                  setEvents([]);
-                  setSelected((response.data as Proposal).id);
-                  setCreating(false);
-                }
-                return response;
-              }, "Source claimed as a draft.")}>Claim draft</button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => {
+                if (!leaveEditor()) return;
+                void run(async () => {
+                  const response = await client.rpc("workspace_claim_import", { source_input: candidate.source });
+                  if (!response.error) {
+                    setFilter("");
+                    setPage(0);
+                    setEvents([]);
+                    setSelected((response.data as Proposal).id);
+                    setCreating(false);
+                  }
+                  return response;
+                }, "Source claimed as a draft.");
+              }}>Claim draft</button>
             </li>)}
           </ul> : <p>No unclaimed guides are available.</p>}
         </section>
@@ -388,6 +449,10 @@ function Dashboard({ client }: { client: SupabaseClient }) {
               </>}
             </form>
           ))}
+          {(memberPage > 0 || memberCount > memberPageSize) && <div className="actions workspace-pagination" aria-label="Member pagination">
+            <button className="secondary" type="button" disabled={busy || memberPage === 0} onClick={() => setMemberPage(memberPage - 1)}>Previous members</button>
+            <button className="secondary" type="button" disabled={busy || (memberPage + 1) * memberPageSize >= memberCount} onClick={() => setMemberPage(memberPage + 1)}>Next members</button>
+          </div>}
         </section>
       )}
       {member?.role === "master_admin" && (
@@ -396,14 +461,14 @@ function Dashboard({ client }: { client: SupabaseClient }) {
           <p>The latest role changes, including the member and administrator involved.</p>
           {roleEvents.length ? <ul className="workspace-imports">{roleEvents.map((event) => (
             <li key={event.id}>
-              <div><strong>{members.find(({ id }) => id === event.subject_id)?.display_name ?? event.subject_id}</strong>
-                <p>{event.note.replaceAll("master_admin", "master admin")} · Changed by {members.find(({ id }) => id === event.actor_id)?.display_name ?? event.actor_id}</p></div>
+              <div><strong>{event.subject?.display_name ?? "Deleted member"}</strong>
+                <p>{event.note.replaceAll("master_admin", "master admin")} · Changed by {event.actor?.display_name ?? "Deleted member"}</p></div>
               <time dateTime={event.happened_at}>{new Date(event.happened_at).toLocaleDateString()}</time>
             </li>
           ))}</ul> : <p>No role changes have been recorded yet.</p>}
         </section>
       )}
-      {member && <WorkspaceAccount client={client} displayName={member.display_name}
+      {member && <WorkspaceAccount client={client} displayName={member.display_name} refresh={refresh}
         onProfileSaved={(name) => setMember((current) => current && { ...current, display_name: name })} />}
     </>
   );

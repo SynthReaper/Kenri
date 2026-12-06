@@ -97,6 +97,16 @@ test('4. Missing Closes #N fails', async () => {
   assert.ok(failures.some((f) => f.includes('Closes #N')));
 });
 
+test('a scored PR ignores closing references inside the template comment', async () => {
+  const m = makeMock({
+    body: 'Closes #12\n<!--\nExample: Closes #123\n-->',
+    labels: ['wocs', 'level 2'],
+    issues: { 12: validIssue },
+    events: { 12: validEvents },
+  });
+  assert.deepEqual(await guard({ ...m, prNumber: 4, coiPath: COI_PATH }), []);
+});
+
 test('5. Linking a PR instead of an issue fails', async () => {
   const m = makeMock({ issues: { 12: { ...validIssue, pull_request: {} } } });
   const failures = await guard({ ...m, prNumber: 5, coiPath: COI_PATH });
