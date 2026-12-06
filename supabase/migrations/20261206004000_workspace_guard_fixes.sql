@@ -37,7 +37,7 @@ as $$
 declare
   actor uuid := auth.uid();
   actor_role text;
-  normalized_source text := regexp_replace(btrim(source_input), '^([^?#]+)/+$', '\1');
+  normalized_source text := regexp_replace(btrim(source_input), '^([^?#]*?)/+([?#].*)?$', '\1\2');
   item public.workspace_proposals;
 begin
   select case role when 'master_admin' then 'admin' when 'user' then null else role end
