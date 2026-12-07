@@ -30,6 +30,7 @@ if (WORKSPACE_ENABLED === "true") {
     "auth/v1/authorize", "auth/v1/token", "auth/v1/logout", "auth/v1/user",
     "rest/v1/workspace_members", "rest/v1/workspace_proposals", "rest/v1/workspace_events",
     "rest/v1/workspace_live_programs", "rest/v1/workspace_imports", "rest/v1/rpc/workspace_join", "rest/v1/rpc/workspace_save",
+    "rest/v1/rpc/workspace_save_spec", "rest/v1/rpc/workspace_bulk_submit",
     "rest/v1/rpc/workspace_transition", "rest/v1/rpc/workspace_set_role",
     "rest/v1/rpc/workspace_claim_import", "rest/v1/rpc/workspace_update_profile",
     "rest/v1/rpc/workspace_queue_counts", "rest/v1/workspace_saved_programs",

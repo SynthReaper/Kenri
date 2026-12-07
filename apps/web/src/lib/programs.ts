@@ -1,6 +1,3 @@
-import data from "./programs.json" with { type: "json" };
-import govuk from "./programs.govuk.json" with { type: "json" };
-
 export interface Question {
   label: string;
   hint?: string;
@@ -30,18 +27,9 @@ export interface Program {
   check?: Check;
 }
 
-const curatedPrograms: readonly Program[] = data.programs;
-function govukPath(source: string) {
-  const url = new URL(source);
-  return url.origin === "https://www.gov.uk" ? url.pathname.split("/")[1] : undefined;
-}
-
-const curatedGovukPaths = new Set(curatedPrograms.map(({ source }) => govukPath(source)));
-export const programs: readonly Program[] = [
-  ...curatedPrograms,
-  ...govuk.filter(({ source }) => !curatedGovukPaths.has(govukPath(source))),
-];
-export const updates = data.updates;
+// All directory listings load dynamically from Supabase (`workspace_live_programs`).
+export const programs: readonly Program[] = [];
+export const updates: ReadonlyArray<{ title: string; region: string; summary: string; date: string; source: string }> = [];
 
 export function displayDate(date: string) {
   return new Intl.DateTimeFormat("en-GB", {

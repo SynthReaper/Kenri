@@ -3,10 +3,12 @@
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import { useEffect, useState, type FormEvent } from "react";
 import { workspaceKey } from "../../lib/cloud-programs";
+import type { BulkSchemeRow } from "../../lib/byok-ai";
 import { Icon } from "../ui-icon";
 import { WorkspaceAccount } from "./workspace-account";
+import { WorkspaceTools } from "./workspace-tools";
 
-type Role = "user" | "contributor" | "reviewer" | "admin" | "master_admin";
+type Role = "user" | "contributor" | "moderator" | "reviewer" | "admin" | "master_admin";
 type Status = "draft" | "submitted" | "changes_requested" | "approved" | "published" | "withdrawn";
 type Action = "submit" | "approve" | "request_changes" | "publish" | "withdraw";
 interface Member { id: string; display_name: string; role: Role }
@@ -32,9 +34,10 @@ interface Candidate { source: string; title: string; category: string; refreshed
 
 const roles: Record<Role, { label: string; heading: string; description: string }> = {
   user: { label: "Member", heading: "My dashboard", description: "Manage your profile and keep a private shortlist of programs." },
-  contributor: { label: "Contributor", heading: "My workspace", description: "Track your submissions and keep a private shortlist of programs." },
+  contributor: { label: "Contributor", heading: "My workspace", description: "Track your submissions, bulk-import schemes, or draft with your own AI key." },
+  moderator: { label: "Moderator", heading: "Moderator dashboard", description: "Triage submitted listings, approve or return drafts, and withdraw outdated guidance." },
   reviewer: { label: "Reviewer", heading: "Review dashboard", description: "Check official sources and record a decision on submissions from other contributors." },
-  admin: { label: "Admin", heading: "Admin dashboard", description: "Publish reviewed listings, withdraw outdated guidance and assign reviewers." },
+  admin: { label: "Admin", heading: "Admin dashboard", description: "Publish reviewed listings, withdraw outdated guidance and assign moderators/reviewers." },
   master_admin: { label: "Master admin", heading: "Master admin dashboard", description: "Manage administrator access and review the history of role changes." },
 };
 const statuses: Record<Status, string> = {
@@ -50,6 +53,7 @@ const queueStatuses = Object.keys(statuses) as Status[];
 const queuePageSize = 20;
 const memberPageSize = 25;
 const isAdmin = (role: Role | undefined) => role === "admin" || role === "master_admin";
+const canWithdraw = (role: Role | undefined) => role === "moderator" || isAdmin(role);
 type TextField = Exclude<keyof Proposal, "id" | "author_id" | "status" | "version">;
 interface DraftEdits { version: number | null; fields: Partial<Record<TextField, string>> }
 let workspaceClient: SupabaseClient | undefined;
@@ -133,6 +137,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   const [outsideQueue, setOutsideQueue] = useState<Proposal | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
   const [roleEvents, setRoleEvents] = useState<RoleEvent[]>([]);
+  const [draftSpecs, setDraftSpecs] = useState<{ slug?: string; questions_spec?: Record<string, unknown>; rulepack_spec?: Record<string, unknown> }>({});
   const [counts, setCounts] = useState<Partial<Record<Status, number>>>({});
   const [filter, setFilter] = useState<Status | "">("");
   const [page, setPage] = useState(0);
@@ -230,7 +235,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
     if (item.status === "submitted" && !own && member.role !== "contributor") actions.push("approve", "request_changes");
     if (item.status === "approved" && !own && member.role !== "contributor") actions.push("request_changes");
     if (item.status === "approved" && isAdmin(member.role)) actions.push("publish");
-    if (item.status === "published" && isAdmin(member.role)) actions.push("withdraw");
+    if (item.status === "published" && canWithdraw(member.role)) actions.push("withdraw");
   }
 
   function changeQueue(nextFilter: Status | "", nextPage = 0) {
@@ -271,9 +276,21 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
     const values = Object.fromEntries(fields.map(({ key }) => [`${key}_input`, String(data.get(key) ?? "")]));
     const previous = creating ? undefined : item;
     void run(async () => {
-      const response = await client.rpc("workspace_save", {
-        ...values, proposal: previous?.id ?? null, expected_version: previous?.version ?? null,
-      });
+      const response = await client.rpc(
+        draftSpecs.questions_spec || draftSpecs.rulepack_spec || draftSpecs.slug ? "workspace_save_spec" : "workspace_save",
+        {
+          ...values,
+          proposal: previous?.id ?? null,
+          expected_version: previous?.version ?? null,
+          ...(draftSpecs.questions_spec || draftSpecs.rulepack_spec || draftSpecs.slug
+            ? {
+              slug_input: draftSpecs.slug ?? null,
+              questions_input: draftSpecs.questions_spec ?? {},
+              rulepack_input: draftSpecs.rulepack_spec ?? {},
+            }
+            : {}),
+        },
+      );
       if (!response.error) {
         setFilter("");
         setPage(0);
@@ -282,6 +299,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
         setProposals((current) => [saved, ...current.filter(({ id }) => id !== saved.id)]);
         setSelected(saved.id);
         setEdits(undefined);
+        setDraftSpecs({});
         setCreating(false);
       }
       return response;
@@ -321,6 +339,33 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
             () => client.rpc("workspace_start_contributing"), "Contributor tools are ready.",
           )}>Start contributing</button>
         </section>
+      )}
+      {showEditorial && (
+        <WorkspaceTools
+          client={client}
+          onBulkDone={() => setRefresh((value) => value + 1)}
+          onApplyDraft={(draft: Partial<BulkSchemeRow>) => {
+            setCreating(true);
+            setSelected(undefined);
+            setEdits({
+              version: null,
+              fields: {
+                ...(draft.title ? { title: draft.title } : {}),
+                ...(draft.region ? { region: draft.region } : {}),
+                ...(draft.category ? { category: draft.category } : {}),
+                ...(draft.authority ? { authority: draft.authority } : {}),
+                ...(draft.source ? { source: draft.source } : {}),
+                ...(draft.description ? { description: draft.description } : {}),
+                ...(draft.evidence ? { evidence: draft.evidence } : {}),
+              },
+            });
+            setDraftSpecs({
+              ...(draft.slug ? { slug: draft.slug } : {}),
+              ...(draft.questions_spec ? { questions_spec: draft.questions_spec } : {}),
+              ...(draft.rulepack_spec ? { rulepack_spec: draft.rulepack_spec } : {}),
+            });
+          }}
+        />
       )}
       {showEditorial && (
         <div className="workspace-grid">

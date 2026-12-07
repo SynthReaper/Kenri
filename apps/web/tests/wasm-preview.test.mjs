@@ -1,24 +1,19 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { programs } from "../src/lib/programs.ts";
 
-test("all sourced programs export and only selected rulepacks reach the browser", () => {
+test("directory has zero hardcoded programs and dynamic detail route exports", () => {
+  assert.equal(programs.length, 0);
   const output = new URL("../out/", import.meta.url);
+  assert.ok(existsSync(new URL("programs/detail/index.html", output)));
   const checks = JSON.parse(readFileSync(new URL("checks.json", output)));
-  assert.deepEqual(Object.keys(checks).sort(), programs.filter((program) => program.check).map((program) => program.slug).sort());
-  for (const program of programs) {
-    const html = readFileSync(new URL(`programs/${program.slug}/index.html`, output), "utf8");
-    assert.ok(html.includes(program.source), program.slug);
-    assert.equal(new URL(program.source).protocol, "https:");
-    if (program.check) {
-      assert.equal(checks[program.slug].rulepack.id, program.check.id);
-      assert.match(checks[program.slug].review_due, /^\d{4}-\d{2}-\d{2}$/);
-    } else {
-      assert.doesNotMatch(html, /Check your circumstances/);
-    }
+  assert.ok(Object.keys(checks).length >= 3);
+  for (const [slug, entry] of Object.entries(checks)) {
+    assert.ok(entry.rulepack?.id, slug);
+    assert.match(entry.review_due, /^\d{4}-\d{2}-\d{2}$/);
   }
 });
 

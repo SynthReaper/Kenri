@@ -1,0 +1,207 @@
+export type AiProvider = "gemini" | "openai" | "anthropic";
+
+export interface BulkSchemeRow {
+  slug?: string;
+  title: string;
+  region: string;
+  category: string;
+  authority: string;
+  description: string;
+  source: string;
+  evidence: string;
+  questions_spec?: Record<string, { label: string; hint?: string; min?: number; max?: number }>;
+  rulepack_spec?: Record<string, unknown>;
+}
+
+const PROVIDER_HOSTS: Record<AiProvider, string> = {
+  gemini: "generativelanguage.googleapis.com",
+  openai: "api.openai.com",
+  anthropic: "api.anthropic.com",
+};
+
+function providerOrigin(provider: AiProvider): string {
+  return ["https:", "", PROVIDER_HOSTS[provider]].join("/");
+}
+
+export async function draftSchemeWithAI({
+  provider,
+  apiKey,
+  sourceUrl,
+  sourceNotes,
+}: {
+  provider: AiProvider;
+  apiKey: string;
+  sourceUrl: string;
+  sourceNotes: string;
+}): Promise<BulkSchemeRow> {
+  if (!apiKey.trim()) throw new Error("Enter your API key first.");
+  if (!/^https:\/\//.test(sourceUrl.trim())) throw new Error("Enter a valid https:// official URL.");
+
+  const prompt = [
+    "Extract a structured public benefit scheme from the official guidance below.",
+    "Return ONLY valid JSON with keys: slug, title, region, category, authority, source, description, evidence, questions_spec, rulepack_spec.",
+    "Keep title 3-150 chars, description 15-700 chars, evidence 15-3000 chars.",
+    "questions_spec maps input_id to { label, hint?, min?, max? }.",
+    "rulepack_spec follows { id, version: '0.1.0', status: 'draft', effective: { from: '2026-01-01', to: '2099-12-31' }, inputs: [{ id, type: 'bool'|'int' }], criteria: [{ id, description, kind: 'gate', expr }] }.",
+    `Official URL: ${sourceUrl.trim()}`,
+    `Guidance text:\n${sourceNotes.trim().slice(0, 8000)}`,
+  ].join("\n\n");
+
+  const origin = providerOrigin(provider);
+  let rawText = "";
+
+  if (provider === "gemini") {
+    const endpoint = new URL("/v1beta/models/gemini-2.5-flash:generateContent", origin);
+    endpoint.searchParams.set("key", apiKey.trim());
+    const res = await fetch(endpoint.toString(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: "application/json" },
+      }),
+    });
+    if (!res.ok) throw new Error(`Gemini API returned ${res.status}`);
+    const data = await res.json();
+    rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  } else if (provider === "openai") {
+    const endpoint = new URL("/v1/chat/completions", origin);
+    const res = await fetch(endpoint.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        response_format: { type: "json_object" },
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+    if (!res.ok) throw new Error(`OpenAI API returned ${res.status}`);
+    const data = await res.json();
+    rawText = data?.choices?.[0]?.message?.content ?? "";
+  } else {
+    const endpoint = new URL("/v1/messages", origin);
+    const res = await fetch(endpoint.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey.trim(),
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
+      body: JSON.stringify({
+        model: "claude-3-5-haiku-latest",
+        max_tokens: 1500,
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+    if (!res.ok) throw new Error(`Anthropic API returned ${res.status}`);
+    const data = await res.json();
+    rawText = data?.content?.[0]?.text ?? "";
+  }
+
+  const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) throw new Error("AI response did not contain valid JSON.");
+  const parsed = JSON.parse(jsonMatch[0]) as Partial<BulkSchemeRow>;
+  return {
+    slug: parsed.slug,
+    title: String(parsed.title ?? "").slice(0, 150),
+    region: String(parsed.region ?? "United Kingdom").slice(0, 60),
+    category: String(parsed.category ?? "Income & savings").slice(0, 60),
+    authority: String(parsed.authority ?? "Official Agency").slice(0, 100),
+    source: sourceUrl.trim(),
+    description: String(parsed.description ?? "").slice(0, 700),
+    evidence: String(parsed.evidence ?? `Official source: ${sourceUrl.trim()}`).slice(0, 3000),
+    questions_spec: parsed.questions_spec,
+    rulepack_spec: parsed.rulepack_spec,
+  };
+}
+
+export function extractMetadataFromText(sourceUrl: string, rawText: string): Partial<BulkSchemeRow> {
+  const cleanUrl = sourceUrl.trim();
+  let authority = "Official Agency";
+  let region = "Global";
+  try {
+    const host = new URL(cleanUrl).hostname.toLowerCase();
+    if (host.endsWith("gov.uk")) { authority = "GOV.UK"; region = "United Kingdom"; }
+    else if (host.endsWith("canada.ca")) { authority = "Government of Canada"; region = "Canada"; }
+    else if (host.endsWith(".gov")) { authority = host; region = "United States"; }
+    else if (host.endsWith("gov.in") || host.endsWith("nic.in")) { authority = "Government of India"; region = "India"; }
+    else { authority = host; }
+  } catch { /* Keep defaults if URL is incomplete. */ }
+
+  const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const title = (lines[0] ?? "").replace(/^#+\s*/, "").slice(0, 150);
+  const body = lines.slice(1).join(" ").trim() || title;
+  return {
+    title,
+    region,
+    authority,
+    source: cleanUrl,
+    description: body.slice(0, 700),
+    evidence: `Extracted from ${cleanUrl}: ${body.slice(0, 400)}`,
+  };
+}
+
+function splitCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"' && line[i + 1] === '"') { cur += '"'; i += 1; }
+    else if (ch === '"') inQuotes = !inQuotes;
+    else if (ch === "," && !inQuotes) { out.push(cur.trim()); cur = ""; }
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: string[] } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: [], errors: ["Paste CSV or JSON rows first."] };
+
+  let rows: Array<Record<string, unknown>> = [];
+  if (trimmed.startsWith("[")) {
+    const parsed = JSON.parse(trimmed);
+    if (!Array.isArray(parsed)) return { valid: [], errors: ["JSON root must be an array."] };
+    rows = parsed as Array<Record<string, unknown>>;
+  } else {
+    const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (lines.length < 2) return { valid: [], errors: ["CSV needs a header row and at least one data row."] };
+    const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
+    for (let i = 1; i < lines.length; i += 1) {
+      const cols = splitCsvLine(lines[i]);
+      const obj: Record<string, unknown> = {};
+      headers.forEach((h, idx) => { obj[h] = cols[idx] ?? ""; });
+      rows.push(obj);
+    }
+  }
+
+  const valid: BulkSchemeRow[] = [];
+  const errors: string[] = [];
+  rows.forEach((row, idx) => {
+    const title = String(row.title ?? "").trim();
+    const region = String(row.region ?? "").trim();
+    const category = String(row.category ?? "").trim();
+    const authority = String(row.authority ?? "").trim();
+    const description = String(row.description ?? "").trim();
+    const source = String(row.source ?? "").trim();
+    const evidence = String(row.evidence ?? "").trim() || `Official source: ${source}`;
+    if (title.length < 3 || region.length < 2 || category.length < 2 || authority.length < 2 || description.length < 15 || !/^https:\/\//.test(source)) {
+      errors.push(`Row ${idx + 1}: invalid or missing required fields (title, region, category, authority, description >= 15 chars, https:// source).`);
+      return;
+    }
+    valid.push({
+      slug: row.slug ? String(row.slug).trim() : undefined,
+      title, region, category, authority, description, source, evidence,
+      questions_spec: typeof row.questions_spec === "object" && row.questions_spec ? row.questions_spec as BulkSchemeRow["questions_spec"] : undefined,
+      rulepack_spec: typeof row.rulepack_spec === "object" && row.rulepack_spec ? row.rulepack_spec as BulkSchemeRow["rulepack_spec"] : undefined,
+    });
+  });
+
+  return { valid, errors };
+}

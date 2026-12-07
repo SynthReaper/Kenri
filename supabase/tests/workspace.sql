@@ -202,6 +202,19 @@ begin
   exception when raise_exception then null;
   end;
   perform public.workspace_transition(current_setting('test.proposal')::uuid, 8, 'withdraw', 'Synthetic correction after publication.');
+  perform public.workspace_set_role('10000000-0000-4000-8000-000000000002', 'moderator');
+  if (public.workspace_bulk_submit('[{"title":"Synthetic bulk scheme","region":"United Kingdom","category":"Housing","authority":"Test Council","description":"Synthetic bulk submission for moderator test.","source":"https://example.gov/bulk-test","evidence":"Synthetic official guidance link for review."}]'::jsonb, true)) <> 1 then
+    raise exception 'Bulk submit did not create 1 proposal';
+  end if;
+end $$;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+do $$
+declare bulk_id uuid;
+begin
+  select id into bulk_id from public.workspace_proposals where title = 'Synthetic bulk scheme';
+  if (public.workspace_transition(bulk_id, 1, 'approve', 'Moderator verified synthetic source.')).status is distinct from 'approved' then
+    raise exception 'Moderator could not approve submitted proposal';
+  end if;
 end $$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 do $$

@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { programs, type Program } from "../lib/programs";
-import { fetchLivePrograms, saveProgramHref, workspaceKey, type LiveProgram } from "../lib/cloud-programs";
+import { fetchLivePrograms, programDetailHref, saveProgramHref, toCheckFromLive, workspaceKey, type LiveProgram } from "../lib/cloud-programs";
 import { CategoryIcon, Icon } from "./ui-icon";
 
-type Listing = Program & { cloud?: boolean };
 const popular = ["Income & savings", "Health", "Housing", "Education", "Families"];
 const pageSize = 9;
 
@@ -33,6 +31,7 @@ export function Catalog() {
   const [filters, setFilters] = useState<Filters>(defaults);
   const [limit, setLimit] = useState(pageSize);
   const [published, setPublished] = useState<LiveProgram[]>([]);
+  const [loading, setLoading] = useState(true);
   const [cloudError, setCloudError] = useState(false);
   const grid = useRef<HTMLUListElement>(null);
   const nextFocus = useRef<number | null>(null);
@@ -46,9 +45,19 @@ export function Catalog() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchLivePrograms(controller.signal).then(setPublished).catch(() => {
-      if (!controller.signal.aborted) setCloudError(true);
-    });
+    void fetchLivePrograms(controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) {
+          setPublished(rows);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCloudError(true);
+          setLoading(false);
+        }
+      });
     return () => controller.abort();
   }, []);
 
@@ -72,24 +81,16 @@ export function Catalog() {
 
   const { query, region, category, checksOnly } = filters;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const bySource = new Map<string, Listing>(programs.map((program) => [program.source.replace(/\/$/, ""), program]));
-  for (const { id, published_at, ...program } of published) {
-    const source = program.source.replace(/\/$/, "");
-    const existing = bySource.get(source);
-    bySource.set(source, {
-      ...program, categories: [...new Set([...(existing?.categories ?? (existing ? [existing.category] : [])), program.category])],
-      slug: existing?.slug ?? `published-${id}`,
-      check: existing?.check, cloud: !existing?.check, sourceChecked: published_at.slice(0, 10),
-    });
-  }
-  const listings = [...bySource.values()];
+  const listings = published.map((program) => ({
+    ...program,
+    hasCheck: Boolean(toCheckFromLive(program)),
+  }));
   const regions = [...new Set(listings.map((program) => program.region).concat(region || []))].sort();
-  const categories = [...new Set(listings.flatMap((program) => program.categories ?? [program.category]).concat(category || []))].sort();
+  const categories = [...new Set(listings.map((program) => program.category).concat(category || []))].sort();
   const results = listings.filter((program) => {
-    const programCategories = program.categories ?? [program.category];
-    const text = [program.title, program.authority, program.region, ...programCategories, program.description].join(" ").toLowerCase();
-    return (!region || region === program.region) && (!category || programCategories.includes(category)) &&
-      (!checksOnly || program.check) && words.every((word) => text.includes(word));
+    const text = [program.title, program.authority, program.region, program.category, program.description].join(" ").toLowerCase();
+    return (!region || region === program.region) && (!category || program.category === category) &&
+      (!checksOnly || program.hasCheck) && words.every((word) => text.includes(word));
   });
 
   return (
@@ -115,34 +116,37 @@ export function Catalog() {
         </div>
       </div>
       <div className="catalog-results">
-        {cloudError && <p className="checker-message" role="status">Recently published listings could not load. The bundled directory is still available.</p>}
+        {cloudError && <p className="checker-message" role="alert">Published listings could not load from the database. Check your connection or workspace configuration.</p>}
         <div className="popular" role="group" aria-label="Popular support types">
           {popular.map((name) => (
             <button key={name} type="button" aria-pressed={category === name} onClick={() => change({ ...filters, category: category === name ? "" : name })}>{name}</button>
           ))}
         </div>
-        <p className="result-count" role="status">{results.length} {results.length === 1 ? "program" : "programs"}</p>
-        {results.length === 0 ? (
+        <p className="result-count" role="status">
+          {loading ? "Loading published programs…" : `${results.length} ${results.length === 1 ? "program" : "programs"}`}
+        </p>
+        {!loading && results.length === 0 ? (
           <div className="panel empty">
             <CategoryIcon category="" />
-            <h3>No programs match these filters</h3>
-            <p>Try a different search or browse all programs.</p>
-            <button className="secondary" type="button" onClick={() => change(defaults)}>Reset search</button>
+            <h3>{listings.length === 0 ? "No published programs yet" : "No programs match these filters"}</h3>
+            <p>{listings.length === 0 ? "Sign in to the workspace to submit, review, and publish benefit programs." : "Try a different search or browse all programs."}</p>
+            {listings.length === 0
+              ? <Link className="button secondary" href="/workspace/">Open workspace</Link>
+              : <button className="secondary" type="button" onClick={() => change(defaults)}>Reset search</button>}
           </div>
         ) : (
           <>
             <ul className="program-grid" ref={grid}>
               {results.slice(0, limit).map((program) => (
-                <li className="panel program-card" key={program.slug}>
-                  <div className="card-top"><CategoryIcon category={category || program.category} /><span className={program.check ? "tag check-tag" : "tag"}>{program.check ? "Private check" : "Official guidance"}</span></div>
-                  <p className="card-meta">{program.region} <span aria-hidden="true">·</span> {category || program.category}</p>
-                  <h3>{program.cloud
-                    ? <a href={program.source} rel="noreferrer">{program.title}</a>
-                    : <Link href={`/programs/${program.slug}`} prefetch={false}>{program.title}</Link>}
+                <li className="panel program-card" key={program.id}>
+                  <div className="card-top"><CategoryIcon category={category || program.category} /><span className={program.hasCheck ? "tag check-tag" : "tag"}>{program.hasCheck ? "Private check" : "Official guidance"}</span></div>
+                  <p className="card-meta">{program.region} <span aria-hidden="true">·</span> {program.category}</p>
+                  <h3>
+                    <Link href={programDetailHref(program.id)} prefetch={false}>{program.title}</Link>
                   </h3>
                   <p className="card-description">{program.description}</p>
                   <div className="card-actions">
-                    {workspaceKey && <Link className="card-save" href={saveProgramHref(program.slug)}
+                    {workspaceKey && <Link className="card-save" href={saveProgramHref(`published-${program.id}`)}
                       aria-label={`Save ${program.title} for later`} prefetch={false}>Save for later</Link>}
                     <span className="card-arrow"><Icon name="arrow" /></span>
                   </div>
