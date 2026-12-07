@@ -1,0 +1,5 @@
+# Disable automatic PR code reviews; reviews only run if explicitly requested via @coderabbitai.
+reviews:
+  auto_review:
+    enabled: false
+    drafts: false
