@@ -1,7 +1,7 @@
 name: labeler
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -22,11 +22,24 @@ jobs:
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
-            const prNumber = context.payload.pull_request.number;
+            const fs = require('fs');
+            const pr = context.payload.pull_request;
+            const prNumber = pr.number;
+            const { owner, repo } = context.repo;
+            const author = pr.user.login;
+
+            const LEVEL_BY_DIFFICULTY = {
+              'difficulty/beginner': 'level 1',
+              'difficulty/intermediate': 'level 2',
+              'difficulty/advanced': 'level 3',
+            };
+
             const files = await github.paginate(github.rest.pulls.listFiles, {
-              owner: context.repo.owner, repo: context.repo.repo, pull_number: prNumber, per_page: 100
+              owner, repo, pull_number: prNumber, per_page: 100,
             });
             const labels = new Set();
+
+            // 1. Area labels from changed file paths
             for (const f of files) {
               const p = f.filename;
               if (p.startsWith('packages/engine/') || p.startsWith('tools/') || p.startsWith('spec/')) labels.add('area/engine');
@@ -38,8 +51,75 @@ jobs:
               if (p.startsWith('docs/') || p.endsWith('.md')) labels.add('area/docs');
               if (p.startsWith('.github/') || p.startsWith('scripts/') || p === 'Makefile' || p === 'vercel.json') labels.add('area/ci');
             }
+
+            // 2. Type label from PR title prefix (if conventional)
+            const title = (pr.title || '').toLowerCase();
+            if (/^feat(\(|:)/.test(title)) labels.add('type/feature');
+            else if (/^fix(\(|:)/.test(title)) labels.add('type/bug');
+            else if (/^docs(\(|:)/.test(title)) labels.add('type/docs');
+            else if (/^sec(urity)?(\(|:)/.test(title)) labels.add('type/security');
+            else if (/^(chore|ci|test|refactor|build)(\(|:)/.test(title)) labels.add('type/chore');
+
+            // 3. AI-assisted label from PR template checkbox
+            const body = pr.body || '';
+            if (/- \[x\]\s*AI tools were used/i.test(body)) {
+              labels.add('ai-assisted');
+            }
+
+            // 4. Mirror type/*, area/*, wocs, and level 1/2/3 from single linked open issue
+            const withoutFences = body.replace(/```[\s\S]*?```/g, ' ');
+            const visibleBody = withoutFences.replace(/<!--[\s\S]*?(?:-->|$)/g, ' ');
+            const closing = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
+            const issueNumbers = [...new Set([...visibleBody.matchAll(closing)].map((m) => Number(m[1])))];
+
+            if (issueNumbers.length === 1) {
+              try {
+                const { data: issue } = await github.rest.issues.get({
+                  owner, repo, issue_number: issueNumbers[0],
+                });
+                if (!issue.pull_request && issue.state === 'open') {
+                  const issueLabels = issue.labels.map((l) => (typeof l === 'string' ? l : l.name));
+                  for (const name of issueLabels) {
+                    if (name.startsWith('type/') || name.startsWith('area/')) {
+                      labels.add(name);
+                    }
+                  }
+
+                  const difficulty = issueLabels.find((x) => x.startsWith('difficulty/'));
+                  const levelLabel = difficulty ? LEVEL_BY_DIFFICULTY[difficulty] : undefined;
+                  const isAssignedToAuthor = issue.assignees?.some(
+                    (a) => a.login.toLowerCase() === author.toLowerCase(),
+                  );
+
+                  let isMaintainerOrCoi = false;
+                  try {
+                    const coiRaw = fs.readFileSync('.github/coi.json', 'utf8');
+                    const coiHandles = JSON.parse(coiRaw).handles.map((h) => h.toLowerCase());
+                    if (coiHandles.includes(author.toLowerCase())) isMaintainerOrCoi = true;
+                  } catch {}
+                  if (!isMaintainerOrCoi) {
+                    try {
+                      const { data: perm } = await github.rest.repos.getCollaboratorPermissionLevel({
+                        owner, repo, username: author,
+                      });
+                      if (['admin', 'maintain', 'write'].includes(perm.permission)) {
+                        isMaintainerOrCoi = true;
+                      }
+                    } catch {}
+                  }
+
+                  if (!isMaintainerOrCoi && issueLabels.includes('wocs') && levelLabel && isAssignedToAuthor) {
+                    labels.add('wocs');
+                    labels.add(levelLabel);
+                  }
+                }
+              } catch (err) {
+                core.info(`Could not inspect linked issue #${issueNumbers[0]}: ${err.message}`);
+              }
+            }
+
             if (labels.size > 0) {
               await github.rest.issues.addLabels({
-                owner: context.repo.owner, repo: context.repo.repo, issue_number: prNumber, labels: [...labels]
+                owner, repo, issue_number: prNumber, labels: [...labels],
               });
             }
