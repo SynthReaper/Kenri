@@ -55,7 +55,7 @@ begin
 
   update public.workspace_members set role = next_role where id = member_id;
   insert into public.workspace_events (actor_id, subject_id, action, note)
-  values (actor, member_id, 'role_change', target_role || ' -> ' || next_role);
+  values (actor, member_id, 'role_change', target_role || ' → ' || next_role);
 end $$;
 
 -- Allow moderator alongside reviewer/admin for review & withdrawal transitions.
