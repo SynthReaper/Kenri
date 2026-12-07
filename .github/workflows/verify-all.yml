@@ -30,6 +30,8 @@ jobs:
         run: |
           npm install --global pnpm@11.10.0
           pnpm --dir apps/web install --frozen-lockfile --ignore-scripts
+      - name: Lint GitHub Actions workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
       - name: Run verify script
         run: node scripts/verify.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

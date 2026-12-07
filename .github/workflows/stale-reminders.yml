@@ -2,9 +2,13 @@ name: stale-reminders
 on:
   schedule:
     - cron: "0 9 * * *"
+  workflow_dispatch:
 
-permissions:
-  issues: write
+permissions: {}
+
+concurrency:
+  group: wocs-assignments
+  cancel-in-progress: false
 
 env:
   GIT_DEFAULT_HASH: sha256
@@ -12,6 +16,9 @@ env:
 jobs:
   remind:
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
     steps:
       - uses: actions/stale@5bef64f19d7facfb25b37b414482c7164d639639 # v9
         with:
@@ -19,5 +26,58 @@ jobs:
           days-before-issue-stale: 7
           days-before-pr-stale: -1
           days-before-issue-close: -1
-          stale-issue-message: "Friendly reminder: this issue has been inactive for 7 days. Please share an update or a maintainer will unassign it in 3 days to keep the WOCS pool open."
+          stale-issue-message: "Friendly reminder: this issue has been inactive for 7 days. Please share an update or open a linked PR — automated `/claim` assignments expire after 10 days of inactivity to keep the WOCS pool open."
           stale-issue-label: "status/stale"
+      - name: Expire inactive automated /claim assignments after 10 days
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ff86c37a9e4353 # v7.0.1
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const now = Date.now();
+            const tenDaysMs = 10 * 24 * 60 * 60 * 1000;
+
+            const staleIssues = await github.paginate(
+              github.rest.issues.listForRepo,
+              { owner, repo, state: 'open', labels: 'status/stale', per_page: 100 }
+            );
+
+            for (const issue of staleIssues) {
+              if (issue.pull_request || !issue.assignees || issue.assignees.length === 0) continue;
+              const ageMs = now - Date.parse(issue.updated_at);
+              if (ageMs < tenDaysMs) continue;
+
+              // Only auto-expire automated /claim assignments (preserve manual maintainer assignments)
+              const comments = await github.paginate(
+                github.rest.issues.listComments,
+                { owner, repo, issue_number: issue.number, per_page: 100 }
+              );
+              const isAutoClaim = comments.some(c => (c.body || '').includes('kenri-auto-claim'));
+              if (!isAutoClaim) continue;
+
+              // Protect assignment if a qualifying linked PR was created
+              const timeline = await github.paginate(
+                github.rest.issues.listEventsForTimeline,
+                { owner, repo, issue_number: issue.number, per_page: 100 }
+              );
+              const hasLinkedPr = timeline.some(
+                ev => ev.event === 'cross-referenced' && ev.source && ev.source.issue && ev.source.issue.pull_request
+              );
+              if (hasLinkedPr) continue;
+
+              const logins = issue.assignees.map(a => a.login);
+              await github.rest.issues.removeAssignees({
+                owner,
+                repo,
+                issue_number: issue.number,
+                assignees: logins
+              });
+              try {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: 'status/stale' });
+              } catch { /* Ignore if already removed. */ }
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issue.number,
+                body: `Unassigned ${logins.map(l => `@${l}`).join(', ')} after 10 days of inactivity without a linked PR. This issue is available again — comment \`/claim\` to pick it up.`
+              });
+            }

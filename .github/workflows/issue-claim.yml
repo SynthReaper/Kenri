@@ -6,27 +6,98 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: wocs-assignments
+  cancel-in-progress: false
+
 env:
   GIT_DEFAULT_HASH: sha256
 
 jobs:
   claim:
-    if: ${{ !github.event.issue.pull_request && (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/assign')) }}
+    if: ${{ !github.event.issue.pull_request && (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/assign') || startsWith(github.event.comment.body, '/unclaim') || startsWith(github.event.comment.body, '/status')) }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
       contents: read
     steps:
-      - name: Enforce star and max-2-open-issues policy
+      - name: Handle /claim, /unclaim, and /status
         uses: actions/github-script@60a0d83039c74a4aee543508d2ff86c37a9e4353 # v7.0.1
         with:
           script: |
             const { owner, repo } = context.repo;
             const actor = context.payload.comment.user.login;
             const issueNumber = context.payload.issue.number;
+            const body = (context.payload.comment.body || '').trim();
+            const cmd = body.split(/\s+/)[0].toLowerCase();
 
-            // 1. Check if the issue is already assigned
+            async function hasStarredRepo(username) {
+              for await (const response of github.paginate.iterator(
+                github.rest.activity.listStargazersForRepo,
+                { owner, repo, per_page: 100 }
+              )) {
+                if (response.data.some(u => u.login.toLowerCase() === username.toLowerCase())) {
+                  return true;
+                }
+              }
+              return false;
+            }
+
+            async function getOpenAssignedIssues(username) {
+              const openAssigned = await github.paginate(
+                github.rest.issues.listForRepo,
+                { owner, repo, state: 'open', assignee: username, per_page: 100 }
+              );
+              return openAssigned.filter(i => !i.pull_request);
+            }
+
             const assignees = context.payload.issue.assignees || [];
+
+            // /status
+            if (cmd === '/status') {
+              const starred = await hasStarredRepo(actor);
+              const openIssues = await getOpenAssignedIssues(actor);
+              const assigneeText = assignees.length > 0 ? assignees.map(a => `@${a.login}`).join(', ') : 'Unassigned';
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body: `Status for @${actor}:\n- **Issue assignee:** ${assigneeText}\n- **Repo starred (\`${owner}/${repo}\`):** ${starred ? 'Yes' : 'No'}\n- **Your open WOCS issues:** ${openIssues.length}/2`
+              });
+              return;
+            }
+
+            // /unclaim
+            if (cmd === '/unclaim') {
+              const isAssigned = assignees.some(a => a.login.toLowerCase() === actor.toLowerCase());
+              if (!isAssigned) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: issueNumber,
+                  body: `@${actor} You are not currently assigned to this issue.`
+                });
+                return;
+              }
+              await github.rest.issues.removeAssignees({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                assignees: [actor]
+              });
+              try {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name: 'status/stale' });
+              } catch { /* Label may not be present. */ }
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body: `@${actor} released this issue (\`kenri-unclaim\`). Your WOCS slot is now free.`
+              });
+              return;
+            }
+
+            // /claim or /assign
             if (assignees.length > 0) {
               const names = assignees.map(a => `@${a.login}`).join(', ');
               await github.rest.issues.createComment({
@@ -38,19 +109,8 @@ jobs:
               return;
             }
 
-            // 2. Require the user to star the repository
-            let hasStarred = false;
-            for await (const response of github.paginate.iterator(
-              github.rest.activity.listStargazersForRepo,
-              { owner, repo, per_page: 100 }
-            )) {
-              if (response.data.some(u => u.login.toLowerCase() === actor.toLowerCase())) {
-                hasStarred = true;
-                break;
-              }
-            }
-
-            if (!hasStarred) {
+            const starred = await hasStarredRepo(actor);
+            if (!starred) {
               await github.rest.issues.createComment({
                 owner,
                 repo,
@@ -60,25 +120,18 @@ jobs:
               return;
             }
 
-            // 3. Enforce max 2 open assigned issues per user
-            const openAssigned = await github.paginate(
-              github.rest.issues.listForRepo,
-              { owner, repo, state: 'open', assignee: actor, per_page: 100 }
-            );
-            const openIssuesOnly = openAssigned.filter(i => !i.pull_request);
-
+            const openIssuesOnly = await getOpenAssignedIssues(actor);
             if (openIssuesOnly.length >= 2) {
               const list = openIssuesOnly.map(i => `#${i.number}`).join(', ');
               await github.rest.issues.createComment({
                 owner,
                 repo,
                 issue_number: issueNumber,
-                body: `@${actor} You already have **${openIssuesOnly.length}** open assigned issues (${list}). Contributors can hold at most **2 open issues** at a time — please finish or unassign one first.`
+                body: `@${actor} You already have **${openIssuesOnly.length}** open assigned issues (${list}). Contributors can hold at most **2 open issues** at a time — finish one or comment \`/unclaim\` on an existing issue first.`
               });
               return;
             }
 
-            // 4. Assign the issue
             await github.rest.issues.addAssignees({
               owner,
               repo,
@@ -90,5 +143,5 @@ jobs:
               owner,
               repo,
               issue_number: issueNumber,
-              body: `Assigned to @${actor} (${openIssuesOnly.length + 1}/2 open issues used). Please follow \`CONTRIBUTING.md\` and sign off commits with \`git commit -s\`.`
+              body: `Assigned to @${actor} (${openIssuesOnly.length + 1}/2 open issues used; <!-- kenri-auto-claim -->).\n\n- Sign commits with \`git commit -s\` (DCO) and link this issue with \`Closes #${issueNumber}\`.\n- Inactive assignments receive a reminder at **7 days** and expire after **10 days** if no linked PR is opened.\n- Need to step back? Comment \`/unclaim\` anytime.`
             });
