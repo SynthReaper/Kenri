@@ -28,6 +28,10 @@ as $$
   from public.workspace_members where id = (select auth.uid());
 $$;
 
+drop policy if exists workspace_proposals_read on public.workspace_proposals;
+create policy workspace_proposals_read on public.workspace_proposals for select to authenticated
+using (author_id = (select auth.uid()) or ((select public.workspace_role()) in ('moderator', 'reviewer', 'admin') and status <> 'draft'));
+
 create or replace function public.workspace_set_role(member_id uuid, next_role text) returns void
 language plpgsql security definer set search_path = ''
 as $$

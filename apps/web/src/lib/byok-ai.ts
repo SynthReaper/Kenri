@@ -125,10 +125,10 @@ export function extractMetadataFromText(sourceUrl: string, rawText: string): Par
   let region = "Global";
   try {
     const host = new URL(cleanUrl).hostname.toLowerCase();
-    if (host.endsWith("gov.uk")) { authority = "GOV.UK"; region = "United Kingdom"; }
-    else if (host.endsWith("canada.ca")) { authority = "Government of Canada"; region = "Canada"; }
+    if (host === "gov.uk" || host.endsWith(".gov.uk")) { authority = "GOV.UK"; region = "United Kingdom"; }
+    else if (host === "canada.ca" || host.endsWith(".canada.ca")) { authority = "Government of Canada"; region = "Canada"; }
     else if (host.endsWith(".gov")) { authority = host; region = "United States"; }
-    else if (host.endsWith("gov.in") || host.endsWith("nic.in")) { authority = "Government of India"; region = "India"; }
+    else if (host === "gov.in" || host.endsWith(".gov.in") || host.endsWith(".nic.in")) { authority = "Government of India"; region = "India"; }
     else { authority = host; }
   } catch { /* Keep defaults if URL is incomplete. */ }
 

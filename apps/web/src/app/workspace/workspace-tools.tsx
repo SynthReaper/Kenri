@@ -76,9 +76,7 @@ export function WorkspaceTools({
 
   useEffect(() => {
     try {
-      const savedKey = sessionStorage.getItem("kenri-byok-key") ?? "";
       const savedProvider = (sessionStorage.getItem("kenri-byok-provider") as AiProvider | null) ?? "gemini";
-      setApiKey(savedKey);
       setProvider(savedProvider);
     } catch { /* Ignore storage restrictions. */ }
   }, []);
@@ -87,8 +85,6 @@ export function WorkspaceTools({
     setApiKey(nextKey);
     setProvider(nextProvider);
     try {
-      if (nextKey) sessionStorage.setItem("kenri-byok-key", nextKey);
-      else sessionStorage.removeItem("kenri-byok-key");
       sessionStorage.setItem("kenri-byok-provider", nextProvider);
     } catch { /* Ignore storage restrictions. */ }
   }
@@ -165,7 +161,7 @@ export function WorkspaceTools({
               <option value="anthropic">Anthropic (claude-3-5-haiku)</option>
             </select>
           </label>
-          <label>Your API Key (stored only in this tab&apos;s sessionStorage)
+          <label>Your API Key (kept in memory for this tab only)
             <input type="password" value={apiKey} onChange={(e) => updateKey(e.target.value, provider)} placeholder="Paste your personal API key…" />
           </label>
           <label>Official HTTPS URL
