@@ -22,7 +22,7 @@ jobs:
       contents: read
     steps:
       - name: Handle /claim, /unclaim, and /status
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ff86c37a9e4353 # v7.0.1
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const { owner, repo } = context.repo;

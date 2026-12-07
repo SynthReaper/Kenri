@@ -29,7 +29,7 @@ jobs:
           stale-issue-message: "Friendly reminder: this issue has been inactive for 7 days. Please share an update or open a linked PR — automated `/claim` assignments expire after 10 days of inactivity to keep the WOCS pool open."
           stale-issue-label: "status/stale"
       - name: Expire inactive automated /claim assignments after 10 days
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ff86c37a9e4353 # v7.0.1
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const { owner, repo } = context.repo;
