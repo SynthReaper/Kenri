@@ -50,12 +50,16 @@ export function EligibilityCheck({ program, check, inlineRulepack }: {
       ensureWasmEngine(),
     ]).then(([manifest, engineReady]) => {
       if (controller.signal.aborted) return;
+      const inlineMeta = inlineRulepack as { provenance?: { review_by?: unknown }; review_by?: unknown } | undefined;
+      const inlineReviewDue = typeof inlineMeta?.provenance?.review_by === "string"
+        ? inlineMeta.provenance.review_by
+        : typeof inlineMeta?.review_by === "string"
+          ? inlineMeta.review_by
+          : "2099-12-31";
       const current: PublishedCheck | undefined = inlineRulepack
         ? {
           rulepack: inlineRulepack as PublishedCheck["rulepack"],
-          review_due: typeof (inlineRulepack as { review_by?: unknown }).review_by === "string"
-            ? (inlineRulepack as { review_by: string }).review_by
-            : "2099-12-31",
+          review_due: inlineReviewDue,
         }
         : (manifest?.[program] as PublishedCheck | undefined);
       if (!engineReady || current?.rulepack?.id !== check.id || !/^\d{4}-\d{2}-\d{2}$/.test(current.review_due) ||

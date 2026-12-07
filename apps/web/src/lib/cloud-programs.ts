@@ -25,12 +25,18 @@ export interface LiveProgram {
 }
 
 export function toCheckFromLive(program: LiveProgram): Check | undefined {
-  const rp = program.rulepack_spec as { id?: string; criteria?: Array<{ id?: string; description?: string; kind?: string }> } | undefined;
+  const rp = program.rulepack_spec as { id?: string; criteria?: unknown } | undefined;
   const qs = program.questions_spec;
-  if (!rp || !rp.id || !qs || Object.keys(qs).length === 0) return undefined;
+  if (!rp || typeof rp.id !== "string" || !rp.id || !qs || typeof qs !== "object" || Array.isArray(qs) || Object.keys(qs).length === 0) {
+    return undefined;
+  }
   const criteria: Record<string, string | undefined> = {};
-  for (const c of rp.criteria ?? []) {
-    if (c.id && c.description) criteria[c.id] = c.description;
+  if (Array.isArray(rp.criteria)) {
+    for (const c of rp.criteria) {
+      if (c && typeof c === "object" && typeof (c as { id?: unknown }).id === "string" && typeof (c as { description?: unknown }).description === "string") {
+        criteria[(c as { id: string }).id] = (c as { description: string }).description;
+      }
+    }
   }
   return {
     id: rp.id,

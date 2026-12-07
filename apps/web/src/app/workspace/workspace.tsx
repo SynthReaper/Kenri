@@ -250,6 +250,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   function leaveEditor() {
     if (busy || (edits && !window.confirm("Discard the unsaved changes to this listing?"))) return false;
     setEdits(undefined);
+    setDraftSpecs({});
     return true;
   }
 
@@ -345,25 +346,34 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           client={client}
           onBulkDone={() => setRefresh((value) => value + 1)}
           onApplyDraft={(draft: Partial<BulkSchemeRow>) => {
-            setCreating(true);
-            setSelected(undefined);
-            setEdits({
-              version: null,
-              fields: {
-                ...(draft.title ? { title: draft.title } : {}),
-                ...(draft.region ? { region: draft.region } : {}),
-                ...(draft.category ? { category: draft.category } : {}),
-                ...(draft.authority ? { authority: draft.authority } : {}),
-                ...(draft.source ? { source: draft.source } : {}),
-                ...(draft.description ? { description: draft.description } : {}),
-                ...(draft.evidence ? { evidence: draft.evidence } : {}),
-              },
-            });
-            setDraftSpecs({
+            const hasFields = Boolean(
+              draft.title || draft.region || draft.category || draft.authority || draft.source || draft.description || draft.evidence,
+            );
+            if (hasFields) {
+              setCreating(true);
+              setSelected(undefined);
+              setEdits({
+                version: null,
+                fields: {
+                  ...(draft.title ? { title: draft.title } : {}),
+                  ...(draft.region ? { region: draft.region } : {}),
+                  ...(draft.category ? { category: draft.category } : {}),
+                  ...(draft.authority ? { authority: draft.authority } : {}),
+                  ...(draft.source ? { source: draft.source } : {}),
+                  ...(draft.description ? { description: draft.description } : {}),
+                  ...(draft.evidence ? { evidence: draft.evidence } : {}),
+                },
+              });
+            } else if (!creating && !editable) {
+              setCreating(true);
+              setSelected(undefined);
+            }
+            setDraftSpecs((current) => ({
+              ...current,
               ...(draft.slug ? { slug: draft.slug } : {}),
               ...(draft.questions_spec ? { questions_spec: draft.questions_spec } : {}),
               ...(draft.rulepack_spec ? { rulepack_spec: draft.rulepack_spec } : {}),
-            });
+            }));
           }}
         />
       )}

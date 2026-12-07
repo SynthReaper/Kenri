@@ -23,7 +23,7 @@ export function buildSpecsFromRules(slug: string, rules: CriteriaRule[]) {
   const cleanSlug = (slug || "custom-scheme").toLowerCase().replace(/[^a-z0-9-]+/g, "-");
   const questions_spec: Record<string, { label: string }> = {};
   const inputs: Array<{ id: string; type: "bool" | "int" }> = [];
-  const criteria: Array<{ id: string; description: string; kind: string; expr: string }> = [];
+  const criteria: Array<{ id: string; description: string; kind: string; when: string }> = [];
 
   for (const r of rules) {
     const id = r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_");
@@ -33,8 +33,8 @@ export function buildSpecsFromRules(slug: string, rules: CriteriaRule[]) {
     criteria.push({
       id: `check_${id}`,
       description: r.label.trim() || id,
-      kind: "gate",
-      expr: r.type === "int" ? `${id} >= ${r.minAgeOrVal}` : `${id} == ${r.expectedBool ? "true" : "false"}`,
+      kind: "require",
+      when: r.type === "int" ? `${id} >= ${r.minAgeOrVal}` : `${id} == ${r.expectedBool ? "true" : "false"}`,
     });
   }
 
@@ -45,6 +45,7 @@ export function buildSpecsFromRules(slug: string, rules: CriteriaRule[]) {
       version: "0.1.0",
       status: "draft",
       effective: { from: "2026-01-01", to: "2099-12-31" },
+      provenance: { review_by: "2099-12-31" },
       inputs,
       criteria,
     },
@@ -219,6 +220,18 @@ export function WorkspaceTools({
                   <option value="int">Number (&gt;=)</option>
                 </select>
               </label>
+              {r.type === "int" ? (
+                <label>Minimum value
+                  <input type="number" value={r.minAgeOrVal} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, minAgeOrVal: Number(e.target.value) || 0 } : x))} />
+                </label>
+              ) : (
+                <label>Required answer
+                  <select value={r.expectedBool ? "true" : "false"} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, expectedBool: e.target.value === "true" } : x))}>
+                    <option value="true">Yes</option>
+                    <option value="false">No</option>
+                  </select>
+                </label>
+              )}
             </div>
           ))}
           <div className="actions">
