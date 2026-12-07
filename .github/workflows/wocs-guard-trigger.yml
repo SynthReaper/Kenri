@@ -1,5 +1,7 @@
 name: wocs-guard-trigger
 on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review, auto_merge_enabled, auto_merge_disabled]
   pull_request_review:
     types: [submitted, dismissed, edited]
 

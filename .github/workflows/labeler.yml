@@ -1,32 +1,43 @@
 name: labeler
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
+  workflow_run:
+    workflows: [wocs-guard-trigger]
+    types: [completed]
 
-permissions:
-  contents: read
-  pull-requests: write
-  issues: write
-  actions: write
+permissions: {}
 
 env:
   GIT_DEFAULT_HASH: sha256
 
 jobs:
   label:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: pr
+          run-id: "${{ github.event.workflow_run.id }}"
+          github-token: "${{ github.token }}"
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const fs = require('fs');
-            const pr = context.payload.pull_request;
-            const prNumber = pr.number;
+            const prNumber = Number(fs.readFileSync('pr.txt', 'utf8').trim());
+            if (!Number.isInteger(prNumber) || prNumber <= 0) {
+              core.setFailed('Invalid PR number');
+              return;
+            }
             const { owner, repo } = context.repo;
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
             const author = pr.user.login;
 
             const LEVEL_BY_DIFFICULTY = {
