@@ -52,4 +52,4 @@ When revising an existing pack, compare outcomes with `go run ./tools/rulepack-d
 
 Include the rulepack version, significant citations, excluded scenarios, test commands and any semantic diff in your PR. Keep the rulepack at `draft` until the [status requirements](../GOVERNANCE.md#rulepack-authority) are met.
 
-The web asset builder uses the explicit selections in the [program catalog](../apps/web/src/lib/programs.json). Adding a pack to the repository does not enable a check. To add a check, specify the versioned rulepack and its question and result text, link the issuing authority and add exported WASM coverage. A catalog entry can publish the official links while a check is still being researched. [Asset builder](../scripts/build-web-assets.mjs)
+Schemes published through `/workspace` can attach `questions_spec` and `rulepack_spec` (`kind: "require"`, `when`) directly in the database for immediate local Go WASM evaluation on `/programs/detail`. For repo-checked-in rulepacks compiled into `checks.json`, [the asset builder](../scripts/build-web-assets.mjs) validates and exports selections from [the bundle manifest](../apps/web/src/lib/programs.json).

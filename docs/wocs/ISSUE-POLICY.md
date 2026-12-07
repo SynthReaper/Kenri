@@ -6,7 +6,7 @@ Publish issues with a user-facing problem or project outcome, known constraints,
 
 ## Requesting assignment
 
-Comment on the issue with your approach and how you plan to check it. A maintainer confirms scope and assigns you publicly. Keep one active issue at a time unless a maintainer agrees otherwise. A contributor can ask clarifying questions while an issue is assigned to someone else. Coordinate any joint work on the issue.
+Star `SynthReaper/Kenri` first, then comment `/claim` on an unassigned issue to claim it automatically (or comment with your approach for maintainer review). Contributors may hold **at most 2 open assigned issues** at a time. A contributor can ask clarifying questions while an issue is assigned to someone else. Coordinate any joint work on the issue.
 
 ## Keeping work moving
 

@@ -16,9 +16,9 @@ Find support by region and need, check selected schemes privately, and continue 
 
 ## What Kenri does
 
-Kenri brings together public benefits, scholarships and government benefit finders. Search by program name, then narrow the directory by country or type of support. Entries link to the issuing agency's guidance. UK listings can be refreshed in bulk from the official GOV.UK catalog. [Refresh the directory](apps/docs/README.md#refresh-govuk-listings-in-bulk)
+Kenri is a global, local-first directory for public benefits, scholarships, healthcare, and social support programs across regions worldwide (including India, the United States, Canada, the European Union, the United Kingdom, and any country added by contributors). Listings load dynamically from the cloud editorial database (`workspace_live_programs`) with zero hardcoded UI catalogs.
 
-The private checks cover UK Help to Save, the UK free TV Licence and the Canadian Dental Care Plan. The Go engine runs in the browser through WebAssembly. Your answers stay in the tab. These checks are draft interpretations awaiting independent jurisdiction review. The issuing agency determines official eligibility.
+Contributors, moderators, reviewers, and admins can add and verify schemes through `/workspace` using a single form + interactive eligibility rule builder, bulk CSV/JSON upload, official URL metadata extraction, or browser-memory BYOK AI (Gemini, OpenAI, or Anthropic). Where an eligibility check is attached, the Go WebAssembly engine evaluates answers 100% locally in the browser tab.
 
 <p align="center">
   <img src="docs/images/eligibility-preview.png" alt="Kenri directory with private checks and filters for region and type of support" width="900">
@@ -79,9 +79,9 @@ A rulepack defines input fields, an effective interval, source citations, parame
 
 | Path | What you will find |
 | --- | --- |
-| [`apps/web`](apps/web) | Static Next.js portal and export tests |
+| [`apps/web`](apps/web) | Static Next.js portal, `/programs/detail` Go WASM checker, and `/workspace` (bulk import, URL extractor, BYOK AI, moderator/admin panels) |
 | [`packages/engine`](packages/engine) | Go evaluator, conformance cases and WASM entry point |
-| [`rulepacks`](rulepacks) | Versioned rules, plus authoring drafts and synthetic fixtures. The [public catalog](apps/web/src/lib/programs.json) explicitly selects which files to export. |
+| [`rulepacks`](rulepacks) | Versioned global rules, authoring drafts, and synthetic fixtures compiled into `checks.json` |
 | [`tools`](tools) | Rulepack linting, mutation tests, semantic comparison and bundle tooling |
 | [`apps/api`](apps/api) | Optional Go API with a separate HTTP data boundary |
 | [`apps/monitor`](apps/monitor), [`apps/worker-packet`](apps/worker-packet), [`packages/consent`](packages/consent) | Source-fetching primitives, packet-worker scaffolding and consent libraries. Integration work is tracked in the roadmap. |

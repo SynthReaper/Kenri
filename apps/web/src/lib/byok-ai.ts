@@ -126,9 +126,13 @@ export function extractMetadataFromText(sourceUrl: string, rawText: string): Par
   try {
     const host = new URL(cleanUrl).hostname.toLowerCase();
     if (host === "gov.uk" || host.endsWith(".gov.uk")) { authority = "GOV.UK"; region = "United Kingdom"; }
-    else if (host === "canada.ca" || host.endsWith(".canada.ca")) { authority = "Government of Canada"; region = "Canada"; }
+    else if (host === "canada.ca" || host.endsWith(".canada.ca") || host.endsWith(".gc.ca")) { authority = "Government of Canada"; region = "Canada"; }
     else if (host.endsWith(".gov")) { authority = host; region = "United States"; }
     else if (host === "gov.in" || host.endsWith(".gov.in") || host.endsWith(".nic.in")) { authority = "Government of India"; region = "India"; }
+    else if (host === "europa.eu" || host.endsWith(".europa.eu")) { authority = "European Union"; region = "European Union"; }
+    else if (host.endsWith(".gov.au")) { authority = "Australian Government"; region = "Australia"; }
+    else if (host.endsWith(".gov.sg")) { authority = "Singapore Government"; region = "Singapore"; }
+    else if (host.endsWith(".gov.za")) { authority = "South African Government"; region = "South Africa"; }
     else { authority = host; }
   } catch { /* Keep defaults if URL is incomplete. */ }
 

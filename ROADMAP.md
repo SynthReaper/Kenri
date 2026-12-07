@@ -6,7 +6,7 @@ Kenri's next release milestone is a reviewed eligibility checker that someone el
 
 | Area | Current state |
 | --- | --- |
-| Public preview | A benefits directory across six regions and draft browser checks for the UK free TV Licence, Help to Save, and the Canadian Dental Care Plan. Guide-only entries link to the issuing authority. |
+| Public preview | A global, dynamic benefits directory loaded from Supabase (`workspace_live_programs`) with local Go WebAssembly eligibility checks on `/programs/detail` and a multi-role `/workspace` (contributor, moderator, reviewer, admin) supporting bulk CSV/JSON, URL extraction, and browser-memory BYOK AI. |
 | Rules engine | Go and WebAssembly evaluation, missing-input handling, checked-in conformance cases and rulepack tooling. |
 | Build and repository | Static export, automated rulepack and WASM checks, deployment configuration and WOCS review automation. Hosted configuration is an operational task for maintainers. |
 | Companion components | A separate Go API, monitoring primitives, consent and packet libraries, and packet-worker scaffolding. |

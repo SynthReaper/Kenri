@@ -39,7 +39,7 @@ The [Vercel workflow](../../.github/workflows/deploy-vercel.yml) runs from `main
 
 ## Smoke-test the deployed site
 
-1. Open the homepage and test the text and category filters. Navigate directly to a guidance-only program, then open the Free TV Licence check and confirm that its form loads blank. The rulepack bundle, runtime script and WASM requests should return successful responses.
+1. Open the homepage and verify that live programs load dynamically from `workspace_live_programs` with text, region, and support-type filters. Open any program's `/programs/detail?id=...` page and confirm that attached Go WASM checks load blank and evaluate locally with zero network requests on submit.
 2. Enter 75 and select **Yes** for the applicant's Pension Credit. Submit and confirm that both conditions hold.
 3. Change the age to 74 and submit again. The result should show the age boundary and the official next step should remain available.
 4. Enter 80, answer **No** for the applicant and leave the partner answer blank. The result should ask about the partner. **Clear answers** should remove inputs and the result.
@@ -48,7 +48,9 @@ The [Vercel workflow](../../.github/workflows/deploy-vercel.yml) runs from `main
 
 ## Update directory content
 
-Edit [the catalog](../../apps/web/src/lib/programs.json) with the official guidance, its issuing authority and the date you checked it. Add dated announcements only when the links support the summary. For a program with a private check, include an explicit rulepack path and matching form fields. Guide-only entries are published without an eligibility form. Rebuild the export after changing the directory.
+Publish, update, and moderate directory content directly through `/workspace` using any of the four supported workflows (single form + interactive eligibility rules builder, bulk CSV/JSON upload, official URL metadata extraction, or browser-memory BYOK AI). Approved listings are published by an admin into `workspace_live_programs` and appear immediately without rebuilding the static export.
+
+For repo-checked-in WASM bundles (`checks.json`), [the bundle manifest](../../apps/web/src/lib/programs.json) maps checked-in `rulepacks/` YAML paths for `scripts/build-web-assets.mjs`.
 
 ## Refresh GOV.UK listings in bulk
 
