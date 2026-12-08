@@ -50,7 +50,7 @@
       {
         "id": "income-cap",
         "kind": "exclude",
-        "when": "annual_family_income \u003e income_cap",
+        "when": "annual_family_income > income_cap",
         "source": "notif",
         "clause": "4(b)",
         "reason_key": "r.income_above_cap"
@@ -58,7 +58,7 @@
       {
         "id": "age-min",
         "kind": "require",
-        "when": "age \u003e= 17",
+        "when": "age >= 17",
         "source": "notif",
         "clause": "3(a)",
         "reason_key": "r.age_below_min"
