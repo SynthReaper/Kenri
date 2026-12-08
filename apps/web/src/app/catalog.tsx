@@ -9,6 +9,7 @@ import {
   toCheckFromLive,
   workspaceKey,
   type ProgramSearchResult,
+  type ProgramSearchFacets,
 } from "../lib/cloud-programs";
 import { CategoryIcon, Icon } from "./ui-icon";
 
@@ -40,7 +41,11 @@ export function Catalog() {
 
   const [result, setResult] =
     useState<ProgramSearchResult | null>(null);
-
+const [facets, setFacets] =
+  useState<ProgramSearchFacets>({
+    regions: [],
+    categories: [],
+  });
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [cloudError, setCloudError] = useState(false);
@@ -105,6 +110,7 @@ export function Catalog() {
           if (controller.signal.aborted) return;
 
           setResult(page);
+          setFacets(page.facets);
           setLoading(false);
         })
         .catch(() => {
@@ -178,7 +184,6 @@ export function Catalog() {
 
     setLoadingMore(true);
     setMoreError(false);
-
     try {
       const page = await searchLivePrograms(
         {
@@ -216,12 +221,14 @@ export function Catalog() {
       }
 
       setResult({
-        ...page,
-        programs: [
-          ...result.programs,
-          ...newPrograms,
-        ],
-      });
+  ...page,
+  programs: [
+    ...result.programs,
+    ...newPrograms,
+  ],
+});
+
+setFacets(page.facets);
     } catch {
       if (!controller.signal.aborted) {
         setMoreError(true);
@@ -243,16 +250,16 @@ export function Catalog() {
   );
 
   const regions = [
-    ...new Set(
-      (result?.facets.regions ?? []).concat(region || []),
-    ),
-  ].sort();
+  ...new Set(
+    facets.regions.concat(region || []),
+  ),
+].sort();
 
-  const categories = [
-    ...new Set(
-      (result?.facets.categories ?? []).concat(category || []),
-    ),
-  ].sort();
+const categories = [
+  ...new Set(
+    facets.categories.concat(category || []),
+  ),
+].sort();
 
   const totalCount = result?.total_count ?? 0;
   const catalogCount = result?.catalog_count ?? 0;
