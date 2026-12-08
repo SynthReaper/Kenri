@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { fetchLivePrograms, programDetailHref, saveProgramHref, toCheckFromLive, workspaceKey, type LiveProgram } from "../lib/cloud-programs";
 import { CategoryIcon, Icon } from "./ui-icon";
+import { groupRegions, matchesRegionSearch } from "../lib/region-search";
 
 const popular = ["Income & savings", "Health", "Housing", "Education", "Families"];
 const pageSize = 9;
@@ -86,11 +87,12 @@ export function Catalog() {
     hasCheck: Boolean(toCheckFromLive(program)),
   }));
   const regions = [...new Set(listings.map((program) => program.region).concat(region || []))].sort();
+  const groupedRegions = groupRegions(regions);
   const categories = [...new Set(listings.map((program) => program.category).concat(category || []))].sort();
   const results = listings.filter((program) => {
     const text = [program.title, program.authority, program.region, program.category, program.description].join(" ").toLowerCase();
     return (!region || region === program.region) && (!category || program.category === category) &&
-      (!checksOnly || program.hasCheck) && words.every((word) => text.includes(word));
+      (!checksOnly || program.hasCheck) && words.every((word) => text.includes(word) || matchesRegionSearch(program.region, word));
   });
 
   return (
@@ -103,7 +105,11 @@ export function Catalog() {
         <div className="filters">
           <label>Country or region<select value={region} onChange={(event) => change({ ...filters, region: event.target.value })}>
             <option value="">All regions</option>
-            {regions.map((name) => <option key={name}>{name}</option>)}
+            {groupedRegions.map(({ group, regions: groupNames }) => (
+              <optgroup key={group} label={group}>
+                {groupNames.map((name) => <option key={name} value={name}>{name}</option>)}
+              </optgroup>
+            ))}
           </select></label>
           <label>Type of support<select value={category} onChange={(event) => change({ ...filters, category: event.target.value })}>
             <option value="">All types of support</option>
