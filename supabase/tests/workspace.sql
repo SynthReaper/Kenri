@@ -11,10 +11,22 @@ insert into public.workspace_members(id,display_name,role) values
   ('10000000-0000-4000-8000-000000000004','Master administrator','master_admin');
 
 do $$
-declare batch jsonb := '[{"source":"https://www.gov.uk/test-benefit","title":"Synthetic staged program","category":"Test","description":"Synthetic staging fixture for review."}]';
+declare batch jsonb := '[
+  {"source":"https://www.gov.uk/test-benefit","title":"Synthetic staged program","region":"United Kingdom","category":"Test","authority":"GOV.UK","description":"Synthetic staging fixture for review."},
+  {"source":"https://open.canada.ca/data/en/dataset/test-benefit","title":"Synthetic Canadian benefit","region":"Canada","category":"Family support","authority":"Government of Canada","description":"Synthetic Canadian staging fixture for international import review."}
+]';
 begin
-  if public.workspace_import_batch(batch) <> 1 or public.workspace_import_batch(batch) <> 0 then
+  if public.workspace_import_batch(batch) <> 2 or public.workspace_import_batch(batch) <> 0 then
     raise exception 'Import retries created additional changes';
+  end if;
+
+  if not exists (
+    select 1 from public.workspace_imports
+    where source = 'https://open.canada.ca/data/en/dataset/test-benefit'
+      and region = 'Canada'
+      and authority = 'Government of Canada'
+  ) then
+    raise exception 'International metadata was not preserved during import';
   end if;
 end $$;
 
@@ -45,7 +57,18 @@ begin
   if (public.workspace_start_contributing()).role is distinct from 'contributor' then raise exception 'Could not opt into contribution'; end if;
   if (public.workspace_start_contributing()).role is distinct from 'contributor' then raise exception 'Opt-in retry did not preserve role'; end if;
   item := public.workspace_claim_import('https://www.gov.uk/test-benefit');
-  if item.status is distinct from 'draft' or (select count(*) from public.workspace_imports) <> 0 then raise exception 'Claiming did not stage a private draft'; end if;
+  if item.status is distinct from 'draft' then
+    raise exception 'GOV.UK claiming did not stage a private draft';
+  end if;
+
+  item := public.workspace_claim_import('https://open.canada.ca/data/en/dataset/test-benefit');
+  if item.status is distinct from 'draft'
+     or item.region is distinct from 'Canada'
+     or item.authority is distinct from 'Government of Canada'
+     or (select count(*) from public.workspace_imports) <> 0 then
+    raise exception 'International claim did not preserve its region and authority';
+  end if;
+
   begin
     perform public.workspace_claim_import('https://www.gov.uk/test-benefit');
     raise sqlstate 'P0004' using message = 'Duplicate claim accepted';

@@ -21,6 +21,7 @@ jobs:
       WORKSPACE_ENABLED: "true"
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      KENRI_SOURCE_FEEDS: ${{ vars.KENRI_SOURCE_FEEDS }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -39,4 +40,17 @@ jobs:
           node scripts/configure-workspace-host.mjs --check
           psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 \
             --set=payload="$(base64 -w0 "$RUNNER_TEMP/govuk.json")" \
+            --file=supabase/import-govuk.sql >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch configured international feeds
+        if: ${{ env.KENRI_SOURCE_FEEDS != '' }}
+        run: node scripts/import-source-feeds.mjs > "$RUNNER_TEMP/international.json"
+      - name: Stage international feed metadata
+        if: ${{ env.KENRI_SOURCE_FEEDS != '' }}
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGSSLROOTCERT: ${{ github.workspace }}/supabase/supabase-prod-ca-2021.crt
+          PGSSLMODE: verify-full
+        run: |
+          psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 \
+            --set=payload="$(base64 -w0 "$RUNNER_TEMP/international.json")" \
             --file=supabase/import-govuk.sql >> "$GITHUB_STEP_SUMMARY"
