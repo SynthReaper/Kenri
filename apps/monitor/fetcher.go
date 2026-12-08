@@ -104,10 +104,20 @@ func (f *Fetcher) FetchDigest(ctx context.Context, rawURL string) (string, error
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("unexpected HTTP status %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes))
+	body, err := io.ReadAll(
+		io.LimitReader(resp.Body, MaxResponseBytes+1),
+	)
 	if err != nil {
 		return "", err
 	}
+
+	if len(body) > MaxResponseBytes {
+		return "", fmt.Errorf(
+			"source response exceeds %d bytes",
+			MaxResponseBytes,
+		)
+	}
+
 	sum := sha256.Sum256(body)
 	return hex.EncodeToString(sum[:]), nil
 }
