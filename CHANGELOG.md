@@ -6,10 +6,11 @@ Significant user-facing changes belong here. Release entries should use the rele
 
 ### Added
 
-- A UK free TV Licence preview backed by official age and Pension Credit guidance, with a draft rulepack and a direct link to the issuing authority.
-- A searchable public benefits directory with program pages, dated official updates, and source-backed Help to Save and Canadian Dental Care Plan checks.
-- Verification for the shipped JSON rulepack and WebAssembly engine, rulepack mutation tests and relative Markdown paths.
-- An illustrated README, contributor and security guides, and operating references for maintaining and reviewing the project.
+- Global, dynamic benefits directory loaded from Supabase `workspace_live_programs` with local Go WebAssembly checks on `/programs/detail`.
+- Multi-role `/workspace` (`contributor`, `moderator`, `reviewer`, `admin`, `master_admin`) with bulk CSV/JSON import, global official URL metadata extraction, interactive Eligibility Rules builder, and browser-memory BYOK AI drafting (Gemini, OpenAI, Anthropic).
+- Automated WOCS issue claiming (`/claim`, `/unclaim`, `/status` with star + max-2-open-issue limit), 10-day stale expiry, and `workflow_run` PR labeling/guard support for fork PRs.
+- Verification for Go WASM evaluation, rulepack mutation tests, PostgreSQL RLS policy tests, and Markdown path/anchor checks.
+- Architecture decision records (`ADR-0001`–`ADR-0011`), contributor/security guides, and updated threat model.
 
 ### Changed
 
