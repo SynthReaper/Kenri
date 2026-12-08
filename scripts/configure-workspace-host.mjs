@@ -35,6 +35,7 @@ if (WORKSPACE_ENABLED === "true") {
     "rest/v1/rpc/workspace_claim_import", "rest/v1/rpc/workspace_update_profile",
     "rest/v1/rpc/workspace_queue_counts", "rest/v1/workspace_saved_programs",
     "rest/v1/rpc/workspace_start_contributing",
+    "rest/v1/rpc/search_live_programs",
   ];
   config.rewrites = exposed.map((route) => ({
     source: `/workspace-api/${route}`,

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 const fixtureEnv = {
   ...process.env,
   WORKSPACE_ENABLED: "true",
@@ -74,3 +80,58 @@ for (const status of [401, 200]) {
     if (status === 200) assert.match(result.stderr, /must deny signed-out requests/);
   });
 }
+test("workspace deploy exposes the catalog search RPC", () => {
+  const outputDir = new URL(
+    "../out/",
+    import.meta.url,
+  );
+
+  const output = new URL(
+    "vercel.json",
+    outputDir,
+  );
+
+  const previous = existsSync(output)
+    ? readFileSync(output)
+    : null;
+
+  try {
+    mkdirSync(outputDir, { recursive: true });
+
+    const result = spawnSync(
+      process.execPath,
+      ["scripts/configure-workspace-host.mjs"],
+      {
+        encoding: "utf8",
+        env: fixtureEnv,
+      },
+    );
+
+    assert.equal(
+      result.status,
+      0,
+      result.stderr,
+    );
+
+    const config = JSON.parse(
+      readFileSync(output, "utf8"),
+    );
+
+    assert.ok(
+      config.rewrites.some(
+        (rewrite) =>
+          rewrite.source ===
+            "/workspace-api/rest/v1/rpc/search_live_programs" &&
+          rewrite.destination ===
+            `${fixtureEnv.SUPABASE_URL}/rest/v1/rpc/search_live_programs`,
+      ),
+      "Catalog search RPC rewrite is missing",
+    );
+  } finally {
+    if (previous !== null) {
+      writeFileSync(output, previous);
+    } else {
+      rmSync(output, { force: true });
+    }
+  }
+});
