@@ -1,10 +1,10 @@
 package rpfile
 
 import (
+	"github.com/SynthReaper/Kenri/packages/engine"
+	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/SynthReaper/Kenri/packages/engine"
 )
 
 func TestLoadAndLintExampleRulepack(t *testing.T) {
@@ -50,5 +50,126 @@ func TestLintDetectsUnknownIdentifierAndOverlap(t *testing.T) {
 	d2 := &Document{Rulepack: engine.Rulepack{ID: "s1", Version: "0.2.0", Effective: engine.EffectiveInterval{From: "2026-06-01"}}}
 	if errs := LintCorpus([]*Document{d1, d2}); len(errs) == 0 {
 		t.Fatal("expected overlapping effective interval error")
+	}
+}
+func TestLoadFreshnessMetadata(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "rulepack.yaml")
+
+	data := `
+schema_version: 1
+id: test.freshness
+version: 0.1.0
+status: draft
+review_due: 2027-01-01
+provenance:
+  review_by: 2027-02-01
+sources:
+  - id: first
+    title: "Official source"
+    url: "https://example.gov.in/benefit"
+    snapshot_sha256: "abc123"
+    retrieved: 2026-12-01
+  - id: second
+    url: "https://example.gov.in/updates"
+`
+
+	if err := os.WriteFile(
+		path, []byte(data), 0600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	doc, err := Load(path)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if doc.ReviewDue != "2027-01-01" {
+		t.Errorf(
+			"unexpected review_due: %s",
+			doc.ReviewDue,
+		)
+	}
+
+	if doc.ReviewDeadline() != "2027-02-01" {
+		t.Errorf(
+			"unexpected review deadline: %s",
+			doc.ReviewDeadline(),
+		)
+	}
+
+	if len(doc.Sources) != 2 {
+		t.Fatalf(
+			"expected 2 sources, got %d",
+			len(doc.Sources),
+		)
+	}
+
+	first := doc.Sources[0]
+
+	if first.ID != "first" ||
+		first.Title != "Official source" ||
+		first.URL != "https://example.gov.in/benefit" ||
+		first.SnapshotSHA256 != "abc123" ||
+		first.Retrieved != "2026-12-01" {
+		t.Errorf("unexpected source: %+v", first)
+	}
+
+	if doc.Sources[1].ID != "second" ||
+		doc.Sources[1].URL != "https://example.gov.in/updates" ||
+		doc.Sources[1].SnapshotSHA256 != "" {
+		t.Errorf(
+			"unexpected second source: %+v",
+			doc.Sources[1],
+		)
+	}
+}
+
+func TestReviewDeadline(t *testing.T) {
+	tests := []struct {
+		name      string
+		reviewBy  string
+		reviewDue string
+		want      string
+	}{
+		{
+			name:      "legacy_review_due",
+			reviewDue: "2027-01-01",
+			want:      "2027-01-01",
+		},
+		{
+			name:     "review_by",
+			reviewBy: "2027-02-01",
+			want:     "2027-02-01",
+		},
+		{
+			name:      "review_by_preferred",
+			reviewBy:  "2027-02-01",
+			reviewDue: "2027-01-01",
+			want:      "2027-02-01",
+		},
+		{
+			name: "missing_deadline",
+			want: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := Document{
+				ReviewBy:  tt.reviewBy,
+				ReviewDue: tt.reviewDue,
+			}
+
+			if got := doc.ReviewDeadline(); got != tt.want {
+				t.Errorf(
+					"got %q, want %q",
+					got,
+					tt.want,
+				)
+			}
+		})
 	}
 }
