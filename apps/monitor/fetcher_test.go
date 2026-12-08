@@ -46,9 +46,6 @@ func (fn roundTripFunc) RoundTrip(
 
 func TestFetchDigestContent(t *testing.T) {
 	rawContent := `{"income_cap":800000}`
-	htmlBody := `<p>Income cap: 800000</p>`
-	cosmeticHTMLBody := `<script>token=999</script>
-			       <p>Income   cap: 800000</p>`
 
 	tests := []struct {
 		name        string
@@ -59,18 +56,19 @@ func TestFetchDigestContent(t *testing.T) {
 		wantError   bool
 	}{
 		{
-			name:        "raw_html",
-			body:        htmlBody,
+			name:        "normalized_html",
+			body:        `<p>Income cap: 800000</p>`,
 			contentType: "text/html; charset=utf-8",
 			statusCode:  http.StatusOK,
-			wantDigest:  rawSHA256Hex(htmlBody),
+			wantDigest:  NormalizeAndHash("Income cap: 800000"),
 		},
 		{
-			name:        "cosmetic_html_changes",
-			body:        cosmeticHTMLBody,
+			name: "cosmetic_html_changes",
+			body: `<script>token=999</script>
+			       <p>Income   cap: 800000</p>`,
 			contentType: "text/html",
 			statusCode:  http.StatusOK,
-			wantDigest:  rawSHA256Hex(cosmeticHTMLBody),
+			wantDigest:  NormalizeAndHash("Income cap: 800000"),
 		},
 		{
 			name:        "non_html_content",
@@ -210,5 +208,91 @@ func TestFetcherSourceChange(t *testing.T) {
 
 	if !changed.NeedsReview() {
 		t.Fatal("changed source must require review")
+	}
+}
+func TestFetchDigestMatchesNormalizedBaseline(t *testing.T) {
+	const sourceURL = "https://example.gov.in/scheme"
+
+	baseline := NormalizeAndHash(
+		`<p>Income cap: 800000</p>`,
+	)
+
+	body := `<html>
+		<body>
+			<script>var token = "123";</script>
+			<p>Income   cap: 800000</p>
+		</body>
+	</html>`
+
+	f := NewFetcher([]string{"example.gov.in"})
+
+	f.Client.Transport = roundTripFunc(
+		func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header: http.Header{
+					"Content-Type": []string{
+						"text/html; charset=utf-8",
+					},
+				},
+				Body: io.NopCloser(
+					strings.NewReader(body),
+				),
+			}, nil
+		},
+	)
+
+	ctx := context.Background()
+
+	digest, err := f.FetchDigest(ctx, sourceURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if digest != baseline {
+		t.Fatalf(
+			"digest = %s, want normalized baseline %s",
+			digest,
+			baseline,
+		)
+	}
+
+	alert, err := CheckSourceDiff(
+		ctx,
+		f,
+		sourceURL,
+		baseline,
+	)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if alert.Status != SourceUnchanged {
+		t.Fatalf(
+			"expected unchanged source, got %s",
+			alert.Status,
+		)
+	}
+
+	// A meaningful policy change must still trigger an alert.
+	body = `<p>Income cap: 900000</p>`
+
+	alert, err = CheckSourceDiff(
+		ctx,
+		f,
+		sourceURL,
+		baseline,
+	)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if alert.Status != SourceChanged {
+		t.Fatalf(
+			"expected changed source, got %s",
+			alert.Status,
+		)
 	}
 }

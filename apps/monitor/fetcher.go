@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -82,7 +83,10 @@ func (f *Fetcher) validateURL(u *url.URL) error {
 	return nil
 }
 
-// FetchDigest fetches an allowlisted URL and returns its normalized SHA-256 digest.
+// FetchDigest fetches an allowlisted URL and returns a SHA-256 digest.
+// HTML responses are normalized before hashing.
+// Non-HTML responses are hashed as raw bytes.
+
 func (f *Fetcher) FetchDigest(ctx context.Context, rawURL string) (string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -116,6 +120,15 @@ func (f *Fetcher) FetchDigest(ctx context.Context, rawURL string) (string, error
 			"source response exceeds %d bytes",
 			MaxResponseBytes,
 		)
+	}
+
+	contentType, _, _ := mime.ParseMediaType(
+		resp.Header.Get("Content-Type"),
+	)
+
+	if contentType == "text/html" ||
+		contentType == "application/xhtml+xml" {
+		return NormalizeAndHash(string(body)), nil
 	}
 
 	sum := sha256.Sum256(body)

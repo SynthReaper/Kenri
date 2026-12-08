@@ -50,3 +50,16 @@ go test ./tools/rulepack-diff/... -count=1
 ```
 
 The automated tests use fixed evaluation dates and mocked source responses to avoid external network dependencies.
+
+## Source Snapshot Digest Format
+
+The `snapshot_sha256` field must use the same digest algorithm as `monitor.FetchDigest`.
+
+- HTML (`text/html` and `application/xhtml+xml`): SHA-256 of normalized content produced by `monitor.NormalizeAndHash`.
+- Non-HTML documents, including PDFs and JSON: SHA-256 of the raw response bytes.
+
+HTML normalization removes scripts, styles, HTML tags, and redundant whitespace to reduce false alerts caused by cosmetic page changes.
+
+Existing raw HTML snapshots must be reviewed and migrated to the normalized digest format before comparison. Snapshot baselines should only be updated after a maintainer has reviewed the source content.
+
+Source-change alerts are advisory and do not automatically update rulepack eligibility rules.
