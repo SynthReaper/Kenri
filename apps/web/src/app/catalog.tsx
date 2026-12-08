@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { fetchLivePrograms, programDetailHref, saveProgramHref, toCheckFromLive, workspaceKey, type LiveProgram } from "../lib/cloud-programs";
+import {
+  searchLivePrograms,
+  programDetailHref,
+  saveProgramHref,
+  toCheckFromLive,
+  workspaceKey,
+  type ProgramSearchResult,
+} from "../lib/cloud-programs";
 import { CategoryIcon, Icon } from "./ui-icon";
 
 const popular = ["Income & savings", "Health", "Housing", "Education", "Families"];
@@ -29,69 +36,226 @@ function readFilters(): Filters {
 
 export function Catalog() {
   const [filters, setFilters] = useState<Filters>(defaults);
-  const [limit, setLimit] = useState(pageSize);
-  const [published, setPublished] = useState<LiveProgram[]>([]);
+  const [ready, setReady] = useState(false);
+
+  const [result, setResult] =
+    useState<ProgramSearchResult | null>(null);
+
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [cloudError, setCloudError] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+
   const grid = useRef<HTMLUListElement>(null);
   const nextFocus = useRef<number | null>(null);
 
+  const activeRequest =
+    useRef<AbortController | null>(null);
+
+  function resetResults() {
+    activeRequest.current?.abort();
+    nextFocus.current = null;
+
+    setResult(null);
+    setLoading(true);
+    setLoadingMore(false);
+    setCloudError(false);
+    setMoreError(false);
+  }
+
+  // Restore filters from the URL.
   useEffect(() => {
-    const restore = () => { setFilters(readFilters()); setLimit(pageSize); };
+    const restore = () => {
+      resetResults();
+      setFilters(readFilters());
+      setReady(true);
+    };
+
     restore();
+
     window.addEventListener("popstate", restore);
-    return () => window.removeEventListener("popstate", restore);
+
+    return () => {
+      window.removeEventListener("popstate", restore);
+    };
   }, []);
 
+  // Fetch only the first page when filters change.
   useEffect(() => {
+    if (!ready) return;
+
     const controller = new AbortController();
-    void fetchLivePrograms(controller.signal)
-      .then((rows) => {
-        if (!controller.signal.aborted) {
-          setPublished(rows);
+    activeRequest.current = controller;
+
+    setLoading(true);
+    setCloudError(false);
+
+    const timer = window.setTimeout(() => {
+      void searchLivePrograms(
+        {
+          query: filters.query,
+          region: filters.region,
+          category: filters.category,
+          hasCheck: filters.checksOnly,
+          limit: pageSize,
+        },
+        controller.signal,
+      )
+        .then((page) => {
+          if (controller.signal.aborted) return;
+
+          setResult(page);
           setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+
           setCloudError(true);
           setLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, []);
+        });
+    }, 250);
 
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+      activeRequest.current?.abort();
+    };
+  }, [filters, ready]);
+
+  // Restore keyboard focus after loading more programs.
   useEffect(() => {
     if (nextFocus.current === null) return;
-    grid.current?.querySelectorAll<HTMLAnchorElement>("h3 a")[nextFocus.current]?.focus();
+
+    grid.current
+      ?.querySelectorAll<HTMLAnchorElement>("h3 a")
+      [nextFocus.current]?.focus();
+
     nextFocus.current = null;
-  }, [limit]);
+  }, [result]);
 
   function change(next: Filters) {
     const url = new URL(window.location.href);
-    const entries = { q: next.query, region: next.region, support: next.category, private: next.checksOnly ? "1" : "" };
+
+    const entries = {
+      q: next.query,
+      region: next.region,
+      support: next.category,
+      private: next.checksOnly ? "1" : "",
+    };
+
     for (const [key, value] of Object.entries(entries)) {
-      if (value) url.searchParams.set(key, value);
-      else url.searchParams.delete(key);
+      if (value) {
+        url.searchParams.set(key, value);
+      } else {
+        url.searchParams.delete(key);
+      }
     }
-    window.history.replaceState(window.history.state, "", url);
-    setFilters(next);
-    setLimit(pageSize);
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      url,
+    );
+
+    resetResults();
+    setFilters({ ...next });
+  }
+
+  async function loadMore() {
+    if (
+      loading ||
+      loadingMore ||
+      !result?.has_more ||
+      !result.next_cursor
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    activeRequest.current?.abort();
+    activeRequest.current = controller;
+
+    setLoadingMore(true);
+    setMoreError(false);
+
+    try {
+      const page = await searchLivePrograms(
+        {
+          query: filters.query,
+          region: filters.region,
+          category: filters.category,
+          hasCheck: filters.checksOnly,
+          limit: pageSize,
+          cursor: result.next_cursor,
+        },
+        controller.signal,
+      );
+
+      if (controller.signal.aborted) return;
+
+      if (
+        page.has_more &&
+        page.next_cursor?.id === result.next_cursor.id &&
+        page.next_cursor?.published_at ===
+          result.next_cursor.published_at
+      ) {
+        throw new Error("Pagination cursor did not advance.");
+      }
+
+      const existingIds = new Set(
+        result.programs.map((program) => program.id),
+      );
+
+      const newPrograms = page.programs.filter(
+        (program) => !existingIds.has(program.id),
+      );
+
+      if (newPrograms.length > 0) {
+        nextFocus.current = result.programs.length;
+      }
+
+      setResult({
+        ...page,
+        programs: [
+          ...result.programs,
+          ...newPrograms,
+        ],
+      });
+    } catch {
+      if (!controller.signal.aborted) {
+        setMoreError(true);
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoadingMore(false);
+      }
+    }
   }
 
   const { query, region, category, checksOnly } = filters;
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const listings = published.map((program) => ({
-    ...program,
-    hasCheck: Boolean(toCheckFromLive(program)),
-  }));
-  const regions = [...new Set(listings.map((program) => program.region).concat(region || []))].sort();
-  const categories = [...new Set(listings.map((program) => program.category).concat(category || []))].sort();
-  const results = listings.filter((program) => {
-    const text = [program.title, program.authority, program.region, program.category, program.description].join(" ").toLowerCase();
-    return (!region || region === program.region) && (!category || program.category === category) &&
-      (!checksOnly || program.hasCheck) && words.every((word) => text.includes(word));
-  });
+
+  const results = (result?.programs ?? []).map(
+    (program) => ({
+      ...program,
+      hasCheck: Boolean(toCheckFromLive(program)),
+    }),
+  );
+
+  const regions = [
+    ...new Set(
+      (result?.facets.regions ?? []).concat(region || []),
+    ),
+  ].sort();
+
+  const categories = [
+    ...new Set(
+      (result?.facets.categories ?? []).concat(category || []),
+    ),
+  ].sort();
+
+  const totalCount = result?.total_count ?? 0;
+  const catalogCount = result?.catalog_count ?? 0;
 
   return (
     <div className="catalog">
@@ -123,21 +287,25 @@ export function Catalog() {
           ))}
         </div>
         <p className="result-count" role="status">
-          {loading ? "Loading published programs…" : `${results.length} ${results.length === 1 ? "program" : "programs"}`}
+          {loading
+  ? "Loading published programs…"
+  : cloudError
+    ? "Published programs unavailable"
+    : `${totalCount} ${totalCount === 1 ? "program" : "programs"}`}
         </p>
-        {!loading && results.length === 0 ? (
+       {!loading && !cloudError && results.length === 0 ? (
           <div className="panel empty">
             <CategoryIcon category="" />
-            <h3>{listings.length === 0 ? "No published programs yet" : "No programs match these filters"}</h3>
-            <p>{listings.length === 0 ? "Sign in to the workspace to submit, review, and publish benefit programs." : "Try a different search or browse all programs."}</p>
-            {listings.length === 0
+            <h3>{catalogCount === 0 ? "No published programs yet" : "No programs match these filters"}</h3>
+            <p>{catalogCount === 0 ? "Sign in to the workspace to submit, review, and publish benefit programs." : "Try a different search or browse all programs."}</p>
+            {catalogCount === 0
               ? <Link className="button secondary" href="/workspace/">Open workspace</Link>
               : <button className="secondary" type="button" onClick={() => change(defaults)}>Reset search</button>}
           </div>
         ) : (
           <>
             <ul className="program-grid" ref={grid}>
-              {results.slice(0, limit).map((program) => (
+              {results.map((program) => (
                 <li className="panel program-card" key={program.id}>
                   <div className="card-top"><CategoryIcon category={category || program.category} /><span className={program.hasCheck ? "tag check-tag" : "tag"}>{program.hasCheck ? "Private check" : "Official guidance"}</span></div>
                   <p className="card-meta">{program.region} <span aria-hidden="true">·</span> {program.category}</p>
@@ -153,15 +321,34 @@ export function Catalog() {
                 </li>
               ))}
             </ul>
-            {results.length > pageSize && (
-              <div className="more-results">
-                <p>Showing {Math.min(limit, results.length)} of {results.length} programs</p>
-                {limit < results.length && <button className="secondary" type="button" onClick={() => {
-                  nextFocus.current = limit;
-                  setLimit(limit + pageSize);
-                }}>Show more programs <Icon name="down" /></button>}
-              </div>
-            )}
+            {!loading && !cloudError && totalCount > pageSize && (
+  <div className="more-results">
+    <p>
+      Showing {results.length} of {totalCount} programs
+    </p>
+
+    {moreError && (
+      <p className="checker-message" role="alert">
+        Could not load more programs. Please try again.
+      </p>
+    )}
+
+    {result?.has_more && (
+      <button
+        className="secondary"
+        type="button"
+        disabled={loadingMore}
+        onClick={() => void loadMore()}
+      >
+        {loadingMore
+          ? "Loading more programs…"
+          : "Show more programs"}
+
+        <Icon name="down" />
+      </button>
+    )}
+  </div>
+)}
           </>
         )}
       </div>
