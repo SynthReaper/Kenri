@@ -17,7 +17,7 @@ test("directory has zero hardcoded programs and dynamic detail route exports", (
   }
 });
 
-test("the exported Go WASM evaluates benefit-specific rules", async () => {
+test("the exported Go WASM evaluates benefit-specific rules", async (t) => {
   const output = new URL("../out/", import.meta.url);
   const readAsset = (name) => readFileSync(new URL(name, output));
   const checks = JSON.parse(readAsset("checks.json"));
@@ -44,4 +44,172 @@ test("the exported Go WASM evaluates benefit-specific rules", async () => {
   assert.equal(evaluate("canada-dental", { ...dental, retired_pension_exception: true }).outcome, "eligible");
   assert.equal(evaluate("canada-dental", { ...dental, other_private_coverage: true, retired_pension_exception: true }).outcome, "ineligible");
   assert.equal(evaluate("canada-dental", { ...dental, no_own_pension_coverage: true, income_below_limit: false }).outcome, "ineligible");
+    await t.test("shared JSON decision conformance", async (t) => {
+    const fixtureURL = new URL(
+      "../../../spec/conformance/v0-basic.json",
+      import.meta.url
+    );
+
+    const fixture = JSON.parse(
+      readFileSync(fixtureURL, "utf8")
+    );
+
+    assert.ok(fixture.rulepack, "Missing shared rulepack");
+
+    assert.ok(
+      Array.isArray(fixture.vectors) &&
+        fixture.vectors.length > 0,
+      "No conformance vectors found"
+    );
+
+    for (const vector of fixture.vectors) {
+      await t.test(vector.name, () => {
+        assert.equal(
+          vector.scheme_id,
+          fixture.rulepack.id
+        );
+
+        assert.equal(
+          typeof vector.expected_outcome,
+          "string"
+        );
+
+        assert.ok(
+          Array.isArray(vector.expected_missing_inputs),
+          "Missing expected_missing_inputs"
+        );
+
+        assert.match(
+          vector.expected_rulepack_digest,
+          /^[a-f0-9]{64}$/
+        );
+
+        assert.match(
+          vector.expected_decision_digest,
+          /^[a-f0-9]{64}$/
+        );
+
+        const decision = JSON.parse(
+          globalThis.kenriEvaluate(
+            JSON.stringify(fixture.rulepack),
+            JSON.stringify(vector.inputs),
+            vector.as_of
+          )
+        );
+
+        assert.ok(
+          !Object.hasOwn(decision, "error"),
+          `WASM evaluation failed: ${decision.error}`
+        );
+
+        assert.equal(
+          decision.outcome,
+          vector.expected_outcome,
+          "Outcome mismatch"
+        );
+
+        assert.deepEqual(
+          decision.missing_inputs,
+          vector.expected_missing_inputs,
+          "Missing inputs mismatch"
+        );
+
+        assert.equal(
+          decision.rulepack_digest,
+          vector.expected_rulepack_digest,
+          "Rulepack digest mismatch"
+        );
+
+        assert.equal(
+          decision.decision_digest,
+          vector.expected_decision_digest,
+          "Decision digest mismatch"
+        );
+      });
+    }
+  });
+  await t.test("shared JSON decision conformance", async (t) => {
+    const fixtureURL = new URL(
+      "../../../spec/conformance/v0-basic.json",
+      import.meta.url
+    );
+
+    const fixture = JSON.parse(
+      readFileSync(fixtureURL, "utf8")
+    );
+
+    assert.ok(fixture.rulepack, "Missing shared rulepack");
+
+    assert.ok(
+      Array.isArray(fixture.vectors) &&
+        fixture.vectors.length > 0,
+      "No conformance vectors found"
+    );
+
+    for (const vector of fixture.vectors) {
+      await t.test(vector.name, () => {
+        assert.equal(
+          vector.scheme_id,
+          fixture.rulepack.id
+        );
+
+        assert.equal(
+          typeof vector.expected_outcome,
+          "string"
+        );
+
+        assert.ok(
+          Array.isArray(vector.expected_missing_inputs),
+          "Missing expected_missing_inputs"
+        );
+
+        assert.match(
+          vector.expected_rulepack_digest,
+          /^[a-f0-9]{64}$/
+        );
+
+        assert.match(
+          vector.expected_decision_digest,
+          /^[a-f0-9]{64}$/
+        );
+
+        const decision = JSON.parse(
+          globalThis.kenriEvaluate(
+            JSON.stringify(fixture.rulepack),
+            JSON.stringify(vector.inputs),
+            vector.as_of
+          )
+        );
+
+        assert.ok(
+          !Object.hasOwn(decision, "error"),
+          `WASM evaluation failed: ${decision.error}`
+        );
+
+        assert.equal(
+          decision.outcome,
+          vector.expected_outcome,
+          "Outcome mismatch"
+        );
+
+        assert.deepEqual(
+          decision.missing_inputs,
+          vector.expected_missing_inputs,
+          "Missing inputs mismatch"
+        );
+
+        assert.equal(
+          decision.rulepack_digest,
+          vector.expected_rulepack_digest,
+          "Rulepack digest mismatch"
+        );
+
+        assert.equal(
+          decision.decision_digest,
+          vector.expected_decision_digest,
+          "Decision digest mismatch"
+        );
+      });
+    }
+  });
 });
