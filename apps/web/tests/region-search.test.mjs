@@ -82,3 +82,26 @@ test("unknown regions remain available under Other", () => {
     regions: ["Atlantis"],
   });
 });
+
+test("matches Unicode country aliases", () => {
+  assert.equal(matchesRegionSearch("India", "\u092d\u093e\u0930\u0924"), true);
+});
+
+test("punctuation-only regions remain under Other", () => {
+  const groups = groupRegions(["???", "India"]);
+
+  assert.deepEqual(groups.find(({ group }) => group === "Other"), {
+    group: "Other",
+    regions: ["???"],
+  });
+});
+
+test("punctuation-only search does not match every region", () => {
+  assert.equal(matchesRegionSearch("India", "???"), false);
+  assert.equal(matchesRegionSearch("Canada", "---"), false);
+});
+
+test("empty search query still matches all regions", () => {
+  assert.equal(matchesRegionSearch("India", ""), true);
+  assert.equal(matchesRegionSearch("Canada", "   "), true);
+});

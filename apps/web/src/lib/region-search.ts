@@ -76,13 +76,16 @@ export function normalizeRegionSearch(value: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .replace(/\s+/g, " ");
 }
 
 function definitionFor(region: string): RegionDefinition | undefined {
   const normalized = normalizeRegionSearch(region);
+
+  if (!normalized) return undefined;
+
 
   return REGION_DEFINITIONS.find((definition) =>
     [definition.name, ...definition.aliases].some(
@@ -93,7 +96,8 @@ function definitionFor(region: string): RegionDefinition | undefined {
 
 export function matchesRegionSearch(region: string, query: string): boolean {
   const normalizedQuery = normalizeRegionSearch(query);
-  if (!normalizedQuery) return true;
+  if (!query.trim()) return true;
+  if (!normalizedQuery) return false;
 
   const definition = definitionFor(region);
   if (!definition) {
