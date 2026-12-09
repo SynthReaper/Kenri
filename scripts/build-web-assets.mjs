@@ -96,10 +96,9 @@ if (!demoProgram?.check || !demoCheck?.rulepack) {
 }
 
 const demoConfig = {
-  rulepack_spec: {
-    ...demoCheck.rulepack,
-    review_due: demoCheck.review_due,
-  },
+  rulepack_spec: demoCheck.rulepack,
+
+  review_due: demoCheck.review_due,
 
   questions_spec: demoProgram.check.questions,
 

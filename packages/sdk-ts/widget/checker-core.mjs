@@ -121,38 +121,40 @@ export function validateConfig(config) {
       throw new Error("Invalid question range.");
     }
   }
-
+getReviewDeadline(
+  rulepack_spec,
+  config.review_due,
+);
   return config;
 }
 
-export function getReviewDeadline(rulepack) {
-  const reviewDue =
+export function getReviewDeadline(rulepack, reviewDue) {
+  const deadline =
+    reviewDue ??
     rulepack.provenance?.review_by ??
     rulepack.review_by ??
-    rulepack.review_due ??
-    "2099-12-31";
+    rulepack.review_due;
 
-  if (
-    typeof reviewDue !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(reviewDue)
-  ) {
+  if (deadline === undefined || deadline === null) {
+    throw new Error("Missing review deadline.");
+  }
+
+  if (!isValidDate(deadline)) {
     throw new Error("Invalid review deadline.");
   }
 
-  const parsed = new Date(`${reviewDue}T00:00:00Z`);
-
-  if (
-    Number.isNaN(parsed.getTime()) ||
-    parsed.toISOString().slice(0, 10) !== reviewDue
-  ) {
-    throw new Error("Invalid review deadline.");
-  }
-
-  return reviewDue;
+  return deadline;
 }
 
-export function isExpired(rulepack, today = localDate()) {
-  return today > getReviewDeadline(rulepack);
+export function isExpired(
+  rulepack,
+  today = localDate(),
+  reviewDue,
+) {
+  return today > getReviewDeadline(
+    rulepack,
+    reviewDue,
+  );
 }
 export function isValidDate(value) {
   if (
@@ -253,9 +255,15 @@ export function evaluateLocal(
     throw new Error("Eligibility engine is unavailable.");
   }
 
-  if (isExpired(config.rulepack_spec, today)) {
-    throw new Error("This rulepack is due for review.");
-  }
+if (
+  isExpired(
+    config.rulepack_spec,
+    today,
+    config.review_due,
+  )
+) {
+  throw new Error("This rulepack is due for review.");
+}
 
   const rawResult = evaluator(
     JSON.stringify(config.rulepack_spec),

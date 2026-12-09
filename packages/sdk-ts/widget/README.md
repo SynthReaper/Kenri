@@ -75,6 +75,18 @@ Once initialized, evaluation does not require an active network connection.
 
 The embedding website remains responsible for its own privacy practices. Shadow DOM provides component isolation, not a security boundary against host scripts.
 
+## Review Deadline
+
+The widget requires an explicit, valid review deadline before rendering or evaluating an eligibility check.
+
+When embedding a published check, pass its `review_due` value alongside `rulepack_spec`. Published check manifests store this deadline separately from the rulepack.
+
+The widget also recognizes existing review metadata within the rulepack.
+
+Missing or invalid review deadlines are rejected. Evaluation is blocked after the review deadline has passed.
+
+Always preserve the actual published deadline. Do not invent a future deadline to bypass review protection.
+
 ## Content Security Policy
 
 Self-host the widget assets and permit the required same-origin scripts, styles, asset requests and WebAssembly compilation.
@@ -83,12 +95,21 @@ The widget does not require unrestricted JavaScript evaluation.
 
 ## Testing
 
-Run the production build followed by the web tests:
+The widget build and WASM smoke tests depend on generated assets in `apps/web/out/widget/`.
+
+On a fresh checkout, build the web application before running its tests:
 
 ```sh
 pnpm --dir apps/web build
 pnpm --dir apps/web test
+```
+
+Alternatively, run the complete repository verification:
+
+```sh
 node scripts/verify.mjs
 ```
+
+The verification script automatically builds the web application before executing its tests.
 
 The eligibility result is informational. The issuing agency makes the final decision.

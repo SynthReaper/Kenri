@@ -506,3 +506,101 @@ test("widget omits unanswered date inputs", () => {
     false,
   );
 });
+test("widget rejects missing review deadlines", () => {
+  const config = fixture();
+
+  delete config.rulepack_spec.review_by;
+
+  assert.throws(
+    () => validateConfig(config),
+    /Missing review deadline/,
+  );
+});
+
+test("widget accepts a published sibling review deadline", () => {
+  const config = fixture();
+
+  delete config.rulepack_spec.review_by;
+
+  config.review_due = "2027-03-06";
+
+  assert.doesNotThrow(
+    () => validateConfig(config),
+  );
+
+  assert.equal(
+    getReviewDeadline(
+      config.rulepack_spec,
+      config.review_due,
+    ),
+    "2027-03-06",
+  );
+});
+
+test("widget rejects invalid explicit review deadlines", () => {
+  const config = fixture();
+
+  config.review_due = "2027-02-30";
+
+  assert.throws(
+    () => validateConfig(config),
+    /Invalid review deadline/,
+  );
+});
+
+test("widget allows evaluation on the review deadline", () => {
+  const config = fixture();
+
+  config.review_due = "2027-03-06";
+
+  assert.equal(
+    isExpired(
+      config.rulepack_spec,
+      "2027-03-06",
+      config.review_due,
+    ),
+    false,
+  );
+});
+
+test("widget blocks evaluation after the published deadline", () => {
+  const config = fixture();
+
+  config.review_due = "2027-03-06";
+
+  assert.throws(
+    () =>
+      evaluateLocal(
+        config,
+        {},
+        () => {
+          assert.fail(
+            "Expired rulepack must not be evaluated",
+          );
+        },
+        "2027-03-07",
+      ),
+    /due for review/,
+  );
+});
+
+test("widget does not evaluate without a review deadline", () => {
+  const config = fixture();
+
+  delete config.rulepack_spec.review_by;
+
+  assert.throws(
+    () =>
+      evaluateLocal(
+        config,
+        {},
+        () => {
+          assert.fail(
+            "Rulepack without a deadline must not be evaluated",
+          );
+        },
+        "2026-12-10",
+      ),
+    /Missing review deadline/,
+  );
+});

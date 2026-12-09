@@ -105,3 +105,31 @@ test("standalone demo contains a valid checker payload", async () => {
     () => validateConfig(config),
   );
 });
+test("widget demo preserves the published review deadline", () => {
+  const checks = JSON.parse(
+    readFileSync(
+      new URL("checks.json", output),
+      "utf8",
+    ),
+  );
+
+  const config = JSON.parse(
+    readFileSync(
+      new URL("demo-rulepack.json", widget),
+      "utf8",
+    ),
+  );
+
+  const published = checks["tv-licence"];
+
+  assert.equal(
+    config.review_due,
+    published.review_due,
+  );
+
+  assert.deepEqual(
+    config.rulepack_spec,
+    published.rulepack,
+    "Widget must preserve the original published rulepack",
+  );
+});

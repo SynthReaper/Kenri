@@ -1,11 +1,21 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+} from "node:fs";
 import test from "node:test";
 
 const output = new URL(
   "../out/widget/",
   import.meta.url,
 );
+
+if (!existsSync(new URL("kenri.wasm", output))) {
+  throw new Error(
+    "Widget build output is missing. Run " +
+      "'pnpm --dir apps/web build' before running web tests.",
+  );
+}
 
 const core = await import(
   new URL("checker-core.mjs", output).href
@@ -75,6 +85,12 @@ test("standalone widget evaluates real Go WASM decisions", async (t) => {
   const config = {
     rulepack_spec: fixture.rulepack,
 
+    // Explicit deadline for historical conformance test cases.
+    review_due: fixture.vectors
+      .map((vector) => vector.as_of)
+      .sort()
+      .at(-1),
+
     questions_spec: Object.fromEntries(
       fixture.rulepack.inputs.map(
         ({ id }) => [
@@ -87,36 +103,36 @@ test("standalone widget evaluates real Go WASM decisions", async (t) => {
 
   for (const vector of fixture.vectors) {
     await t.test(vector.name, () => {
-const form = new FormData();
+      const form = new FormData();
 
-for (const [id, value] of Object.entries(vector.inputs)) {
-  form.set(
-    id,
-    typeof value === "boolean"
-      ? value
-        ? "yes"
-        : "no"
-      : String(value),
-  );
-}
+      for (const [id, value] of Object.entries(vector.inputs)) {
+        form.set(
+          id,
+          typeof value === "boolean"
+            ? value
+              ? "yes"
+              : "no"
+            : String(value),
+        );
+      }
 
-const answers = core.collectAnswers(
-  config,
-  form,
-);
+      const answers = core.collectAnswers(
+        config,
+        form,
+      );
 
-assert.deepEqual(
-  { ...answers },
-  vector.inputs,
-  "Form conversion must preserve engine inputs",
-);
+      assert.deepEqual(
+        { ...answers },
+        vector.inputs,
+        "Form conversion must preserve engine inputs",
+      );
 
-const result = core.evaluateLocal(
-  config,
-  answers,
-  evaluator,
-  vector.as_of,
-);
+      const result = core.evaluateLocal(
+        config,
+        answers,
+        evaluator,
+        vector.as_of,
+      );
 
       assert.equal(
         result.outcome,

@@ -252,7 +252,13 @@ export class KenriCheck extends HTMLElement {
     );
 
     try {
-      if (isExpired(this.#config.rulepack_spec)) {
+      if (
+  isExpired(
+    this.#config.rulepack_spec,
+    localDate(),
+    this.#config.review_due,
+  )
+) {
         this.showMessage(
           "This check is due for review. Use the official guidance for current conditions.",
           true,
