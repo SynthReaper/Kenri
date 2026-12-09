@@ -12,7 +12,7 @@ import {
   type ProgramSearchFacets,
 } from "../lib/cloud-programs";
 import { CategoryIcon, Icon } from "./ui-icon";
-import { groupRegions, matchesRegionSearch } from "../lib/region-search";
+import { groupRegions } from "../lib/region-search";
 
 const popular = ["Income & savings", "Health", "Housing", "Education", "Families"];
 const pageSize = 9;
@@ -242,41 +242,21 @@ setFacets(page.facets);
   }
 
   const { query, region, category, checksOnly } = filters;
- feat/149-global-region-search
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const listings = published.map((program) => ({
+
+  const results = (result?.programs ?? []).map((program) => ({
     ...program,
     hasCheck: Boolean(toCheckFromLive(program)),
   }));
-  const regions = [...new Set(listings.map((program) => program.region).concat(region || []))].sort();
-  const groupedRegions = groupRegions(regions);
-  const categories = [...new Set(listings.map((program) => program.category).concat(category || []))].sort();
-  const results = listings.filter((program) => {
-    const text = [program.title, program.authority, program.region, program.category, program.description].join(" ").toLowerCase();
-    return (!region || region === program.region) && (!category || program.category === category) &&
-      (!checksOnly || program.hasCheck) && words.every((word) => text.includes(word) || matchesRegionSearch(program.region, word));
-  });
-
-
-  const results = (result?.programs ?? []).map(
-    (program) => ({
-      ...program,
-      hasCheck: Boolean(toCheckFromLive(program)),
-    }),
-  );
 
   const regions = [
-  ...new Set(
-    facets.regions.concat(region || []),
-  ),
-].sort();
+    ...new Set(facets.regions.concat(region || [])),
+  ].sort();
 
-const categories = [
-  ...new Set(
-    facets.categories.concat(category || []),
-  ),
-].sort();
+  const groupedRegions = groupRegions(regions);
 
+  const categories = [
+    ...new Set(facets.categories.concat(category || [])),
+  ].sort();
   const totalCount = result?.total_count ?? 0;
   const catalogCount = result?.catalog_count ?? 0;
 
