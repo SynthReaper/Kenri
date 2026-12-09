@@ -9,6 +9,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--freshness" {
+		os.Exit(runFreshness(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if len(os.Args) < 3 {
 		fmt.Fprintln(os.Stderr, "usage: rulepack-diff <old.yaml> <new.yaml>")
 		os.Exit(2)

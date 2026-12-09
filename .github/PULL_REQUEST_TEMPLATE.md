@@ -52,8 +52,7 @@ Details (if used):
 
 ## Checklist before requesting review
 
-- [ ] I am assigned to the linked issue and have one active issue unless a maintainer agreed to an exception.
-- [ ] Every commit is signed off for DCO (`git commit -s`).
+- [ ] I am assigned to the linked issue (starred `SynthReaper/Kenri` and claimed within the 2-open-issue limit).
 - [ ] All relevant local checks pass (`node scripts/verify.mjs` / `--no-race`), and any skipped checks are noted above.
 - [ ] Diff, screenshots, and fixtures contain **no** secrets, real PII, or real citizen data.
 - [ ] *(Maintainers)* WOCS labels (`wocs` + one of `level 1` / `level 2` / `level 3`) verified before merge.

@@ -20,7 +20,7 @@ jobs:
           script: |
             const pr = context.payload.pull_request;
             if (pr.user.type === 'Bot' || !['FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR'].includes(pr.author_association)) return;
-            const body = 'Link the issue with `Closes #<issue>`, sign off your commits with `git commit -s`, and run `node scripts/verify.mjs`.';
+            const body = 'Link the issue with `Closes #<issue>`, and run `node scripts/verify.mjs`.';
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,

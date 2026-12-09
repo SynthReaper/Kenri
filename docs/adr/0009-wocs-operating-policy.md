@@ -1,25 +1,25 @@
 # ADR-0009 · Auditable WOCS contribution handling
 
-- **Status** — Accepted
+- **Status** — Accepted (Updated 2026-12-08)
 - **Date** — 2026-12-02
 - **Decision owner** — SynthReaper
 
 ## Context
 
-Program credit depends on registration, issue assignment, PR metadata and a successful organizer delivery. Contributors need to know who made an assignment or difficulty decision and how to correct it.
+Program credit depends on registration, issue assignment, PR metadata, and a successful organizer delivery. Contributors need a fast, fair way to claim issues while maintainers keep difficulty scoring, review routing, and repo governance auditable.
 
 ## Decision
 
-Keep assignment public and maintainer-managed. Require exact program labels on scored PRs and match their difficulty to the assigned issue. Use the conflict-of-interest register and independent approvals where specified. Evaluate repository policy in a trusted workflow while the organizers own registration and leaderboard ingestion.
-
-## Alternatives considered
-
-A wholly manual process is easy to start but vulnerable to last-minute label errors and hidden decisions. Automatic first-comment assignment would reduce triage effort but would prevent maintainers from checking scope, current assignments and fit before allocation.
+Automate issue claiming via `/claim`, `/unclaim`, and `/status` in `.github/workflows/issue-claim.yml` under a repository-wide `wocs-assignments` concurrency lock:
+- Contributors must star `SynthReaper/Kenri` and hold **at most 2 open assigned issues** at a time.
+- Inactive automated `/claim` assignments receive a reminder at 7 days and expire after 10 days if no qualifying linked PR is opened (`stale-reminders.yml`), while preserving manual maintainer assignments.
+- Fork PR labeling (`labeler.yml`) and policy verification (`wocs-guard-rerun.yml`) run via `workflow_run` on `wocs-guard-trigger` so untrusted fork code never executes with write tokens.
+- Maintainer difficulty labels (`difficulty/*` → `level 1`/`2`/`3`), conflict-of-interest checks, and exact head-SHA approvals remain enforced before merge.
 
 ## Consequences
 
-Maintainers must keep issue labels and configured branch rules current. WOCS scoring needs the organizer's webhook and a human pre-merge check even when the guard passes.
+Contributors get immediate assignment feedback without waiting on manual triage, race conditions between concurrent `/claim` and expiry runs are eliminated, and WOCS scoring labels are applied and re-checked automatically.
 
 ## Implementation and verification
 
-Read the [assignment policy](../wocs/ISSUE-POLICY.md), [scoring rubric](../wocs/LABELING.md), [admin runbook](../wocs/ADMIN.md) and [guard tests](../../.github/scripts/wocs-guard.test.js). AI assistance remains subject to disclosure, contributor responsibility and the [standard PR process](../../CONTRIBUTING.md#open-a-pull-request).
+Read the [assignment policy](../wocs/ISSUE-POLICY.md), [scoring rubric](../wocs/LABELING.md), [admin runbook](../wocs/ADMIN.md), and [guard tests](../../.github/scripts/wocs-guard.test.js). AI assistance remains subject to disclosure, contributor responsibility, and mandatory human maintainer review ([CONTRIBUTING.md](../../CONTRIBUTING.md)).

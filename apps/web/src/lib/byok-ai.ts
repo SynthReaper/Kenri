@@ -171,45 +171,101 @@ export function extractMetadataFromText(sourceUrl: string, rawText: string): Par
   };
 }
 
-function splitCsvLine(line: string): string[] {
+export const MAX_BULK_ROWS = 200;
+
+function splitCsvLine(line: string): { cols: string[]; unclosedQuote: boolean } {
   const out: string[] = [];
   let cur = "";
   let inQuotes = false;
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i];
-    if (ch === '"' && line[i + 1] === '"') { cur += '"'; i += 1; }
-    else if (ch === '"') inQuotes = !inQuotes;
-    else if (ch === "," && !inQuotes) { out.push(cur.trim()); cur = ""; }
-    else cur += ch;
+    if (ch === '"' && inQuotes && line[i + 1] === '"') {
+      cur += '"';
+      i += 1;
+    } else if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (ch === "," && !inQuotes) {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
   }
   out.push(cur.trim());
-  return out;
+  return { cols: out, unclosedQuote: inQuotes };
 }
 
 export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: string[] } {
   const trimmed = raw.trim();
   if (!trimmed) return { valid: [], errors: ["Paste CSV or JSON rows first."] };
 
-  let rows: Array<Record<string, unknown>> = [];
-  if (trimmed.startsWith("[")) {
-    const parsed = JSON.parse(trimmed);
-    if (!Array.isArray(parsed)) return { valid: [], errors: ["JSON root must be an array."] };
-    rows = parsed as Array<Record<string, unknown>>;
+  const valid: BulkSchemeRow[] = [];
+  const errors: string[] = [];
+  const rows: Array<{ rowNumber: number; data: Record<string, unknown> }> = [];
+
+  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "malformed JSON";
+      return { valid: [], errors: [`Invalid JSON syntax: ${detail}`] };
+    }
+    if (!Array.isArray(parsed)) {
+      return { valid: [], errors: ["JSON root must be an array."] };
+    }
+    if (parsed.length > MAX_BULK_ROWS) {
+      return {
+        valid: [],
+        errors: [`Batch size exceeds maximum of ${MAX_BULK_ROWS} rows (received ${parsed.length}). Split into smaller batches.`],
+      };
+    }
+    parsed.forEach((item, idx) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        errors.push(`Row ${idx + 1}: expected a JSON object.`);
+        return;
+      }
+      rows.push({ rowNumber: idx + 1, data: item as Record<string, unknown> });
+    });
   } else {
     const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length < 2) return { valid: [], errors: ["CSV needs a header row and at least one data row."] };
-    const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
+    if (lines.length < 2) {
+      return { valid: [], errors: ["CSV needs a header row and at least one data row."] };
+    }
+    const dataLineCount = lines.length - 1;
+    if (dataLineCount > MAX_BULK_ROWS) {
+      return {
+        valid: [],
+        errors: [`Batch size exceeds maximum of ${MAX_BULK_ROWS} rows (received ${dataLineCount}). Split into smaller batches.`],
+      };
+    }
+    const headerParse = splitCsvLine(lines[0]);
+    if (headerParse.unclosedQuote) {
+      return { valid: [], errors: ["Header row: malformed CSV (unclosed quote)."] };
+    }
+    const headers = headerParse.cols.map((h) => h.toLowerCase());
     for (let i = 1; i < lines.length; i += 1) {
-      const cols = splitCsvLine(lines[i]);
+      const parsedLine = splitCsvLine(lines[i]);
+      if (parsedLine.unclosedQuote) {
+        errors.push(`Row ${i}: malformed CSV (unclosed quote).`);
+        continue;
+      }
       const obj: Record<string, unknown> = {};
-      headers.forEach((h, idx) => { obj[h] = cols[idx] ?? ""; });
-      rows.push(obj);
+      headers.forEach((h, idx) => { obj[h] = parsedLine.cols[idx] ?? ""; });
+      rows.push({ rowNumber: i, data: obj });
     }
   }
 
-  const valid: BulkSchemeRow[] = [];
-  const errors: string[] = [];
-  rows.forEach((row, idx) => {
+  const scalarFields = ["slug", "title", "region", "category", "authority", "description", "source", "evidence"] as const;
+  rows.forEach(({ rowNumber, data: row }) => {
+    const invalidScalar = scalarFields.find((field) => {
+      const value = row[field];
+      return value !== undefined && value !== null && typeof value === "object";
+    });
+    if (invalidScalar) {
+      errors.push(`Row ${rowNumber}: field "${invalidScalar}" must be a primitive value, not an object or array.`);
+      return;
+    }
     const title = String(row.title ?? "").trim();
     const region = String(row.region ?? "").trim();
     const category = String(row.category ?? "").trim();
@@ -217,15 +273,24 @@ export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: s
     const description = String(row.description ?? "").trim();
     const source = String(row.source ?? "").trim();
     const evidence = String(row.evidence ?? "").trim() || `Official source: ${source}`;
+feat/148-multi-country-importers
     if (title.length < 3 || region.length < 2 || category.length < 2 || authority.length < 2 || description.length < 15 || !isValidOfficialHttpsUrl(source)) {
       errors.push(`Row ${idx + 1}: invalid or missing required fields (title, region, category, authority, description >= 15 chars, https:// source).`);
+
+    if (title.length < 3 || region.length < 2 || category.length < 2 || authority.length < 2 || description.length < 15 || !/^https:\/\//.test(source)) {
+      errors.push(`Row ${rowNumber}: invalid or missing required fields (title, region, category, authority, description >= 15 chars, https:// source).`);
+
       return;
     }
     valid.push({
       slug: row.slug ? String(row.slug).trim() : undefined,
       title, region, category, authority, description, source, evidence,
-      questions_spec: typeof row.questions_spec === "object" && row.questions_spec ? row.questions_spec as BulkSchemeRow["questions_spec"] : undefined,
-      rulepack_spec: typeof row.rulepack_spec === "object" && row.rulepack_spec ? row.rulepack_spec as BulkSchemeRow["rulepack_spec"] : undefined,
+      questions_spec: typeof row.questions_spec === "object" && row.questions_spec && !Array.isArray(row.questions_spec)
+        ? row.questions_spec as BulkSchemeRow["questions_spec"]
+        : undefined,
+      rulepack_spec: typeof row.rulepack_spec === "object" && row.rulepack_spec && !Array.isArray(row.rulepack_spec)
+        ? row.rulepack_spec as BulkSchemeRow["rulepack_spec"]
+        : undefined,
     });
   });
 

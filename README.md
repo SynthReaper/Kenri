@@ -2,40 +2,82 @@
 
 # Kenri
 
-**A public benefits directory with private eligibility checks.**
+**Global public benefits directory with local-first Go WebAssembly eligibility checks.**
 
-Find support by region and need, check selected schemes privately, and continue to the official service.
+Find public benefits, scholarships, healthcare, and social support by region and need, check eligibility privately in your browser, and follow official agency guidance.
 
 [![Verify](https://github.com/SynthReaper/Kenri/actions/workflows/verify-all.yml/badge.svg)](https://github.com/SynthReaper/Kenri/actions/workflows/verify-all.yml)
 [![Code license: Apache 2.0](https://img.shields.io/badge/code-Apache%202.0-145941)](LICENSE)
 [![Rulepack license: CC BY 4.0](https://img.shields.io/badge/rulepacks-CC%20BY%204.0-48635a)](LICENSE-DATA)
 
-[Quickstart](#run-kenri-locally) · [Walk through a check](#walk-through-a-check) · [Contribute](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
+[Live Portal](https://kenri-sr.vercel.app) · [Quickstart](#run-kenri-locally) · [Workspace](#contribution--moderation-workspace) · [WOCS 2026](#contributing--wocs-2026) · [Roadmap](https://github.com/users/SynthReaper/projects/1)
 
 </div>
 
-## What Kenri does
+---
 
-Kenri is a global, local-first directory for public benefits, scholarships, healthcare, and social support programs across regions worldwide (including India, the United States, Canada, the European Union, the United Kingdom, and any country added by contributors). Listings load dynamically from the cloud editorial database (`workspace_live_programs`) with zero hardcoded UI catalogs.
+## Overview
 
-Contributors, moderators, reviewers, and admins can add and verify schemes through `/workspace` using a single form + interactive eligibility rule builder, bulk CSV/JSON upload, official URL metadata extraction, or browser-memory BYOK AI (Gemini, OpenAI, or Anthropic). Where an eligibility check is attached, the Go WebAssembly engine evaluates answers 100% locally in the browser tab.
+Kenri is a global, cloud-backed directory and local-first eligibility engine designed for public transparency and zero citizen-data exfiltration:
+
+- **Dynamic Global Directory (`/` & `/programs/detail`):** Listings load directly from Supabase (`workspace_live_programs`) across regions worldwide (India, the United States, Canada, the European Union, the United Kingdom, Australia, Singapore, South Africa, and any country added by contributors) with zero hardcoded UI catalogs.
+- **Local-First Go WebAssembly Engine (`kenri.wasm`):** Eligibility rules evaluate 100% inside the user's browser tab using three-valued Kleene (`K3`) logic (`eligible`, `ineligible`, `needs_info`, `not_in_force`). Blank answers remain unknown rather than defaulting to "no", and personal answers never leave the browser.
+- **Multi-Method Contribution & Moderation (`/workspace`):** Contributors, moderators, reviewers, and admins can author, review, and publish schemes via a single form, bulk CSV/JSON upload, official URL metadata extraction, or browser-memory BYOK AI.
 
 <p align="center">
   <img src="docs/images/eligibility-preview.png" alt="Kenri directory with private checks and filters for region and type of support" width="900">
 </p>
 
-*The Kenri directory in the production export.*
+---
+
+## Walk through a check
+
+Open any published program with an eligibility check from the directory (for example **Free TV Licence for people aged 75 and over** or **Help to Save** on `/programs/detail`). Start with the blank form, test synthetic answers, and inspect how K3 logic reports met conditions vs missing inputs. Clicking **Clear answers** resets the form and result, and evaluation automatically disables after a rulepack's `review_by` date while keeping official agency links visible.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    W["/workspace (Form, Bulk CSV/JSON, URL Extractor, BYOK AI)"] --> DB["Supabase (workspace_live_programs + RLS)"]
+    Y["Versioned YAML rulepacks"] --> J["checks.json"]
+    G["Go K3 evaluator"] --> Wasm["WebAssembly (kenri.wasm)"]
+    DB --> P["/programs/detail"]
+    J --> P
+    Wasm --> P
+    Q["Citizen answers (in-tab only)"] --> P
+    P --> R["Conditions met, missing inputs, official guidance"]
+```
+
+---
+
+## Contribution & Moderation Workspace
+
+Authenticated via GitHub in `/workspace` with PostgreSQL Row-Level Security and optimistic version locking:
+
+| Role | Capabilities |
+| --- | --- |
+| **Member (`user`)** | Manage profile and save a private shortlist of programs |
+| **Contributor** | Submit schemes, attach interactive eligibility rules, and track drafts |
+| **Moderator** | Triage submitted listings, approve or request changes, and withdraw outdated listings |
+| **Reviewer** | Independently verify official sources and approve/return submissions |
+| **Admin / Master Admin** | Publish approved listings live, manage team roles, and audit role changes |
+
+### Four Ways to Add Schemes
+1. **Single Form + Interactive Eligibility Rules Builder:** Define `bool` / `int` questions and `require` criteria compiled to `rulepack_spec` for `kenri.wasm`.
+2. **Bulk CSV / JSON Upload:** Upload or paste `.csv` / `.json` batches (up to 200 items per transaction) with client-side validation.
+3. **Official URL Extractor:** Parse official `.gov`, `.gov.in`, `.europa.eu`, `.gc.ca`, `.gov.au`, `.gov.sg`, `.gov.za`, and `.gov.uk` URLs + guidance text.
+4. **Browser-Memory BYOK AI:** Bring your own **Gemini**, **OpenAI**, or **Anthropic** key (held strictly in React tab memory — never persisted to browser storage or sent to Kenri/Supabase) to structure scheme metadata and draft rules from official text.
+
+---
 
 ## Run Kenri locally
 
 | Tool | Version | Used for |
 | --- | --- | --- |
-| Git | A recent version | Clone the repository and contribute |
-| Go | 1.23 or later | Build WebAssembly and run the evaluator and CLI tests |
-| Node.js | 24 | Run Next.js and the verification scripts |
-| pnpm | 11.10.0 | Install the pinned web dependencies |
-
-The portal needs no account, database, API key or environment file. Run the following in PowerShell, Bash or Zsh.
+| Git | Recent | Clone the repository and contribute |
+| Go | 1.23+ | Build `kenri.wasm` and run engine/CLI tests |
+| Node.js | 24 | Run Next.js static export and verification scripts |
+| pnpm | 11.10.0 | Install pinned web dependencies |
 
 ```sh
 git clone https://github.com/SynthReaper/Kenri.git
@@ -45,57 +87,55 @@ pnpm --dir apps/web install --frozen-lockfile --ignore-scripts
 pnpm --dir apps/web dev
 ```
 
-Open [localhost:3000](http://localhost:3000), or use the URL printed in the terminal. The dev command builds the WASM engine, copies its matching Go runtime and generates the selected checks before Next.js starts. Restart it after changing Go, rulepack or catalog files.
+Open [localhost:3000](http://localhost:3000). The portal compiles and runs locally without an API key; to populate live directory listings from Supabase and test `/workspace`, configure `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and follow the [cloud workspace guide](apps/docs/workspace.md).
 
-For a deployable build, run `pnpm --dir apps/web build`. Serve `apps/web/out` with an HTTP server and follow the [deployment guide](apps/docs/README.md) for asset checks, hosting and rollback.
+### Full Verification Suite
 
-## Walk through a check
+```sh
+# Linux / macOS
+node scripts/verify.mjs
 
-Open **Free TV Licence for people aged 75 and over** from the directory. Start with the blank form and use synthetic answers. Submit after each change.
-
-| Age | Applicant gets Pension Credit | Partner at the same address gets Pension Credit | What to look for |
-| --- | --- | --- | --- |
-| 75 | Yes | Blank | Both conditions hold. The partner answer is immaterial. |
-| 74 | Yes | Blank | The age condition fails for current free coverage. The official guidance explains how to apply early. |
-| 80 | No | Blank | The result asks about the partner's Pension Credit. |
-| 80 | No | Yes | The two conditions hold. |
-| 80 | No | No | The Pension Credit condition fails. |
-
-**Clear answers** resets the form and result. The form stops evaluating after the rulepack's review date and continues to link to official guidance.
-
-## How a check reaches the browser
-
-```mermaid
-flowchart LR
-    Y["Versioned YAML rulepack"] --> J["Static rulepack JSON"]
-    G["Go evaluator"] --> W["WebAssembly"]
-    J --> C["Browser eligibility check"]
-    W --> C
-    Q["Answers in this tab"] --> C
-    C --> R["Conditions, missing answers, official guidance"]
+# Windows (without GCC for -race)
+node scripts/verify.mjs --no-race
 ```
 
-A rulepack defines input fields, an effective interval, source citations, parameters and criteria. Missing answers remain unknown, so a blank answer never becomes a no by default. A criterion with a definite failure takes precedence over missing information. The [DSL reference](spec/dsl.md) explains outcomes and the [rulepack guide](docs/rulepack-authoring.md) walks through authoring and review.
+For production static builds (`pnpm --dir apps/web build`) and Vercel deployment, see the [deployment guide](apps/docs/README.md).
 
-| Path | What you will find |
+---
+
+## Repository Map
+
+| Path | Contents |
 | --- | --- |
-| [`apps/web`](apps/web) | Static Next.js portal, `/programs/detail` Go WASM checker, and `/workspace` (bulk import, URL extractor, BYOK AI, moderator/admin panels) |
-| [`packages/engine`](packages/engine) | Go evaluator, conformance cases and WASM entry point |
-| [`rulepacks`](rulepacks) | Versioned global rules, authoring drafts, and synthetic fixtures compiled into `checks.json` |
-| [`tools`](tools) | Rulepack linting, mutation tests, semantic comparison and bundle tooling |
-| [`apps/api`](apps/api) | Optional Go API with a separate HTTP data boundary |
-| [`apps/monitor`](apps/monitor), [`apps/worker-packet`](apps/worker-packet), [`packages/consent`](packages/consent) | Source-fetching primitives, packet-worker scaffolding and consent libraries. Integration work is tracked in the roadmap. |
+| [`apps/web`](apps/web) | Next.js 16 static portal, `/programs/detail` Go WASM checker, and `/workspace` |
+| [`packages/engine`](packages/engine) | Go K3 evaluator, conformance fixtures, and WASM bridge |
+| [`supabase`](supabase) | PostgreSQL migrations, RLS policies, GOV.UK staging helper, and policy test suite |
+| [`rulepacks`](rulepacks) | Versioned YAML rulepacks, fixtures, and `checks.json` sources |
+| [`tools`](tools) | `rulepack-lint`, `rulepack-test --mutate`, `rulepack-diff`, `bundle`, and `scheme-scaffold` |
+| [`apps/monitor`](apps/monitor), [`apps/api`](apps/api), [`apps/worker-packet`](apps/worker-packet) | Freshness/source-diff monitoring, optional Go API, and packet/consent primitives |
+| [`docs`](docs) | Architecture Decision Records (`ADR-0001`–`ADR-0011`), [threat model](docs/threat-model.md), and [WOCS handbook](docs/wocs/README.md) |
 
-## Get involved
+---
 
-Use the [cloud contributor workspace guide](apps/docs/workspace.md) to connect the hosted review queue, contributor accounts and admin controls.
+## Contributing & WOCS 2026
 
-- **First contribution.** Choose a [good first issue](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or browse the [issue tracker](https://github.com/SynthReaper/Kenri/issues). The [contributor guide](CONTRIBUTING.md) covers setup, assignment, checks and commit sign-off.
-- **Eligibility rules.** Learn how to cite guidance and test boundary cases in the [authoring guide](docs/rulepack-authoring.md). Report a discrepancy with the rulepack version and synthetic inputs. [Issue forms](https://github.com/SynthReaper/Kenri/issues/new/choose)
-- **Winter of Code Social.** Start with the [participant guide](docs/wocs/README.md) for assignment, reviews and scoring.
-- **Project decisions.** Read the [roadmap](ROADMAP.md), [governance](GOVERNANCE.md) and [architecture decisions](docs/adr/README.md). The [threat model](docs/threat-model.md) describes the browser, hosting and repository boundaries.
-- **Get help.** Use the [support guide](SUPPORT.md) to choose the right channel. Report suspected data exposure through [private security reporting](SECURITY.md).
+We welcome global contributors through **Winter of Code Social (WOCS) 2026** and open source:
+
+1. **Star** [`SynthReaper/Kenri`](https://github.com/SynthReaper/Kenri) first.
+2. Pick an unassigned open issue tagged `wocs` + `status/ready` (or [`good first issue`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)) and comment `/claim` (max **2 open assigned issues** at a time; use `/unclaim` to release or `/status` to check your quota).
+3. Inactive automated `/claim` assignments receive a reminder at **7 days** and expire after **10 days** without a linked PR.
+4. Open your PR with `Closes #<issue>` in the description. Automated CI applies `type/*`, `area/*`, `ai-assisted`, `wocs`, and `level 1`/`2`/`3` labels and runs `verify` + `wocs-guard`.
+5. **AI Policy:** AI-assisted contributions are allowed with restrictions and **mandatory human maintainer review**. Disclose AI use in the PR template and be able to explain every line.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), the [Wiki](https://github.com/SynthReaper/Kenri/wiki), and [GitHub Discussions](https://github.com/SynthReaper/Kenri/discussions) for setup help and RFCs.
+
+---
+
+## Governance and Security
+
+- **Roadmap & Decisions:** [ROADMAP.md](ROADMAP.md) · [GOVERNANCE.md](GOVERNANCE.md) · [ADRs](docs/adr/README.md) · [CHANGELOG.md](CHANGELOG.md)
+- **Security & Support:** Report vulnerabilities privately via [SECURITY.md](SECURITY.md) (see [Threat Model](docs/threat-model.md) and [SUPPORT.md](SUPPORT.md)).
 
 ## License and citation
 
-Code and documentation use [Apache 2.0](LICENSE). Rulepack data uses [CC BY 4.0](LICENSE-DATA). See [NOTICE](NOTICE) for attribution and material from other sources. Cite Kenri using [CITATION.cff](CITATION.cff) or GitHub's **Cite this repository** action.
+- **Licenses:** Code and documentation use [Apache 2.0](LICENSE); rulepack data uses [CC BY 4.0](LICENSE-DATA). See [NOTICE](NOTICE) for attribution and cite via [CITATION.cff](CITATION.cff).

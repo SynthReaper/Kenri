@@ -16,9 +16,13 @@ Protect three things in this flow: the confidentiality of answers, the integrity
 | An asset or evaluation fails | The form remains unavailable when required assets fail to load. Official guidance stays visible. | Check the hosted output and mismatched caches using the [deployment runbook](../apps/docs/README.md). |
 | Overly complex expressions consume resources | The evaluator uses a restricted language and evaluation fuel. | See the [engine tests](../packages/engine) and [runtime constraints ADR](adr/0004-non-turing-complete-dsl-and-fixed-types.md). |
 
-## Repository boundary
+## Repository & Cloud Workspace Boundaries
 
-The ordinary PR workflow builds the export with read-only permissions. The write-capable WOCS guard uses trusted code to read issue and review metadata and post a commit status. Human reviewers still verify external program eligibility and source quality. Branch rules, token permissions and account settings need confirmation in the configured GitHub repository. [Verify workflow](../.github/workflows/verify-all.yml) · [Guard tests](../.github/scripts/wocs-guard.test.js)
+- **Untrusted Fork PR Isolation:** Fork PRs run read-only `verify-all` and `wocs-guard-trigger` workflows (`permissions: {}`). Label automation ([`.github/workflows/labeler.yml`](../.github/workflows/labeler.yml)) and policy verification ([`.github/workflows/wocs-guard-rerun.yml`](../.github/workflows/wocs-guard-rerun.yml)) execute via `workflow_run` from `main` without checking out fork code.
+- **Supabase Cloud Workspace (`supabase/migrations/`):** Editorial state transitions (`draft` → `submitted` → `approved` → `published` / `withdrawn`), role management (`moderator`, `reviewer`, `admin`, `master_admin`), and bulk imports (`workspace_bulk_submit`, `workspace_save_spec`) are enforced by `SECURITY DEFINER` PostgreSQL RPCs with `SET search_path = ''`, `(select auth.uid())`, and `FOR SHARE` role locks.
+- **BYOK AI Key Isolation:** In `/workspace`, user-supplied AI keys (Gemini, OpenAI, Anthropic) stay strictly in React `useState` memory for the current tab and are never persisted to browser storage or transmitted to Kenri/Supabase. CSP `connect-src` restricts outbound connections to `'self'` and the three explicit AI provider APIs, while `/programs/detail` eligibility evaluation makes zero network requests.
+
+[Verify workflow](../.github/workflows/verify-all.yml) · [Guard tests](../.github/scripts/wocs-guard.test.js)
 
 ## Optional service boundaries
 
