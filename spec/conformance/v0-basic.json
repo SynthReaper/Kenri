@@ -1,48 +1,142 @@
 {
   "version": "0.1.0",
+  "rulepack": {
+    "schema_version": 1,
+    "id": "in.example.merit-scholarship",
+    "version": "0.2.0",
+    "status": "draft",
+    "jurisdiction": "IN",
+    "authority": "Example Education Board (synthetic)",
+    "effective": {
+      "from": "2026-04-01"
+    },
+    "inputs": [
+      {
+        "id": "dob",
+        "type": "date"
+      },
+      {
+        "id": "annual_family_income",
+        "type": "money",
+        "mutable": true
+      },
+      {
+        "id": "enrolled",
+        "type": "bool",
+        "mutable": true
+      }
+    ],
+    "parameters": [
+      {
+        "id": "income_cap",
+        "type": "money",
+        "values": [
+          {
+            "from": "2026-04-01",
+            "value": 800000
+          }
+        ],
+        "source": "notif",
+        "clause": "4(b)"
+      }
+    ],
+    "derived": [
+      {
+        "id": "age",
+        "expr": "years_between(dob, as_of)"
+      }
+    ],
+    "criteria": [
+      {
+        "id": "income-cap",
+        "kind": "exclude",
+        "when": "annual_family_income > income_cap",
+        "source": "notif",
+        "clause": "4(b)",
+        "reason_key": "r.income_above_cap"
+      },
+      {
+        "id": "age-min",
+        "kind": "require",
+        "when": "age >= 17",
+        "source": "notif",
+        "clause": "3(a)",
+        "reason_key": "r.age_below_min"
+      },
+      {
+        "id": "enrolled",
+        "kind": "require",
+        "when": "enrolled",
+        "source": "notif",
+        "clause": "3(c)",
+        "reason_key": "r.not_enrolled"
+      },
+      {
+        "id": "enrolment-certificate",
+        "kind": "verify",
+        "source": "notif",
+        "clause": "5(a)",
+        "text_key": "v.enrolment_certificate"
+      }
+    ]
+  },
   "vectors": [
     {
       "name": "at_income_cap_eligible",
       "scheme_id": "in.example.merit-scholarship",
       "as_of": "2026-06-01",
       "inputs": {
-        "dob": "2007-01-01",
         "annual_family_income": 800000,
+        "dob": "2007-01-01",
         "enrolled": true
       },
-      "expected_outcome": "eligible"
+      "expected_outcome": "eligible",
+      "expected_missing_inputs": [],
+      "expected_rulepack_digest": "644daf2f019e9807c5a19ed3ff7dec073fdf00e99729694585660fd1bb7aa177",
+      "expected_decision_digest": "21d746a56c2d20e190d681008861db8330d0fef849c02e2d989f4617b88cc31a"
     },
     {
       "name": "one_unit_over_cap_ineligible",
       "scheme_id": "in.example.merit-scholarship",
       "as_of": "2026-06-01",
       "inputs": {
-        "dob": "2007-01-01",
         "annual_family_income": 800001,
+        "dob": "2007-01-01",
         "enrolled": true
       },
-      "expected_outcome": "ineligible"
+      "expected_outcome": "ineligible",
+      "expected_missing_inputs": [],
+      "expected_rulepack_digest": "644daf2f019e9807c5a19ed3ff7dec073fdf00e99729694585660fd1bb7aa177",
+      "expected_decision_digest": "c81a64a0bee9e451c68ef7706a0e8aeb5d69e93cead140f9e933066723ca74c1"
     },
     {
       "name": "missing_enrolled_needs_info",
       "scheme_id": "in.example.merit-scholarship",
       "as_of": "2026-06-01",
       "inputs": {
-        "dob": "2007-01-01",
-        "annual_family_income": 500000
+        "annual_family_income": 500000,
+        "dob": "2007-01-01"
       },
-      "expected_outcome": "needs_info"
+      "expected_outcome": "needs_info",
+      "expected_missing_inputs": [
+        "enrolled"
+      ],
+      "expected_rulepack_digest": "644daf2f019e9807c5a19ed3ff7dec073fdf00e99729694585660fd1bb7aa177",
+      "expected_decision_digest": "b60103f7caf9b45c9c4483c39cb564c05769ac421ef59be381cd63dc8265bce8"
     },
     {
       "name": "before_effective_date_not_in_force",
       "scheme_id": "in.example.merit-scholarship",
       "as_of": "2026-03-31",
       "inputs": {
-        "dob": "2007-01-01",
         "annual_family_income": 500000,
+        "dob": "2007-01-01",
         "enrolled": true
       },
-      "expected_outcome": "not_in_force"
+      "expected_outcome": "not_in_force",
+      "expected_missing_inputs": [],
+      "expected_rulepack_digest": "644daf2f019e9807c5a19ed3ff7dec073fdf00e99729694585660fd1bb7aa177",
+      "expected_decision_digest": "49e9ff4cfa1815d754ee07e11e9aa4759bdce1bb48572ea50e10c5a001678025"
     }
   ]
 }

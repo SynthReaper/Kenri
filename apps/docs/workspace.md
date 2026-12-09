@@ -5,14 +5,15 @@ Kenri uses **Supabase Postgres and Auth** for the contributor workspace. GitHub 
 | Role | Work |
 | --- | --- |
 | Member | Save programs privately, edit a display name, and opt in to contribute. New accounts start here. |
-| Contributor | Manage a display name and private saved programs. Claim an imported source or create a draft, submit official evidence, and revise returned work. |
+| Contributor | Manage a display name and private saved programs. Claim an imported source or create a draft (single form, bulk CSV/JSON, URL extractor, or browser-memory BYOK AI), attach interactive eligibility rules, and submit official evidence. |
+| Moderator | Triage submitted listings, approve or request changes, and withdraw outdated listings. |
 | Reviewer | Inspect submitted records, add an evidence note, request changes or approve another person's submission. |
-| Admin | Assign reviewer and contributor roles, publish independently approved listings, withdraw published listings and inspect review history. |
+| Admin | Assign moderator, reviewer, and contributor roles, publish independently approved listings, withdraw published listings and inspect review history. |
 | Master admin | Manage administrator access, see the role-change audit, and perform all editorial admin actions. |
 
 Choose **Save for later** in the directory or on a program page. After signing in, confirm the selected program under **Saved programs**. Postgres limits each saved list to its owner. Workspace requests use HTTPS. The server reads the saved program identifiers needed for account sync and the editorial material needed for review. Eligibility answers stay in the browser.
 
-A publication transaction writes the public listing and its audit event together. The static website loads reviewed listings from an anonymous read-only endpoint, so catalog publication does not require rebuilding the site. Entries published from the workspace link to official guidance. Executable eligibility rules continue through the rulepack review and build process.
+A publication transaction writes the public listing and its audit event together. The static website loads reviewed listings from an anonymous read-only endpoint (`workspace_live_programs`), so catalog publication does not require rebuilding the site. Entries published from the workspace link to official guidance, and interactive `rulepack_spec` rules authored in `/workspace` evaluate locally in `kenri.wasm` on `/programs/detail`. Repo-checked-in YAML rulepacks continue through the [rulepack review process](../../docs/rulepack-authoring.md).
 
 If publication fails because another listing already uses the source, an independent reviewer can request changes on the approved proposal. The author can correct the draft and submit it for fresh review. The existing public listing remains available.
 
@@ -66,4 +67,4 @@ Verify the workflow with four test accounts:
 
 A Vercel rollback restores the prior UI. Published listings are database records, so an incorrect listing needs the **Withdraw listing** action to remove it from public reads. The audit trail and submission remain in Postgres. For a schema incident, roll forward with a correcting migration instead of replaying a destructive migration.
 
-Executable eligibility rules go through repository review. The workspace currently imports one GOV.UK source feed and requires initial master admin assignment in the Supabase console. Additional source adapters, automatic policy-change detection, and authenticated hosted acceptance runs are tracked in [the Kenri roadmap issue](https://github.com/SynthReaper/Kenri/issues/113).
+Repo-checked-in YAML rulepacks go through repository review, while `/workspace` supports global URL metadata extraction, bulk CSV/JSON import (up to 200 items per transaction), and browser-memory BYOK AI drafting alongside the optional GOV.UK staging feed. Planned source adapters, automated freshness monitoring, and authenticated hosted acceptance runs are tracked in [ROADMAP.md](../../ROADMAP.md) and [GitHub Issues](https://github.com/SynthReaper/Kenri/issues).

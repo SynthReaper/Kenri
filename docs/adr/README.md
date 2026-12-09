@@ -13,7 +13,8 @@ ADRs record the constraints, trade-offs and decision that shaped Kenri. An accep
 | [0007](0007-data-handling-tiers.md) | Define privacy boundaries for browser and optional services |
 | [0008](0008-signed-bundle-distribution.md) | Verify distributed rulepacks against a publisher trust root |
 | [0009](0009-wocs-operating-policy.md) | Keep issue assignment, scoring and review policy auditable |
-| [0010](0010-licensing-apache2-ccby4-dco.md) | License code and rulepack data separately and use DCO sign-off |
+| [0010](0010-licensing-apache2-ccby4-dco.md) | License code and rulepack data separately |
+| [0011](0011-dynamic-cloud-directory-and-byok-ai.md) | Serve global schemes dynamically from Supabase with moderator and browser-memory BYOK AI |
 
 ## Record a decision
 

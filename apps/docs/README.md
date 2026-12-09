@@ -28,7 +28,7 @@ Open [localhost:4173](http://localhost:4173). Serving over HTTP gives the browse
 | `kenri.wasm` | Engine compiled from [the Go WASM entry point](../../packages/engine/cmd/wasm/main.go) |
 | `kenri-wasm-runtime.js` | Runtime shim copied from the same Go installation used for the binary |
 | `checks.json` | Selected rulepacks and their review dates, exported by the [asset builder](../../scripts/build-web-assets.mjs) |
-| `programs/<slug>/index.html` | Individual program pages that can be linked directly |
+| `programs/detail/index.html` | Dynamic program detail and local Go WASM checker route (`/programs/detail?id=...`) |
 | `sw.js` | Migration worker for browsers that still have the original cache-first worker installed |
 
 ## Deploy over HTTPS
@@ -44,7 +44,7 @@ The [Vercel workflow](../../.github/workflows/deploy-vercel.yml) runs from `main
 3. Change the age to 74 and submit again. The result should show the age boundary and the official next step should remain available.
 4. Enter 80, answer **No** for the applicant and leave the partner answer blank. The result should ask about the partner. **Clear answers** should remove inputs and the result.
 5. With the Network panel open, confirm that submitting sends no requests. Repeat on a narrow viewport and with keyboard navigation.
-6. Open Help to Save or the Canadian Dental Care Plan check. Confirm the questions and official links match the selected program and that none of the previous answers appear.
+6. Open another published program with an attached check on `/programs/detail?id=...`. Confirm the questions and official links match the selected program and that none of the previous answers appear.
 
 ## Update directory content
 

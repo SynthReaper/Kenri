@@ -29,3 +29,131 @@ test("published directory resumes at the last row even if an earlier row is with
   assert.equal(listings.at(-1).id, rows.at(-1).id);
   assert.equal(new Set(listings.map(({ id }) => id)).size, 101);
 });
+test("catalog search maps filters and cursor to RPC parameters", async () => {
+  const { buildProgramSearchParams } =
+    await import("../src/lib/cloud-programs.ts");
+
+  const cursor = {
+    id: "00000000-0000-4000-8000-000000000001",
+    published_at: "2026-12-08T00:00:00Z",
+  };
+
+  assert.deepEqual(
+    buildProgramSearchParams({
+      query: " scholarship ",
+      region: "India",
+      category: "Education",
+      hasCheck: true,
+      limit: 9,
+      cursor,
+    }),
+    {
+      query_input: "scholarship",
+      region_input: "India",
+      category_input: "Education",
+      has_check: true,
+      page_limit: 9,
+      cursor_published_at: cursor.published_at,
+      cursor_id: cursor.id,
+    },
+  );
+});
+test("catalog search bounds requested page sizes", async () => {
+  const { buildProgramSearchParams } =
+    await import("../src/lib/cloud-programs.ts");
+
+  assert.equal(
+    buildProgramSearchParams().page_limit,
+    9,
+  );
+
+  assert.equal(
+    buildProgramSearchParams({ limit: 1000 }).page_limit,
+    100,
+  );
+
+  assert.equal(
+    buildProgramSearchParams({ limit: -5 }).page_limit,
+    1,
+  );
+});
+test("catalog search requests a single server-side page", async (context) => {
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY =
+    "sb_publishable_fixture";
+
+  const { searchLivePrograms } =
+    await import("../src/lib/cloud-programs.ts");
+
+  const controller = new AbortController();
+
+  const fixture = {
+    programs: [],
+    total_count: 0,
+    catalog_count: 10000,
+    facets: {
+      regions: ["India", "Canada"],
+      categories: ["Education", "Housing"],
+    },
+    has_more: false,
+    next_cursor: null,
+  };
+
+  const requests = context.mock.method(
+    globalThis,
+    "fetch",
+    async (input, options) => {
+      assert.equal(
+        input,
+        "/workspace-api/rest/v1/rpc/search_live_programs",
+      );
+
+      assert.equal(options.method, "POST");
+      assert.equal(options.cache, "no-store");
+      assert.equal(options.signal, controller.signal);
+
+      assert.equal(
+        options.headers.apikey,
+        "sb_publishable_fixture",
+      );
+
+      const body = JSON.parse(options.body);
+
+      assert.equal(body.query_input, "scholarship");
+      assert.equal(body.region_input, "India");
+      assert.equal(body.page_limit, 9);
+      assert.equal(body.cursor_id, null);
+
+      return Response.json(fixture);
+    },
+  );
+
+  const result = await searchLivePrograms(
+    {
+      query: "scholarship",
+      region: "India",
+      limit: 9,
+    },
+    controller.signal,
+  );
+
+  assert.deepEqual(result, fixture);
+  assert.equal(requests.mock.callCount(), 1);
+});
+test("catalog search rejects malformed RPC responses", async (context) => {
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY =
+    "sb_publishable_fixture";
+
+  const { searchLivePrograms } =
+    await import("../src/lib/cloud-programs.ts");
+
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async () => Response.json({ programs: null }),
+  );
+
+  await assert.rejects(
+    searchLivePrograms(),
+    /Unexpected catalog response/,
+  );
+});

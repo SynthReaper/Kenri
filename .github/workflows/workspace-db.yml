@@ -33,3 +33,5 @@ jobs:
             psql -X --single-transaction -v ON_ERROR_STOP=1 -f "$file"
           done
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/workspace.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/workspace.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/directory-search.sql

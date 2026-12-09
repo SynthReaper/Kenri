@@ -6,7 +6,7 @@
 | A reproducible portal, CLI, engine or API bug | [Bug issue](https://github.com/SynthReaper/Kenri/issues/new/choose) |
 | A rule that differs from an official source | A scheme-bug issue with the rulepack version, relevant clause and synthetic answers. [Issue forms](https://github.com/SynthReaper/Kenri/issues/new/choose) |
 | A proposal to cover a new scheme | A rulepack request with the jurisdiction, issuing authority and the source. [Authoring guide](docs/rulepack-authoring.md) |
-| Personal application help | The issuing authority named in the preview. For the current scheme, use [TV Licensing](https://www.tvlicensing.co.uk/check-if-you-need-one/for-your-home/aged-74-and-over-aud3). |
+| Personal application help | The official issuing authority linked on each program's `/programs/detail` page. |
 | Suspected privacy or security weakness | [Private security reporting](SECURITY.md) |
 | Conduct or moderation issue | [Code of Conduct](CODE_OF_CONDUCT.md) |
 | Assignment, mentoring or event credit | [WOCS participant guide](docs/wocs/README.md) and [reporting routes](docs/wocs/REPORTING.md) |

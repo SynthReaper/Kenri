@@ -22,4 +22,4 @@ Authors must respect source terms, cite official documents and keep attribution 
 
 ## Implementation and verification
 
-The [contributor guide](../../CONTRIBUTING.md#sign-off-every-commit-dco) explains the sign-off process. The [DCO workflow](../../.github/workflows/dco.yml) checks PR commits. [CITATION.cff](../../CITATION.cff) describes how to cite the project.
+The [contributor guide](../../CONTRIBUTING.md#sign-off-every-commit-dco) describes attribution expectations. [CITATION.cff](../../CITATION.cff) describes how to cite the project.

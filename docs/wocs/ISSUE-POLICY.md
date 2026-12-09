@@ -10,7 +10,7 @@ Star `SynthReaper/Kenri` first, then comment `/claim` on an unassigned issue to 
 
 ## Keeping work moving
 
-Post a progress note if you are blocked or need more time. If the work grows, agree on a smaller deliverable or update the acceptance criteria before expanding it. The scheduled reminder may flag an assigned issue after seven days of inactivity. After three more days, a maintainer reviews the situation and can make it available again.
+Post a progress note if you are blocked or need more time. If the work grows, agree on a smaller deliverable or update the acceptance criteria before expanding it. The scheduled reminder flags an assigned issue with `status/stale` after **7 days** of inactivity. After **10 days** without a linked PR, automated `/claim` assignments are automatically unassigned to keep the WOCS pool open (manual maintainer assignments are preserved).
 
 To hand off an issue, explain what you checked and where someone else can resume. A draft PR or a concise issue update can preserve work in progress. Avoid posting private data in handoff notes.
 

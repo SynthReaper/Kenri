@@ -18,12 +18,32 @@ type TestCase struct {
 	Expect string
 }
 
+// SourceMetadata holds the provenance of an upstream source.
+type SourceMetadata struct {
+	ID             string
+	Title          string
+	URL            string
+	SnapshotSHA256 string
+	Retrieved      string
+}
+
 // Document holds a parsed rulepack and its embedded tests.
 type Document struct {
 	Path      string
 	Rulepack  engine.Rulepack
 	ReviewDue string
+	ReviewBy  string
+	Sources   []SourceMetadata
 	Tests     []TestCase
+}
+
+// ReviewDeadline returns the review date from the rulepack metadata.
+func (d *Document) ReviewDeadline() string {
+	if d.ReviewBy != "" {
+		return d.ReviewBy
+	}
+
+	return d.ReviewDue
 }
 
 // FindRulepacks walks root for versioned rulepack YAML files (excluding scheme.yaml).
@@ -80,7 +100,10 @@ func Load(path string) (*Document, error) {
 				doc.Rulepack.Authority = unquote(v)
 			case "review_due":
 				doc.ReviewDue = unquote(v)
-			case "effective", "sources", "inputs", "parameters", "derived", "criteria", "tests":
+
+			case "review_by":
+				doc.ReviewBy = unquote(v)
+			case "effective", "sources", "provenance", "inputs", "parameters", "derived", "criteria", "tests":
 				section = k
 			default:
 				section = ""
@@ -89,6 +112,12 @@ func Load(path string) (*Document, error) {
 		}
 
 		switch section {
+		case "provenance":
+			k, v := splitKV(trimmed)
+
+			if indent == 2 && k == "review_by" {
+				doc.ReviewBy = unquote(v)
+			}
 		case "effective":
 			k, v := splitKV(trimmed)
 			if k == "from" {
@@ -96,6 +125,38 @@ func Load(path string) (*Document, error) {
 			} else if k == "to" && v != "null" && v != "" {
 				s := unquote(v)
 				doc.Rulepack.Effective.To = &s
+			}
+		case "sources":
+			if indent == 2 && strings.HasPrefix(trimmed, "- ") {
+				doc.Sources = append(
+					doc.Sources,
+					SourceMetadata{},
+				)
+			}
+
+			if len(doc.Sources) > 0 {
+				cur := &doc.Sources[len(doc.Sources)-1]
+
+				k, v := splitKV(
+					strings.TrimPrefix(trimmed, "- "),
+				)
+
+				switch k {
+				case "id":
+					cur.ID = unquote(v)
+
+				case "title":
+					cur.Title = unquote(v)
+
+				case "url":
+					cur.URL = unquote(v)
+
+				case "snapshot_sha256":
+					cur.SnapshotSHA256 = unquote(v)
+
+				case "retrieved":
+					cur.Retrieved = unquote(v)
+				}
 			}
 		case "inputs":
 			if strings.HasPrefix(trimmed, "- ") {

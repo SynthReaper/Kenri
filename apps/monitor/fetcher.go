@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -82,7 +83,10 @@ func (f *Fetcher) validateURL(u *url.URL) error {
 	return nil
 }
 
-// FetchDigest fetches an allowlisted URL and returns its normalized SHA-256 digest.
+// FetchDigest fetches an allowlisted URL and returns a SHA-256 digest.
+// HTML responses are normalized before hashing.
+// Non-HTML responses are hashed as raw bytes.
+
 func (f *Fetcher) FetchDigest(ctx context.Context, rawURL string) (string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -104,10 +108,29 @@ func (f *Fetcher) FetchDigest(ctx context.Context, rawURL string) (string, error
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("unexpected HTTP status %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes))
+	body, err := io.ReadAll(
+		io.LimitReader(resp.Body, MaxResponseBytes+1),
+	)
 	if err != nil {
 		return "", err
 	}
+
+	if len(body) > MaxResponseBytes {
+		return "", fmt.Errorf(
+			"source response exceeds %d bytes",
+			MaxResponseBytes,
+		)
+	}
+
+	contentType, _, _ := mime.ParseMediaType(
+		resp.Header.Get("Content-Type"),
+	)
+
+	if contentType == "text/html" ||
+		contentType == "application/xhtml+xml" {
+		return NormalizeAndHash(string(body)), nil
+	}
+
 	sum := sha256.Sum256(body)
 	return hex.EncodeToString(sum[:]), nil
 }

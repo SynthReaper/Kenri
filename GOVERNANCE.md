@@ -33,7 +33,7 @@ AI-assisted drafting follows the same requirements. Set a review date independen
 ## Merge rules on main
 
 - Open a PR from a fork and include the linked issue. The maintainer reviews the latest commit.
-- Require the verification job from [verify-all](.github/workflows/verify-all.yml), the [DCO job](.github/workflows/dco.yml) and the [WOCS guard status](.github/workflows/wocs-guard.yml). Confirm the displayed check names when setting GitHub rules.
+- Require the verification job from [verify-all](.github/workflows/verify-all.yml) and the [WOCS guard status](.github/workflows/wocs-guard.yml). Confirm the displayed check names when setting GitHub rules.
 - Require at least one maintainer approval and the applicable [CODEOWNERS](.github/CODEOWNERS) review. Dismiss previous approvals when a new commit is pushed.
 - Use a manual squash merge and linear history. Direct pushes, force pushes and auto-merge are excluded from the policy, including for administrators.
 
