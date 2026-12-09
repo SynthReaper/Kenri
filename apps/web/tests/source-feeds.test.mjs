@@ -36,6 +36,44 @@ test("parses RSS items and Atom entries", () => {
   assert.throws(() => parseRssFeed("<html></html>"));
 });
 
+test("RSS parser strips markup and decodes XML entities only once", () => {
+  const xml = `<rss><channel><item>
+    <title>Research &amp; Development</title>
+    <description><![CDATA[<b>Official</b> &amp; verified]]></description>
+    <link>https://canada.ca/data?a=1&amp;b=2</link>
+  </item></channel></rss>`;
+
+  const [record] = parseRssFeed(xml);
+
+  assert.equal(record.title, "Research & Development");
+  assert.equal(record.description, "Official & verified");
+  assert.equal(record.link, "https://canada.ca/data?a=1&b=2");
+});
+
+test("RSS parser does not turn double-encoded markup into HTML", () => {
+  const xml = "<rss><channel><item>" +
+    "<title>Safe &amp;lt;script&amp;gt; text</title>" +
+    "<description>Before &lt;script&gt;alert(1)&lt;/script&gt; after</description>" +
+    "</item></channel></rss>";
+
+  const [record] = parseRssFeed(xml);
+
+  assert.equal(record.title, "Safe &lt;script&gt; text");
+  assert.equal(record.description, "Before alert(1) after");
+});
+
+test("RSS parser removes nested markup from feed fields", () => {
+  const xml = "<rss><channel><item>" +
+    "<title>News <strong>today</strong></title>" +
+    "<description>Safe <script>alert(1)</script> content</description>" +
+    "</item></channel></rss>";
+
+  const [record] = parseRssFeed(xml);
+
+  assert.equal(record.title, "News today");
+  assert.equal(record.description, "Safe alert(1) content");
+});
+
 test("normalizes records, rejects unsafe sources, and removes duplicates", () => {
   const records = [
     { title: "Family Benefit", description: "Official support for eligible Canadian families.", url: "https://canada.ca/family" },

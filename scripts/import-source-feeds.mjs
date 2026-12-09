@@ -46,22 +46,124 @@ export function parseJsonFeed(payload) {
   return records;
 }
 
+function decodeXmlEntitiesOnce(value) {
+  const entities = {
+    amp: "&",
+    lt: "<",
+    gt: ">",
+    quot: '"',
+    apos: "'",
+  };
+
+  let output = "";
+
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] !== "&") {
+      output += value[i];
+      continue;
+    }
+
+    const semicolon = value.indexOf(";", i + 1);
+    if (semicolon < 0 || semicolon - i > 12) {
+      output += "&";
+      continue;
+    }
+
+    const entity = value.slice(i + 1, semicolon);
+    let decoded = entities[entity];
+
+    if (decoded === undefined && entity[0] === "#") {
+      const hexadecimal = entity[1]?.toLowerCase() === "x";
+      const digits = entity.slice(hexadecimal ? 2 : 1);
+      const codePoint = digits && /^[0-9a-f]+$/i.test(digits)
+        ? Number.parseInt(digits, hexadecimal ? 16 : 10)
+        : NaN;
+
+      if (
+        Number.isInteger(codePoint) &&
+        codePoint > 0 &&
+        codePoint <= 0x10ffff &&
+        !(codePoint >= 0xd800 && codePoint <= 0xdfff)
+      ) {
+        decoded = String.fromCodePoint(codePoint);
+      }
+    }
+
+    output += decoded === undefined
+      ? value.slice(i, semicolon + 1)
+      : decoded;
+
+    i = semicolon;
+  }
+
+  return output;
+}
+
+function stripXmlMarkup(value) {
+  let output = "";
+  let i = 0;
+
+  while (i < value.length) {
+    if (value.startsWith("<!--", i)) {
+      const commentEnd = value.indexOf("-->", i + 4);
+      if (commentEnd < 0) break;
+      i = commentEnd + 3;
+      continue;
+    }
+
+    if (value[i] === "<") {
+      let quote = null;
+      let end = i + 1;
+
+      for (; end < value.length; end++) {
+        const char = value[end];
+
+        if (quote) {
+          if (char === quote) quote = null;
+        } else if (char === '"' || char === "'") {
+          quote = char;
+        } else if (char === ">") {
+          break;
+        }
+      }
+
+      if (end >= value.length) break;
+      i = end + 1;
+      continue;
+    }
+
+    output += value[i];
+    i++;
+  }
+
+  return output.trim();
+}
+
 export function parseRssFeed(xml) {
   if (typeof xml !== "string" || !xml.trim() || !/<(?:rss|feed)\b/i.test(xml)) {
     throw new Error("Response is not a valid RSS or Atom feed.");
   }
 
   const blocks = [...xml.matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1>/gi)];
+
   return blocks.map(([, , body]) => {
     const read = (tag) => {
-      const match = body.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i"));
-      return match?.[1]?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-        .replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-        .replace(/&quot;/g, '"').trim() ?? "";
+      const pattern = "<" + tag + "\\b[^>]*>([\\s\\S]*?)<\\/" + tag + ">";
+      const match = body.match(new RegExp(pattern, "i"));
+      if (!match) return "";
+
+      const cdata = match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+      return stripXmlMarkup(decodeXmlEntitiesOnce(cdata));
     };
-    const link = body.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>/i)?.[1] || read("link");
-    return { title: read("title"), description: read("description") || read("summary"), link };
+
+    const linkMatch = body.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>/i);
+    const link = linkMatch?.[1] || read("link");
+
+    return {
+      title: read("title"),
+      description: read("description") || read("summary"),
+      link: decodeXmlEntitiesOnce(link),
+    };
   });
 }
 

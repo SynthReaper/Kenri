@@ -262,10 +262,12 @@ export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: s
       const value = row[field];
       return value !== undefined && value !== null && typeof value === "object";
     });
+
     if (invalidScalar) {
       errors.push(`Row ${rowNumber}: field "${invalidScalar}" must be a primitive value, not an object or array.`);
       return;
     }
+
     const title = String(row.title ?? "").trim();
     const region = String(row.region ?? "").trim();
     const category = String(row.category ?? "").trim();
@@ -273,15 +275,19 @@ export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: s
     const description = String(row.description ?? "").trim();
     const source = String(row.source ?? "").trim();
     const evidence = String(row.evidence ?? "").trim() || `Official source: ${source}`;
-feat/148-multi-country-importers
-    if (title.length < 3 || region.length < 2 || category.length < 2 || authority.length < 2 || description.length < 15 || !isValidOfficialHttpsUrl(source)) {
-      errors.push(`Row ${idx + 1}: invalid or missing required fields (title, region, category, authority, description >= 15 chars, https:// source).`);
 
-    if (title.length < 3 || region.length < 2 || category.length < 2 || authority.length < 2 || description.length < 15 || !/^https:\/\//.test(source)) {
+    if (
+      title.length < 3 ||
+      region.length < 2 ||
+      category.length < 2 ||
+      authority.length < 2 ||
+      description.length < 15 ||
+      !isValidOfficialHttpsUrl(source)
+    ) {
       errors.push(`Row ${rowNumber}: invalid or missing required fields (title, region, category, authority, description >= 15 chars, https:// source).`);
-
       return;
     }
+
     valid.push({
       slug: row.slug ? String(row.slug).trim() : undefined,
       title, region, category, authority, description, source, evidence,
