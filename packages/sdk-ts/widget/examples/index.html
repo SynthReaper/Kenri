@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
+
+  <title>Kenri Widget Demo</title>
+
+  <script
+    type="module"
+    src="./kenri-check.mjs"
+  ></script>
+
+  <script
+    type="module"
+    src="./demo.mjs"
+  ></script>
+</head>
+
+<body>
+  <main>
+    <h1>Kenri standalone eligibility widget</h1>
+
+    <p>
+      A local-first eligibility checker powered
+      by Go WebAssembly.
+    </p>
+
+    <kenri-check id="eligibility-widget">
+    </kenri-check>
+
+    <p id="demo-status" role="status"></p>
+  </main>
+</body>
+</html>

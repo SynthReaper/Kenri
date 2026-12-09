@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync,   mkdirSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -41,3 +41,79 @@ runGo(["build", "-ldflags=-s -w", "-o", join(publicDir, "kenri.wasm"), "./packag
 });
 copyFileSync(runtime, join(publicDir, "kenri-wasm-runtime.js"));
 writeFileSync(join(publicDir, "checks.json"), JSON.stringify(checks));
+// Generate the standalone eligibility widget distribution.
+const widgetSourceDir = join(
+  root,
+  "packages/sdk-ts/widget",
+);
+
+const widgetOutputDir = join(
+  publicDir,
+  "widget",
+);
+
+mkdirSync(widgetOutputDir, {
+  recursive: true,
+});
+
+const widgetModules = [
+  "kenri-check.mjs",
+  "checker-core.mjs",
+  "wasm-loader.mjs",
+];
+
+for (const filename of widgetModules) {
+  copyFileSync(
+    join(widgetSourceDir, filename),
+    join(widgetOutputDir, filename),
+  );
+}
+
+// Reuse the existing compiled Go WASM binary.
+copyFileSync(
+  join(publicDir, "kenri.wasm"),
+  join(widgetOutputDir, "kenri.wasm"),
+);
+
+// Reuse the runtime matching the compiled Go version.
+copyFileSync(
+  join(publicDir, "kenri-wasm-runtime.js"),
+  join(widgetOutputDir, "kenri-wasm-runtime.js"),
+);
+
+console.log("Standalone Kenri widget assets generated.");
+// Generate a standalone example using an existing rulepack.
+const demoProgram = programs.find(
+  (program) => program.slug === "tv-licence",
+);
+
+const demoCheck = checks["tv-licence"];
+
+if (!demoProgram?.check || !demoCheck?.rulepack) {
+  throw new Error(
+    "Widget demonstration rulepack is unavailable.",
+  );
+}
+
+const demoConfig = {
+  rulepack_spec: {
+    ...demoCheck.rulepack,
+    review_due: demoCheck.review_due,
+  },
+
+  questions_spec: demoProgram.check.questions,
+
+  criteria_spec: demoProgram.check.criteria,
+};
+
+writeFileSync(
+  join(widgetOutputDir, "demo-rulepack.json"),
+  JSON.stringify(demoConfig, null, 2),
+);
+
+for (const filename of ["index.html", "demo.mjs"]) {
+  copyFileSync(
+    join(widgetSourceDir, "examples", filename),
+    join(widgetOutputDir, filename),
+  );
+}
