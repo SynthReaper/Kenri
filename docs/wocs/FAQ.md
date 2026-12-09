@@ -2,7 +2,7 @@
 
 ### Can I start before assignment?
 
-Discuss the approach on the issue first. Wait for a public assignment before implementing the work so contributors can see who is working on it. [Assignment policy](ISSUE-POLICY.md)
+Star `SynthReaper/Kenri` and comment `/claim` on an unassigned issue first (max **2 open assigned issues** at a time). Wait for assignment before implementing the work so contributors can see who is working on it. [Assignment policy](ISSUE-POLICY.md)
 
 ### Can I use AI tools?
 

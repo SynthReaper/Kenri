@@ -1,15 +1,15 @@
 # Starter backlog
 
-These are issue proposals. Before claiming work, check [open issues](https://github.com/SynthReaper/Kenri/issues) and ask a maintainer to publish or assign the corresponding issue. A usable task has an expected result, a relevant code path and a check that someone else can run.
+These are scoped issue themes for contributors. Before claiming work, check the live [open issues](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3Astatus%2Fready) tagged `status/ready`, **star** `SynthReaper/Kenri`, and comment `/claim` on an unassigned issue (max **2 open assigned issues** per contributor).
 
 | Proposal | Entry point | Acceptance check | Difficulty |
 | --- | --- | --- | --- |
-| Add a both-answers-unknown fixture | [TV Licensing rulepack](../../rulepacks/uk/tv-licensing/over-75/0.1.0.yaml) | A synthetic 75-year-old with both credit answers absent returns `needs_info`. | Beginner |
-| Add a case for the final effective day | [Engine conformance tests](../../packages/engine/conformance_test.go) | A fixture with a specified end date evaluates on that date and returns `not_in_force` the following day. | Beginner |
-| Verify keyboard and mobile behavior | [Portal source](../../apps/web/src/app/page.tsx) | A keyboard-only user can submit, clear and reach guidance at a narrow viewport. Findings include reproduction details. | Intermediate |
-| Automate a complete browser smoke test | [Web tests](../../apps/web/tests) | An exported site passes age boundary, partial answer and zero-network-submit checks in a browser. | Intermediate |
-| Review the TV Licensing source mapping | [Rulepack guide](../rulepack-authoring.md) | A PR records scope, independent source evidence, tested boundaries and remaining uncertainty. | Intermediate |
-| Report upcoming rule reviews | [Rulepack loader](../../tools/internal/rpfile) | A dated report identifies affected IDs, versions and review dates for a maintainer. | Intermediate |
-| Prototype publisher-key pinning | [Distribution ADR](../adr/0008-signed-bundle-distribution.md) | An integration check rejects modified payloads and keys outside the configured trust set. | Advanced |
+| Author a regional public-benefit rulepack | [Rulepacks corpus](../../rulepacks) | `go run ./tools/rulepack-lint` and `go run ./tools/rulepack-test --mutate` pass with official citations and boundary fixtures. | Beginner (`level 1`) |
+| Add locale translations (`hi`, `es`, `bn`, `ta`) | [Web i18n](../../apps/web/src/i18n) | `node scripts/check-i18n.mjs` passes with zero missing keys across directory, workspace, and outcome strings. | Beginner (`level 1`) |
+| Add CSV/JSON bulk template & row validation | [Workspace tools](../../apps/web/src/app/workspace/workspace-tools.tsx) | Sample templates download cleanly and invalid rows report line-level errors before submission. | Beginner (`level 1`) |
+| Extend `/programs/detail` date & money inputs | [Eligibility check](../../apps/web/src/app/programs/detail/eligibility-check.tsx) | `date` and `money` inputs evaluate deterministically in `kenri.wasm` with zero network requests. | Intermediate (`level 2`) |
+| Add multi-country source importers | [Import scripts](../../scripts) | Adapter normalizes official metadata into `workspace_imports` without duplicate records. | Intermediate (`level 2`) |
+| Connect `apps/monitor` source-diff alerts | [Source monitor](../../apps/monitor) | Stale `review_by` dates or changed official source pages flag live listings for moderator review. | Advanced (`level 3`) |
+| Package `kenri.wasm` as an embeddable widget | [TypeScript SDK](../../packages/sdk-ts) | External static page embeds the checker and evaluates locally with zero tracking or network exfiltration. | Advanced (`level 3`) |
 
-Maintainers can use the [labeling rubric](LABELING.md) to translate the suggested level into issue metadata. Update acceptance criteria on the published issue when the proposal changes.
+Maintainers use the [labeling rubric](LABELING.md) and [roadmap](../../ROADMAP.md) to keep `status/ready` issues aligned with active milestones.
