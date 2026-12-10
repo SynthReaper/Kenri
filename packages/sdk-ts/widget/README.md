@@ -46,9 +46,10 @@ await customElements.whenDefined("kenri-check");
 const widget = document.querySelector("#eligibility");
 
 widget.config = {
-  rulepack_spec: rulepack,
+  rulepack_spec: publishedCheck.rulepack,
+  review_due: publishedCheck.review_due,
   questions_spec: questions,
-  criteria_spec: criteria
+  criteria_spec: criteria,
 };
 ```
 
