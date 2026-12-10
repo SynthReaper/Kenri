@@ -138,21 +138,34 @@ func WrapWithMiddleware(
 				status:         http.StatusOK,
 			}
 
+			completed := false
+
 			if m != nil {
 				m.TotalRequests.Add(1)
 			}
 
-			// Log all responses, including rate-limited ones.
 			defer func() {
 				if logWriter == nil {
 					return
 				}
 
+				status := recorder.status
+
+				// A handler that aborted before committing
+				// a response has no actual HTTP status.
+				if !completed && !recorder.wroteHeader {
+					status = 0
+				}
+
 				line := LogLine(
 					logRoute(r),
-					recorder.status,
+					status,
 					time.Since(start),
 				)
+
+				if !completed {
+					line += " outcome=aborted"
+				}
 
 				logMu.Lock()
 				defer logMu.Unlock()
@@ -165,8 +178,6 @@ func WrapWithMiddleware(
 					m.RateLimited.Add(1)
 				}
 
-				// Upper bound on the time until the
-				// current request window expires.
 				seconds := rl.window / time.Second
 
 				if rl.window%time.Second != 0 {
@@ -185,10 +196,13 @@ func WrapWithMiddleware(
 					"too many requests",
 				)
 
+				completed = true
 				return
 			}
 
 			next.ServeHTTP(recorder, r)
+
+			completed = true
 		},
 	)
 }

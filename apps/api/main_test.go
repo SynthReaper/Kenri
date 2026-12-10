@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -405,5 +406,254 @@ func TestPacketEndpoint(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+func TestScreenRejectsInputOverrides(t *testing.T) {
+	mux := NewMux("../../rulepacks")
+
+	cases := []struct {
+		name  string
+		extra map[string]any
+	}{
+		{
+			name: "ordinary inputs",
+		},
+		{
+			name: "derived age override",
+			extra: map[string]any{
+				"age": 99,
+			},
+		},
+		{
+			name: "reserved date override",
+			extra: map[string]any{
+				"as_of": "2040-12-10",
+			},
+		},
+		{
+			name: "combined overrides",
+			extra: map[string]any{
+				"age":   99,
+				"as_of": "2040-12-10",
+			},
+		},
+	}
+
+	var baselineDigest string
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			inputs := map[string]any{
+				"dob":                  "2015-01-01",
+				"annual_family_income": 500000,
+				"enrolled":             true,
+			}
+
+			for key, value := range tc.extra {
+				inputs[key] = value
+			}
+
+			payload, err := json.Marshal(
+				map[string]any{
+					"jurisdiction": "IN",
+					"as_of":        "2026-12-10",
+					"inputs":       inputs,
+				},
+			)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			req := httptest.NewRequest(
+				http.MethodPost,
+				"/v1/screen",
+				bytes.NewReader(payload),
+			)
+
+			rec := httptest.NewRecorder()
+
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf(
+					"expected 200, got %d: %s",
+					rec.Code,
+					rec.Body.String(),
+				)
+			}
+
+			var response struct {
+				Data []engine.Decision `json:"data"`
+			}
+
+			if err := json.Unmarshal(
+				rec.Body.Bytes(),
+				&response,
+			); err != nil {
+				t.Fatal(err)
+			}
+
+			found := false
+
+			for _, decision := range response.Data {
+				if decision.SchemeID !=
+					"in.example.merit-scholarship" {
+					continue
+				}
+
+				found = true
+
+				if decision.Outcome != engine.OutcomeIneligible {
+					t.Errorf(
+						"expected ineligible, got %s",
+						decision.Outcome,
+					)
+				}
+
+				if decision.AsOf != "2026-12-10" {
+					t.Errorf(
+						"unexpected evaluation date: %s",
+						decision.AsOf,
+					)
+				}
+
+				if tc.extra == nil {
+					baselineDigest = decision.DecisionDigest
+				} else if decision.DecisionDigest != baselineDigest {
+					t.Error(
+						"undeclared inputs changed the decision digest",
+					)
+				}
+			}
+
+			if !found {
+				t.Fatal("merit scholarship decision missing")
+			}
+		})
+	}
+}
+func TestScreenNormalizesExplicitJurisdiction(t *testing.T) {
+	mux := NewMux("../../rulepacks")
+
+	body := `{
+        "jurisdiction": "in",
+        "as_of": "2026-12-10",
+        "inputs": {
+            "enrolled": true
+        },
+        "rulepacks": [
+            {
+                "schema_version": 1,
+                "id": "in.example.test",
+                "version": "0.1.0",
+                "status": "draft",
+                "jurisdiction": "in",
+                "authority": "Example",
+                "effective": {
+                    "from": "2026-01-01"
+                },
+                "inputs": [
+                    {
+                        "id": "enrolled",
+                        "type": "bool"
+                    }
+                ],
+                "criteria": [
+                    {
+                        "id": "enrolled",
+                        "kind": "require",
+                        "when": "enrolled",
+                        "source": "example",
+                        "clause": "1"
+                    }
+                ]
+            }
+        ]
+    }`
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/screen",
+		strings.NewReader(body),
+	)
+
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf(
+			"expected 200, got %d: %s",
+			rec.Code,
+			rec.Body.String(),
+		)
+	}
+
+	var response struct {
+		Data []engine.Decision `json:"data"`
+	}
+
+	if err := json.Unmarshal(
+		rec.Body.Bytes(),
+		&response,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(response.Data) != 1 {
+		t.Fatalf(
+			"expected one decision, got %d",
+			len(response.Data),
+		)
+	}
+
+	if response.Data[0].Outcome != engine.OutcomeEligible {
+		t.Errorf(
+			"expected eligible, got %s",
+			response.Data[0].Outcome,
+		)
+	}
+}
+func TestSchemesPaginationDoesNotOverflow(t *testing.T) {
+	mux := NewMux("../../rulepacks")
+
+	maxInt := int(^uint(0) >> 1)
+
+	path := "/v1/schemes?page=" +
+		strconv.Itoa(maxInt) +
+		"&per_page=20"
+
+	req := httptest.NewRequest(
+		http.MethodGet,
+		path,
+		nil,
+	)
+
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf(
+			"expected 200, got %d: %s",
+			rec.Code,
+			rec.Body.String(),
+		)
+	}
+
+	var response struct {
+		Data []SchemeEntry `json:"data"`
+	}
+
+	if err := json.Unmarshal(
+		rec.Body.Bytes(),
+		&response,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if response.Data == nil || len(response.Data) != 0 {
+		t.Fatal("expected an empty JSON array")
 	}
 }

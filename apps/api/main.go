@@ -219,13 +219,20 @@ func NewMux(catalogRoot ...string) http.Handler {
 		}
 
 		total := len(filtered)
-		start := (page - 1) * perPage
-		if start > total {
-			start = total
+
+		// Clamp the page offset before multiplication
+		// to prevent integer overflow.
+		start := total
+
+		if page-1 <= total/perPage {
+			start = (page - 1) * perPage
 		}
-		end := start + perPage
-		if end > total {
-			end = total
+
+		// Calculate the end without overflowing.
+		end := total
+
+		if perPage <= total-start {
+			end = start + perPage
 		}
 		totalPages := (total + perPage - 1) / perPage
 		if totalPages == 0 {

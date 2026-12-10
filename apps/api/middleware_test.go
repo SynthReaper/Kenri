@@ -361,3 +361,114 @@ func TestMiddlewareConcurrentLogging(t *testing.T) {
 		}
 	}
 }
+func TestMiddlewareLogsAbortedRequests(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		want   string
+	}{
+		{
+			name:   "panic before response",
+			status: 0,
+			want:   "status=0 ",
+		},
+		{
+			name:   "panic after response",
+			status: http.StatusAccepted,
+			want:   "status=202 ",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+
+			handler := WrapWithMiddleware(
+				http.HandlerFunc(
+					func(w http.ResponseWriter, r *http.Request) {
+						if tc.status != 0 {
+							w.WriteHeader(tc.status)
+						}
+
+						panic("test panic")
+					},
+				),
+				nil,
+				&Metrics{},
+				&logs,
+			)
+
+			req := httptest.NewRequest(
+				http.MethodGet,
+				"/v1/schemes",
+				nil,
+			)
+
+			rec := httptest.NewRecorder()
+
+			func() {
+				defer func() {
+					if recover() == nil {
+						t.Error("expected handler panic to propagate")
+					}
+				}()
+
+				handler.ServeHTTP(rec, req)
+			}()
+
+			output := logs.String()
+
+			if !strings.Contains(output, tc.want) {
+				t.Errorf(
+					"unexpected logged status: %s",
+					output,
+				)
+			}
+
+			if !strings.Contains(output, "outcome=aborted") {
+				t.Errorf(
+					"aborted outcome missing: %s",
+					output,
+				)
+			}
+
+			if strings.Contains(output, "test panic") {
+				t.Error("panic details must not appear in structured logs")
+			}
+		})
+	}
+}
+func TestMiddlewareLogsImplicitSuccess(t *testing.T) {
+	var logs bytes.Buffer
+
+	handler := WrapWithMiddleware(
+		http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				// Normal completion without an explicit status.
+			},
+		),
+		nil,
+		&Metrics{},
+		&logs,
+	)
+
+	req := httptest.NewRequest(
+		http.MethodGet,
+		"/v1/schemes",
+		nil,
+	)
+
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	output := logs.String()
+
+	if !strings.Contains(output, "status=200 ") {
+		t.Errorf("expected implicit 200: %s", output)
+	}
+
+	if strings.Contains(output, "outcome=aborted") {
+		t.Error("normal completion must not be marked aborted")
+	}
+}
