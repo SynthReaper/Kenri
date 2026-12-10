@@ -2,14 +2,18 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SynthReaper/Kenri/packages/engine"
+	"github.com/SynthReaper/Kenri/packages/engine/rpfile"
 )
 
 const maxBodyBytes = 1 << 20 // 1 MB
@@ -29,9 +33,17 @@ type evaluateRequest struct {
 }
 
 type screenRequest struct {
-	Rulepacks []engine.Rulepack `json:"rulepacks"`
-	Inputs    engine.Inputs     `json:"inputs"`
-	AsOf      string            `json:"as_of"`
+	Jurisdiction string            `json:"jurisdiction,omitempty"`
+	Rulepacks    []engine.Rulepack `json:"rulepacks,omitempty"`
+	Inputs       engine.Inputs     `json:"inputs"`
+	AsOf         string            `json:"as_of"`
+}
+type packetRequest struct {
+	SchemeID string        `json:"scheme_id"`
+	Version  string        `json:"version"`
+	Inputs   engine.Inputs `json:"inputs"`
+	AsOf     string        `json:"as_of"`
+	Consent  bool          `json:"consent"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
@@ -113,6 +125,49 @@ func loadCatalog(root string) []SchemeEntry {
 	return out
 }
 
+// loadSchemeIndex loads the repository rulepacks
+// once and builds a read-only screening index.
+func loadSchemeIndex(root string) (*engine.SchemeIndex, error) {
+	files, err := rpfile.FindRulepacks(root)
+
+	if err != nil {
+		return nil, fmt.Errorf(
+			"find catalog rulepacks: %w", err,
+		)
+	}
+
+	if len(files) == 0 {
+		return nil, fmt.Errorf(
+			"no rulepacks found in catalog",
+		)
+	}
+
+	sort.Strings(files)
+
+	rulepacks := make(
+		[]*engine.Rulepack,
+		0,
+		len(files),
+	)
+
+	for _, path := range files {
+		doc, err := rpfile.Load(path)
+
+		if err != nil {
+			return nil, fmt.Errorf(
+				"load catalog rulepack: %w", err,
+			)
+		}
+
+		rulepacks = append(
+			rulepacks,
+			&doc.Rulepack,
+		)
+	}
+
+	return engine.BuildSchemeIndex(rulepacks), nil
+}
+
 // NewMux returns the stateless Tier 1 HTTP handler (zero request-body logging).
 func NewMux(catalogRoot ...string) http.Handler {
 	root := "../../rulepacks"
@@ -120,6 +175,9 @@ func NewMux(catalogRoot ...string) http.Handler {
 		root = catalogRoot[0]
 	}
 	catalog := loadCatalog(root)
+
+	schemeIndex, indexErr := loadSchemeIndex(root)
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /v1/schemes", func(w http.ResponseWriter, r *http.Request) {
@@ -224,35 +282,219 @@ func NewMux(catalogRoot ...string) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{"data": dec})
 	})
 
-	mux.HandleFunc("POST /v1/screen", func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-		var req screenRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_json", "malformed request body")
-			return
-		}
-		decisions := make([]engine.Decision, 0, len(req.Rulepacks))
-		for i := range req.Rulepacks {
-			dec, err := engine.Evaluate(&req.Rulepacks[i], req.Inputs, req.AsOf, engine.Options{IncludeHints: true})
-			if err != nil {
-				writeError(w, http.StatusUnprocessableEntity, "evaluation_error", err.Error())
+	mux.HandleFunc(
+		"POST /v1/screen",
+		func(w http.ResponseWriter, r *http.Request) {
+			r.Body = http.MaxBytesReader(
+				w,
+				r.Body,
+				maxBodyBytes,
+			)
+
+			var req screenRequest
+
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				writeError(
+					w,
+					http.StatusBadRequest,
+					"invalid_json",
+					"malformed request body",
+				)
 				return
 			}
-			decisions = append(decisions, dec)
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"data": decisions})
-	})
 
+			if _, err := time.Parse(
+				"2006-01-02",
+				req.AsOf,
+			); err != nil {
+				writeError(
+					w,
+					http.StatusUnprocessableEntity,
+					"invalid_as_of",
+					"as_of must be a valid YYYY-MM-DD date",
+				)
+				return
+			}
+
+			jurisdiction := strings.ToUpper(
+				strings.TrimSpace(req.Jurisdiction),
+			)
+
+			options := engine.Options{
+				IncludeHints: true,
+			}
+
+			var decisions []engine.Decision
+			var err error
+
+			if len(req.Rulepacks) > 0 {
+				// Preserve existing explicit-rulepack screening.
+				rulepacks := make(
+					[]*engine.Rulepack,
+					0,
+					len(req.Rulepacks),
+				)
+
+				for i := range req.Rulepacks {
+					rulepacks = append(
+						rulepacks,
+						&req.Rulepacks[i],
+					)
+				}
+
+				index := engine.BuildSchemeIndex(rulepacks)
+
+				decisions, err = index.Screen(
+					jurisdiction,
+					req.Inputs,
+					req.AsOf,
+					options,
+				)
+			} else {
+				// Use the server-side catalog.
+				if indexErr != nil {
+					writeError(
+						w,
+						http.StatusServiceUnavailable,
+						"catalog_unavailable",
+						"screening catalog is unavailable",
+					)
+					return
+				}
+
+				decisions, err = schemeIndex.Screen(
+					jurisdiction,
+					req.Inputs,
+					req.AsOf,
+					options,
+				)
+			}
+
+			if err != nil {
+				writeError(
+					w,
+					http.StatusUnprocessableEntity,
+					"evaluation_error",
+					"unable to evaluate screening request",
+				)
+				return
+			}
+
+			// Map iteration order is not deterministic.
+			// Sort decisions for a stable API response.
+			sort.SliceStable(
+				decisions,
+				func(i, j int) bool {
+					if decisions[i].SchemeID == decisions[j].SchemeID {
+						return decisions[i].Version <
+							decisions[j].Version
+					}
+
+					return decisions[i].SchemeID <
+						decisions[j].SchemeID
+				},
+			)
+
+			if decisions == nil {
+				decisions = []engine.Decision{}
+			}
+
+			writeJSON(
+				w,
+				http.StatusOK,
+				map[string]any{
+					"data": decisions,
+				},
+			)
+		},
+	)
+	mux.HandleFunc("POST /v1/packets", func(
+		w http.ResponseWriter,
+		r *http.Request,
+	) {
+		r.Body = http.MaxBytesReader(
+			w,
+			r.Body,
+			maxBodyBytes,
+		)
+
+		var req packetRequest
+
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeError(
+				w,
+				http.StatusBadRequest,
+				"invalid_json",
+				"malformed request body",
+			)
+			return
+		}
+
+		if strings.TrimSpace(req.SchemeID) == "" ||
+			strings.TrimSpace(req.Version) == "" {
+			writeError(
+				w,
+				http.StatusUnprocessableEntity,
+				"invalid_packet_request",
+				"scheme_id and version are required",
+			)
+			return
+		}
+
+		if !req.Consent {
+			writeError(
+				w,
+				http.StatusUnprocessableEntity,
+				"consent_required",
+				"explicit consent is required",
+			)
+			return
+		}
+
+		if _, err := time.Parse("2006-01-02", req.AsOf); err != nil {
+			writeError(
+				w,
+				http.StatusUnprocessableEntity,
+				"invalid_as_of",
+				"as_of must be a valid YYYY-MM-DD date",
+			)
+			return
+		}
+
+		writeError(
+			w,
+			http.StatusNotImplemented,
+			"packet_generation_unavailable",
+			"application packet generation is not yet available",
+		)
+	})
 	return mux
 }
 
 func main() {
 	addr := ":8080"
+
 	if v := os.Getenv("PORT"); v != "" {
 		addr = ":" + v
 	}
-	log.Printf("kenri-api listening on %s (stateless, zero body logging)", addr)
-	if err := http.ListenAndServe(addr, NewMux()); err != nil {
+
+	metrics := &Metrics{}
+
+	limiter := NewRateLimiter(60)
+
+	handler := WrapWithMiddleware(
+		NewMux(),
+		limiter,
+		metrics,
+		os.Stdout,
+	)
+
+	log.Printf(
+		"kenri-api listening on %s (stateless, zero body logging)",
+		addr,
+	)
+
+	if err := http.ListenAndServe(addr, handler); err != nil {
 		log.Fatal(err)
 	}
 }

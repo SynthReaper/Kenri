@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/SynthReaper/Kenri/packages/engine"
 )
 
 func TestAPISchemesFilteringVersionsAndScreen(t *testing.T) {
@@ -87,5 +90,320 @@ func TestAPISchemesFilteringVersionsAndScreen(t *testing.T) {
 	mux.ServeHTTP(sRec, sReq)
 	if sRec.Code != http.StatusOK {
 		t.Fatalf("POST /v1/screen: expected 200, got %d (%s)", sRec.Code, sRec.Body.String())
+	}
+}
+func TestScreenUsesCatalogWithoutRulepacks(t *testing.T) {
+	mux := NewMux("../../rulepacks")
+
+	body := `{
+        "jurisdiction": "IN",
+        "as_of": "2026-12-10",
+        "inputs": {
+            "dob": "2007-01-01",
+            "annual_family_income": 500000,
+            "enrolled": true
+        }
+    }`
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/screen",
+		strings.NewReader(body),
+	)
+
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf(
+			"expected 200, got %d: %s",
+			rec.Code,
+			rec.Body.String(),
+		)
+	}
+
+	var response struct {
+		Data []engine.Decision `json:"data"`
+	}
+
+	if err := json.Unmarshal(
+		rec.Body.Bytes(),
+		&response,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(response.Data) == 0 {
+		t.Fatal("expected catalog screening decisions")
+	}
+
+	found := false
+
+	for _, decision := range response.Data {
+		if !strings.HasPrefix(
+			decision.SchemeID,
+			"in.",
+		) {
+			t.Errorf(
+				"unexpected jurisdiction: %s",
+				decision.SchemeID,
+			)
+		}
+
+		if decision.SchemeID == "in.example.merit-scholarship" {
+			found = true
+		}
+	}
+
+	if !found {
+		t.Fatal(
+			"expected merit scholarship catalog decision",
+		)
+	}
+}
+func TestScreenUnknownJurisdiction(t *testing.T) {
+	mux := NewMux("../../rulepacks")
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/screen",
+		strings.NewReader(`{
+            "jurisdiction": "UNKNOWN",
+            "as_of": "2026-12-10",
+            "inputs": {}
+        }`),
+	)
+
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf(
+			"expected 200, got %d",
+			rec.Code,
+		)
+	}
+
+	var response struct {
+		Data []engine.Decision `json:"data"`
+	}
+
+	if err := json.Unmarshal(
+		rec.Body.Bytes(),
+		&response,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if response.Data == nil || len(response.Data) != 0 {
+		t.Fatal("expected an empty JSON array")
+	}
+}
+func TestScreenRejectsInvalidAsOf(t *testing.T) {
+	mux := NewMux("../../rulepacks")
+
+	dates := []string{
+		"",
+		"invalid",
+		"2026-02-30",
+		"10-12-2026",
+	}
+
+	for _, date := range dates {
+		t.Run(date, func(t *testing.T) {
+			payload, err := json.Marshal(
+				map[string]any{
+					"jurisdiction": "IN",
+					"as_of":        date,
+					"inputs":       map[string]any{},
+				},
+			)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			req := httptest.NewRequest(
+				http.MethodPost,
+				"/v1/screen",
+				bytes.NewReader(payload),
+			)
+
+			rec := httptest.NewRecorder()
+
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf(
+					"expected 422, got %d",
+					rec.Code,
+				)
+			}
+		})
+	}
+}
+func TestScreenUnavailableCatalog(t *testing.T) {
+	mux := NewMux(t.TempDir())
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/screen",
+		strings.NewReader(`{
+            "jurisdiction": "IN",
+            "as_of": "2026-12-10",
+            "inputs": {}
+        }`),
+	)
+
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf(
+			"expected 503, got %d: %s",
+			rec.Code,
+			rec.Body.String(),
+		)
+	}
+}
+func TestScreenReturnsDeterministicOrder(t *testing.T) {
+	mux := NewMux("../../rulepacks")
+
+	screen := func() string {
+		t.Helper()
+
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/v1/screen",
+			strings.NewReader(`{
+                "as_of": "2026-12-10",
+                "inputs": {}
+            }`),
+		)
+
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf(
+				"expected 200, got %d: %s",
+				rec.Code,
+				rec.Body.String(),
+			)
+		}
+
+		return rec.Body.String()
+	}
+
+	expected := screen()
+
+	for i := 0; i < 10; i++ {
+		if actual := screen(); actual != expected {
+			t.Fatal("screening response is not deterministic")
+		}
+	}
+}
+func TestPacketEndpoint(t *testing.T) {
+	mux := NewMux("../../rulepacks")
+
+	cases := []struct {
+		name   string
+		body   string
+		status int
+		code   string
+	}{
+		{
+			name:   "malformed JSON",
+			body:   "{bad",
+			status: http.StatusBadRequest,
+			code:   "invalid_json",
+		},
+		{
+			name:   "missing scheme",
+			body:   `{}`,
+			status: http.StatusUnprocessableEntity,
+			code:   "invalid_packet_request",
+		},
+		{
+			name: "missing consent",
+			body: `{
+                "scheme_id": "in.example.merit-scholarship",
+                "version": "0.2.0",
+                "as_of": "2026-12-10"
+            }`,
+			status: http.StatusUnprocessableEntity,
+			code:   "consent_required",
+		},
+		{
+			name: "invalid date",
+			body: `{
+                "scheme_id": "in.example.merit-scholarship",
+                "version": "0.2.0",
+                "as_of": "invalid",
+                "consent": true
+            }`,
+			status: http.StatusUnprocessableEntity,
+			code:   "invalid_as_of",
+		},
+		{
+			name: "valid request unavailable",
+			body: `{
+                "scheme_id": "in.example.merit-scholarship",
+                "version": "0.2.0",
+                "as_of": "2026-12-10",
+                "consent": true,
+                "inputs": {}
+            }`,
+			status: http.StatusNotImplemented,
+			code:   "packet_generation_unavailable",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(
+				http.MethodPost,
+				"/v1/packets",
+				strings.NewReader(tc.body),
+			)
+
+			rec := httptest.NewRecorder()
+
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != tc.status {
+				t.Fatalf(
+					"expected %d, got %d: %s",
+					tc.status,
+					rec.Code,
+					rec.Body.String(),
+				)
+			}
+
+			var response struct {
+				Error struct {
+					Code string `json:"code"`
+				} `json:"error"`
+			}
+
+			if err := json.Unmarshal(
+				rec.Body.Bytes(),
+				&response,
+			); err != nil {
+				t.Fatal(err)
+			}
+
+			if response.Error.Code != tc.code {
+				t.Fatalf(
+					"expected error %q, got %q",
+					tc.code,
+					response.Error.Code,
+				)
+			}
+		})
 	}
 }
