@@ -46,6 +46,9 @@ paths:
                       page: { type: integer }
                       per_page: { type: integer }
                       total_pages: { type: integer }
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+
   /v1/schemes/{id}/versions:
     get:
       summary: List scheme versions and effective dates
@@ -59,33 +62,266 @@ paths:
           description: Scheme version list
         "404":
           $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
   /v1/evaluate:
     post:
-      summary: Evaluate eligibility for a single scheme (stateless, zero body logging)
+      summary: Evaluate eligibility for a single scheme
+      description: Stateless evaluation without request-body logging.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluateRequest"
       responses:
         "200":
           description: Deterministic Decision object
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Decision"
         "400":
           $ref: "#/components/responses/ErrorResponse"
         "422":
           $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
   /v1/screen:
     post:
-      summary: Screen profile across all schemes in a jurisdiction
+      summary: Screen a profile across eligibility schemes
+      description: >
+        Screens against the server-side rulepack catalog by default.
+        A jurisdiction may restrict the search.
+        Explicit rulepacks remain supported for backward compatibility.
+        Results are ordered by scheme ID and version.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScreenRequest"
       responses:
         "200":
-          description: Ranked Decision list
+          description: Deterministically ordered Decision list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Decision"
         "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "503":
           $ref: "#/components/responses/ErrorResponse"
   /v1/packets:
     post:
-      summary: Generate consent-scoped application packet (filled PDF + checklist + .ics)
+      summary: Generate a consent-scoped application packet
+      description: >
+        Packet generation is currently unavailable.
+        The endpoint validates the request and explicit consent,
+        then returns HTTP 501 until document generation is implemented.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PacketRequest"
       responses:
         "200":
-          description: Packet bundle
+          description: >
+            Reserved success response for future packet bundle generation.
+            Not currently returned by the implementation.
         "400":
           $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "501":
+          $ref: "#/components/responses/ErrorResponse"
 components:
+  schemas:
+    Inputs:
+      type: object
+      description: Input identifiers mapped to eligibility values.
+      additionalProperties: true
+
+    Rulepack:
+      type: object
+      required:
+        - schema_version
+        - id
+        - version
+        - status
+        - jurisdiction
+        - authority
+        - effective
+        - inputs
+        - criteria
+      properties:
+        schema_version:
+          type: integer
+        id:
+          type: string
+        version:
+          type: string
+        status:
+          type: string
+          enum:
+            - draft
+            - reviewed
+            - source-verified
+            - deprecated
+        jurisdiction:
+          type: string
+        authority:
+          type: string
+        effective:
+          type: object
+          required: [from]
+          properties:
+            from:
+              type: string
+              format: date
+            to:
+              type: [string, "null"]
+              format: date
+        inputs:
+          type: array
+          items:
+            type: object
+        parameters:
+          type: array
+          items:
+            type: object
+        derived:
+          type: array
+          items:
+            type: object
+        criteria:
+          type: array
+          items:
+            type: object
+
+    EvaluateRequest:
+      type: object
+      required: [rulepack, inputs, as_of]
+      properties:
+        rulepack:
+          $ref: "#/components/schemas/Rulepack"
+        inputs:
+          $ref: "#/components/schemas/Inputs"
+        as_of:
+          type: string
+          format: date
+
+    ScreenRequest:
+      type: object
+      required: [inputs, as_of]
+      properties:
+        jurisdiction:
+          type: string
+          description: >
+            Optional jurisdiction filter.
+            An empty value screens all indexed jurisdictions.
+        rulepacks:
+          type: array
+          description: >
+            Optional explicit rulepacks.
+            If omitted or empty, the server-side catalog is used.
+          items:
+            $ref: "#/components/schemas/Rulepack"
+        inputs:
+          $ref: "#/components/schemas/Inputs"
+        as_of:
+          type: string
+          format: date
+
+    PacketRequest:
+      type: object
+      required: [scheme_id, version, as_of, consent]
+      properties:
+        scheme_id:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+        inputs:
+          $ref: "#/components/schemas/Inputs"
+        as_of:
+          type: string
+          format: date
+        consent:
+          type: boolean
+          description: Explicit consent for packet generation.
+
+    Decision:
+      type: object
+      required:
+        - scheme_id
+        - version
+        - status
+        - as_of
+        - outcome
+        - missing_inputs
+        - criteria
+        - verify
+        - assurance
+        - rulepack_digest
+        - decision_digest
+      properties:
+        scheme_id:
+          type: string
+        version:
+          type: string
+        status:
+          type: string
+        as_of:
+          type: string
+          format: date
+        outcome:
+          type: string
+          enum:
+            - eligible
+            - ineligible
+            - needs_info
+            - not_in_force
+        missing_inputs:
+          type: [array, "null"]
+          items:
+            type: string
+        criteria:
+          type: [array, "null"]
+          items:
+            type: object
+        verify:
+          type: [array, "null"]
+          items:
+            type: object
+        hints:
+          type: array
+          items:
+            type: object
+        assurance:
+          type: string
+        rulepack_digest:
+          type: string
+        decision_digest:
+          type: string
   responses:
     ErrorResponse:
       description: Standard Kenri error envelope
@@ -109,3 +345,26 @@ components:
                         field: { type: string }
                         code: { type: string }
                         message: { type: string }
+    RateLimitedResponse:
+      description: Too many requests
+      headers:
+        Retry-After:
+          description: Seconds before retrying the request.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code:
+                    type: string
+                    const: rate_limited
+                  message:
+                    type: string
