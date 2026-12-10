@@ -351,7 +351,7 @@ func NewMux(catalogRoot ...string) http.Handler {
 
 				index := engine.BuildSchemeIndex(rulepacks)
 
-				decisions, err = index.Screen(
+				decisions, err = index.ScreenExplicit(
 					jurisdiction,
 					req.Inputs,
 					req.AsOf,

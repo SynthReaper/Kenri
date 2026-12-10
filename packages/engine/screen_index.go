@@ -2,24 +2,28 @@ package engine
 
 import "strings"
 
-// SchemeIndex pre-indexes rulepacks by jurisdiction for fast screening.
+// SchemeIndex pre-indexes rulepacks by jurisdiction.
 type SchemeIndex struct {
 	ByJurisdiction map[string][]*Rulepack
 }
 
 func normalizeJurisdiction(jurisdiction string) string {
-	return strings.ToUpper(strings.TrimSpace(jurisdiction))
+	return strings.ToUpper(
+		strings.TrimSpace(jurisdiction),
+	)
 }
 
-// BuildSchemeIndex builds an in-memory index of rulepacks
-// grouped by normalized jurisdiction.
+// BuildSchemeIndex builds an index grouped by
+// normalized jurisdiction.
 func BuildSchemeIndex(rps []*Rulepack) *SchemeIndex {
 	idx := &SchemeIndex{
 		ByJurisdiction: make(map[string][]*Rulepack),
 	}
 
 	for _, rp := range rps {
-		jurisdiction := normalizeJurisdiction(rp.Jurisdiction)
+		jurisdiction := normalizeJurisdiction(
+			rp.Jurisdiction,
+		)
 
 		idx.ByJurisdiction[jurisdiction] = append(
 			idx.ByJurisdiction[jurisdiction],
@@ -30,11 +34,8 @@ func BuildSchemeIndex(rps []*Rulepack) *SchemeIndex {
 	return idx
 }
 
-// declaredScreenInputs copies only inputs explicitly declared
-// by the rulepack and excludes reserved or computed bindings.
-func declaredScreenInputs(rp *Rulepack, in Inputs) Inputs {
-	filtered := make(Inputs)
-
+// reservedScreenInputs identifies engine-controlled bindings.
+func reservedScreenInputs(rp *Rulepack) map[string]bool {
 	reserved := map[string]bool{
 		"as_of": true,
 	}
@@ -46,6 +47,14 @@ func declaredScreenInputs(rp *Rulepack, in Inputs) Inputs {
 	for _, parameter := range rp.Parameters {
 		reserved[parameter.ID] = true
 	}
+
+	return reserved
+}
+
+// declaredScreenInputs applies the strict catalog policy.
+func declaredScreenInputs(rp *Rulepack, in Inputs) Inputs {
+	filtered := make(Inputs)
+	reserved := reservedScreenInputs(rp)
 
 	for _, spec := range rp.Inputs {
 		if reserved[spec.ID] {
@@ -60,13 +69,59 @@ func declaredScreenInputs(rp *Rulepack, in Inputs) Inputs {
 	return filtered
 }
 
-// Screen evaluates all indexed rulepacks for a jurisdiction
-// or all rulepacks when the jurisdiction is empty.
+// explicitScreenInputs preserves legacy non-reserved inputs.
+func explicitScreenInputs(rp *Rulepack, in Inputs) Inputs {
+	filtered := make(Inputs)
+	reserved := reservedScreenInputs(rp)
+
+	for key, value := range in {
+		if !reserved[key] {
+			filtered[key] = value
+		}
+	}
+
+	return filtered
+}
+
+// Screen evaluates catalog rulepacks using declared inputs only.
 func (idx *SchemeIndex) Screen(
 	jurisdiction string,
 	in Inputs,
 	asOf string,
 	opt Options,
+) ([]Decision, error) {
+	return idx.screen(
+		jurisdiction,
+		in,
+		asOf,
+		opt,
+		declaredScreenInputs,
+	)
+}
+
+// ScreenExplicit evaluates caller-supplied rulepacks while
+// preserving legacy non-reserved inputs.
+func (idx *SchemeIndex) ScreenExplicit(
+	jurisdiction string,
+	in Inputs,
+	asOf string,
+	opt Options,
+) ([]Decision, error) {
+	return idx.screen(
+		jurisdiction,
+		in,
+		asOf,
+		opt,
+		explicitScreenInputs,
+	)
+}
+
+func (idx *SchemeIndex) screen(
+	jurisdiction string,
+	in Inputs,
+	asOf string,
+	opt Options,
+	filterInputs func(*Rulepack, Inputs) Inputs,
 ) ([]Decision, error) {
 	jurisdiction = normalizeJurisdiction(jurisdiction)
 
@@ -83,7 +138,7 @@ func (idx *SchemeIndex) Screen(
 	out := make([]Decision, 0, len(targets))
 
 	for _, rp := range targets {
-		filteredInputs := declaredScreenInputs(rp, in)
+		filteredInputs := filterInputs(rp, in)
 
 		dec, err := Evaluate(
 			rp,

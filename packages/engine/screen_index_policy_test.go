@@ -1,0 +1,88 @@
+package engine
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestScreenInputPolicies(t *testing.T) {
+	rp := &Rulepack{
+		Inputs: []InputSpec{
+			{ID: "dob", Type: "date"},
+			{ID: "as_of", Type: "date"},
+			{ID: "age", Type: "int"},
+			{ID: "income_cap", Type: "money"},
+		},
+		Derived: []DerivedSpec{
+			{ID: "age"},
+		},
+		Parameters: []ParameterSpec{
+			{ID: "income_cap"},
+		},
+	}
+
+	original := Inputs{
+		"dob":        "2015-01-01",
+		"enrolled":   true,
+		"as_of":      "2040-12-10",
+		"age":        99,
+		"income_cap": 99999999,
+	}
+
+	cases := []struct {
+		name   string
+		filter func(*Rulepack, Inputs) Inputs
+		want   Inputs
+	}{
+		{
+			name:   "catalog allowlist",
+			filter: declaredScreenInputs,
+			want: Inputs{
+				"dob": "2015-01-01",
+			},
+		},
+		{
+			name:   "explicit compatibility",
+			filter: explicitScreenInputs,
+			want: Inputs{
+				"dob":      "2015-01-01",
+				"enrolled": true,
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.filter(rp, original)
+
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf(
+					"unexpected inputs: got %v, want %v",
+					got,
+					tc.want,
+				)
+			}
+
+			for _, key := range []string{
+				"as_of",
+				"age",
+				"income_cap",
+			} {
+				if _, exists := got[key]; exists {
+					t.Errorf(
+						"reserved input %q was not removed",
+						key,
+					)
+				}
+			}
+
+			// Modifying the filtered map must not modify
+			// the caller's original input map.
+			got["dob"] = "2000-01-01"
+
+			if original["dob"] != "2015-01-01" {
+				t.Fatal("original inputs were modified")
+			}
+		})
+	}
+}

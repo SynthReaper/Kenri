@@ -92,6 +92,30 @@ func TestAPISchemesFilteringVersionsAndScreen(t *testing.T) {
 	if sRec.Code != http.StatusOK {
 		t.Fatalf("POST /v1/screen: expected 200, got %d (%s)", sRec.Code, sRec.Body.String())
 	}
+	var screenResp struct {
+		Data []engine.Decision `json:"data"`
+	}
+
+	if err := json.Unmarshal(
+		sRec.Body.Bytes(),
+		&screenResp,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(screenResp.Data) != 1 {
+		t.Fatalf(
+			"expected one decision, got %d",
+			len(screenResp.Data),
+		)
+	}
+
+	if screenResp.Data[0].Outcome != engine.OutcomeEligible {
+		t.Fatalf(
+			"expected legacy explicit rulepack to remain eligible, got %s",
+			screenResp.Data[0].Outcome,
+		)
+	}
 }
 func TestScreenUsesCatalogWithoutRulepacks(t *testing.T) {
 	mux := NewMux("../../rulepacks")
@@ -411,6 +435,89 @@ func TestPacketEndpoint(t *testing.T) {
 func TestScreenRejectsInputOverrides(t *testing.T) {
 	mux := NewMux("../../rulepacks")
 
+	evaluate := func(
+		t *testing.T,
+		extra map[string]any,
+	) engine.Decision {
+		t.Helper()
+
+		inputs := map[string]any{
+			"dob":                  "2015-01-01",
+			"annual_family_income": 500000,
+			"enrolled":             true,
+		}
+
+		for key, value := range extra {
+			inputs[key] = value
+		}
+
+		payload, err := json.Marshal(
+			map[string]any{
+				"jurisdiction": "IN",
+				"as_of":        "2026-12-10",
+				"inputs":       inputs,
+			},
+		)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/v1/screen",
+			bytes.NewReader(payload),
+		)
+
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf(
+				"expected 200, got %d: %s",
+				rec.Code,
+				rec.Body.String(),
+			)
+		}
+
+		var response struct {
+			Data []engine.Decision `json:"data"`
+		}
+
+		if err := json.Unmarshal(
+			rec.Body.Bytes(),
+			&response,
+		); err != nil {
+			t.Fatal(err)
+		}
+
+		for _, decision := range response.Data {
+			if decision.SchemeID ==
+				"in.example.merit-scholarship" {
+				return decision
+			}
+		}
+
+		t.Fatal("merit scholarship decision missing")
+
+		return engine.Decision{}
+	}
+
+	// Compute the baseline before any selectable subtest.
+	baseline := evaluate(t, nil)
+
+	if baseline.Outcome != engine.OutcomeIneligible {
+		t.Fatalf(
+			"expected baseline ineligible, got %s",
+			baseline.Outcome,
+		)
+	}
+
+	if baseline.DecisionDigest == "" {
+		t.Fatal("baseline decision digest is empty")
+	}
+
 	cases := []struct {
 		name  string
 		extra map[string]any
@@ -439,96 +546,28 @@ func TestScreenRejectsInputOverrides(t *testing.T) {
 		},
 	}
 
-	var baselineDigest string
-
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			inputs := map[string]any{
-				"dob":                  "2015-01-01",
-				"annual_family_income": 500000,
-				"enrolled":             true,
-			}
+			decision := evaluate(t, tc.extra)
 
-			for key, value := range tc.extra {
-				inputs[key] = value
-			}
-
-			payload, err := json.Marshal(
-				map[string]any{
-					"jurisdiction": "IN",
-					"as_of":        "2026-12-10",
-					"inputs":       inputs,
-				},
-			)
-
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			req := httptest.NewRequest(
-				http.MethodPost,
-				"/v1/screen",
-				bytes.NewReader(payload),
-			)
-
-			rec := httptest.NewRecorder()
-
-			mux.ServeHTTP(rec, req)
-
-			if rec.Code != http.StatusOK {
-				t.Fatalf(
-					"expected 200, got %d: %s",
-					rec.Code,
-					rec.Body.String(),
+			if decision.Outcome != engine.OutcomeIneligible {
+				t.Errorf(
+					"expected ineligible, got %s",
+					decision.Outcome,
 				)
 			}
 
-			var response struct {
-				Data []engine.Decision `json:"data"`
+			if decision.AsOf != "2026-12-10" {
+				t.Errorf(
+					"unexpected evaluation date: %s",
+					decision.AsOf,
+				)
 			}
 
-			if err := json.Unmarshal(
-				rec.Body.Bytes(),
-				&response,
-			); err != nil {
-				t.Fatal(err)
-			}
-
-			found := false
-
-			for _, decision := range response.Data {
-				if decision.SchemeID !=
-					"in.example.merit-scholarship" {
-					continue
-				}
-
-				found = true
-
-				if decision.Outcome != engine.OutcomeIneligible {
-					t.Errorf(
-						"expected ineligible, got %s",
-						decision.Outcome,
-					)
-				}
-
-				if decision.AsOf != "2026-12-10" {
-					t.Errorf(
-						"unexpected evaluation date: %s",
-						decision.AsOf,
-					)
-				}
-
-				if tc.extra == nil {
-					baselineDigest = decision.DecisionDigest
-				} else if decision.DecisionDigest != baselineDigest {
-					t.Error(
-						"undeclared inputs changed the decision digest",
-					)
-				}
-			}
-
-			if !found {
-				t.Fatal("merit scholarship decision missing")
+			if decision.DecisionDigest != baseline.DecisionDigest {
+				t.Error(
+					"undeclared inputs changed the decision digest",
+				)
 			}
 		})
 	}
