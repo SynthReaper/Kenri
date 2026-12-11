@@ -51,9 +51,13 @@ export default function ProgramDetailPage() {
     <main id="main" className="shell detail">
       <Link className="back-link" href="/#browse"><Icon name="back" /> All programs</Link>
       <section className="detail-intro">
-        <div className="detail-meta"><CategoryIcon category={program.category} /><p className="eyebrow">{program.region} <span aria-hidden="true">·</span> {program.category}</p></div>
+        <div className="detail-meta"><CategoryIcon category={program.category} /><p className="eyebrow">{program.region} <span aria-hidden="true">·</span> {program.category} <span aria-hidden="true">·</span> {program.authority}</p></div>
         <h1>{program.title}</h1>
         <p>{program.description}</p>
+        <p className="source-date">
+          Published <time dateTime={program.published_at.slice(0, 10)}>{displayDate(program.published_at.slice(0, 10))}</time>
+          {check ? ` · ${Object.keys(check.questions).length} local check questions · Rulepack ${check.id}` : " · Official guidance link"}
+        </p>
         {workspaceKey && <Link className="button secondary detail-save" href={saveProgramHref(`published-${program.id}`)} prefetch={false}>Save for later</Link>}
       </section>
       <div className={check ? "detail-grid" : "detail-grid guidance-only"}>

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { fetchLivePrograms } from "../../lib/cloud-programs";
+import { fetchLivePrograms, programDetailHref } from "../../lib/cloud-programs";
 import { programs } from "../../lib/programs";
 
 interface DirectoryLink { key: string; title: string; region: string; href: string }
@@ -37,16 +37,20 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
         if (controller.signal.aborted || mutationSeq.current !== seqAtStart) return;
         setSavedLoadError(Boolean(failure));
         if (!failure) setSaved(data.map((item) => item.program_key));
+      }, () => {
+        if (!controller.signal.aborted) setSavedLoadError(true);
       });
     void fetchLivePrograms(controller.signal).then((entries) => {
       if (controller.signal.aborted) return;
       setDirectoryUnavailable(false);
       setDirectoryReady(true);
       setLive(entries.map((entry) => ({
-        key: `published-${entry.id}`, title: entry.title, region: entry.region, href: entry.source,
+        key: `published-${entry.id}`, title: entry.title, region: entry.region, href: programDetailHref(entry.id),
       })));
     }).catch(() => { if (!controller.signal.aborted) setDirectoryUnavailable(true); });
-    return () => controller.abort();
+    return () => {
+      if (!controller.signal.aborted) controller.abort();
+    };
   }, [client, refresh]);
 
   const directory = [...bundledLinks, ...live];

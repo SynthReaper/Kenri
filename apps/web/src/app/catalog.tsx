@@ -319,21 +319,32 @@ setFacets(page.facets);
         ) : (
           <>
             <ul className="program-grid" ref={grid}>
-              {results.map((program) => (
-                <li className="panel program-card" key={program.id}>
-                  <div className="card-top"><CategoryIcon category={category || program.category} /><span className={program.hasCheck ? "tag check-tag" : "tag"}>{program.hasCheck ? "Private check" : "Official guidance"}</span></div>
-                  <p className="card-meta">{program.region} <span aria-hidden="true">·</span> {program.category}</p>
-                  <h3>
-                    <Link href={programDetailHref(program.id)} prefetch={false}>{program.title}</Link>
-                  </h3>
-                  <p className="card-description">{program.description}</p>
-                  <div className="card-actions">
-                    {workspaceKey && <Link className="card-save" href={saveProgramHref(`published-${program.id}`)}
-                      aria-label={`Save ${program.title} for later`} prefetch={false}>Save for later</Link>}
-                    <span className="card-arrow"><Icon name="arrow" /></span>
-                  </div>
-                </li>
-              ))}
+              {results.map((program) => {
+                const questionCount = program.questions_spec ? Object.keys(program.questions_spec).length : 0;
+                return (
+                  <li className="panel program-card" key={program.id}>
+                    <div className="card-top">
+                      <CategoryIcon category={category || program.category} />
+                      <span className={program.hasCheck ? "tag check-tag" : "tag"}>
+                        {program.hasCheck ? `Private check · ${questionCount}q` : "Official guidance"}
+                      </span>
+                    </div>
+                    <p className="card-meta">{program.region} <span aria-hidden="true">·</span> {program.category}</p>
+                    <h3>
+                      <Link href={programDetailHref(program.id)} prefetch={false}>{program.title}</Link>
+                    </h3>
+                    <p className="card-description">{program.description}</p>
+                    <p className="card-meta">
+                      {program.authority} <span aria-hidden="true">·</span> {program.published_at.slice(0, 10)}
+                    </p>
+                    <div className="card-actions">
+                      {workspaceKey && <Link className="card-save" href={saveProgramHref(`published-${program.id}`)}
+                        aria-label={`Save ${program.title} for later`} prefetch={false}>Save for later</Link>}
+                      <span className="card-arrow"><Icon name="arrow" /></span>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
             {!loading && !cloudError && totalCount > pageSize && (
   <div className="more-results">
