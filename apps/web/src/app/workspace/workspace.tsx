@@ -24,8 +24,6 @@ interface Proposal {
   evidence: string;
   status: Status;
   version: number;
-  questions_spec?: Record<string, unknown> | null;
-  rulepack_spec?: Record<string, unknown> | null;
 }
 interface Event { id: number; action: string; note: string; happened_at: string }
 interface RoleEvent extends Event {
@@ -508,18 +506,6 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                 <a href={/^https:\/\//.test(item.source) ? item.source : undefined} rel="noreferrer">Read official source <Icon name="external" /></a>
                 <h3>Review evidence</h3>
                 <p className="workspace-evidence">{item.evidence}</p>
-                {(item.questions_spec && Object.keys(item.questions_spec).length > 0) && (
-                  <details className="workspace-actions">
-                    <summary>Attached questions_spec ({Object.keys(item.questions_spec).length} inputs)</summary>
-                    <pre className="workspace-evidence">{JSON.stringify(item.questions_spec, null, 2)}</pre>
-                  </details>
-                )}
-                {(item.rulepack_spec && Object.keys(item.rulepack_spec).length > 0) && (
-                  <details className="workspace-actions">
-                    <summary>Attached rulepack_spec</summary>
-                    <pre className="workspace-evidence">{JSON.stringify(item.rulepack_spec, null, 2)}</pre>
-                  </details>
-                )}
               </>
             ) : <p>Select a listing to see its source, review history and next actions.</p>}
 
@@ -561,7 +547,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       {showEditorial && workspaceTab === "imports" && (
         <section id="workspace-panel-imports" role="tabpanel" aria-labelledby="workspace-tab-imports" className="panel workspace-members">
           <h2>Source import queue</h2>
-          <p>Claim an imported official guide to create a private draft. Verify the official source before submitting it.</p>
+          <p>Claim a GOV.UK guide to create a private draft. Check the official source before submitting it.</p>
           {inbox.length ? <ul className="workspace-imports">
             {inbox.map((candidate) => <li key={candidate.source}>
               <span><a href={candidate.source} rel="noreferrer">{candidate.title}</a><small> · {candidate.category}</small></span>
@@ -620,12 +606,12 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               <p>{person.display_name}</p>
               {person.id === member.id || (member.role === "admin" && isAdmin(person.role)) ?
                 <span className="tag">{roles[person.role].label}{person.id === member.id ? " · You" : ""}</span> : <>
-                <label>Role<select name="role" defaultValue={person.role}>
-                  {roleOptions.filter((role) => member.role === "master_admin" || !isAdmin(role)).map((role) =>
-                    <option key={role} value={role}>{roles[role].label}</option>)}
-                </select></label>
-                <button className="secondary" type="submit" disabled={busy}>Update role</button>
-              </>}
+                  <label>Role<select name="role" defaultValue={person.role}>
+                    {roleOptions.filter((role) => member.role === "master_admin" || !isAdmin(role)).map((role) =>
+                      <option key={role} value={role}>{roles[role].label}</option>)}
+                  </select></label>
+                  <button className="secondary" type="submit" disabled={busy}>Update role</button>
+                </>}
             </form>
           ))}
           {(memberPage > 0 || memberCount > memberPageSize) && <div className="actions workspace-pagination" aria-label="Member pagination">
