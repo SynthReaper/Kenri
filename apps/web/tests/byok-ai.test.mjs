@@ -93,3 +93,46 @@ test("parseBulkInput rejects object or array values in scalar JSON fields", () =
   assert.match(result.errors[1], /^Row 3: field "slug" must be a primitive value/);
   assert.match(result.errors[2], /^Row 4: field "evidence" must be a primitive value/);
 });
+
+test("parseBulkInput preserves quoted multi-line CSV fields", () => {
+  const csv = [
+    "title,region,category,authority,description,source,evidence",
+    '"Help to Save","United Kingdom","Income & savings","HMRC","A savings scheme',
+    'that spans multiple lines.","https://www.gov.uk/help-to-save","Official guidance"',
+  ].join("\n");
+
+  const result = parseBulkInput(csv);
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.valid.length, 1);
+  assert.equal(result.valid[0].title, "Help to Save");
+  assert.match(result.valid[0].description, /multiple lines/);
+});
+
+import { draftSchemeWithAI } from "../src/lib/byok-ai.ts";
+
+test("draftSchemeWithAI aborts with a clear timeout message", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    // Respect the AbortSignal if the caller passes one
+    if (init?.signal) {
+      await new Promise((resolve, reject) => {
+        init.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      });
+    }
+    return new Promise(() => {}); // never resolves otherwise
+  };
+
+  try {
+    await assert.rejects(
+      () => draftSchemeWithAI({
+        provider: "gemini",
+        apiKey: "test-key",
+        sourceUrl: "https://www.gov.uk/example",
+        sourceNotes: "Some guidance",
+      }),
+      /timed out/i,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

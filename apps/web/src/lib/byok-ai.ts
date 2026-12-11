@@ -98,7 +98,7 @@ export async function draftSchemeWithAI({
         messages: [{ role: "user", content: prompt }],
       }),
     });
-    if (!res.ok) throw new Error(`OpenAI API returned ${res.status}`);
+    if (!res.ok) throw new Error(`Anthropic API returned ${res.status}`);
     const data = await res.json();
     rawText = data?.choices?.[0]?.message?.content ?? "";
   } else {
@@ -257,31 +257,53 @@ export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: s
       rows.push({ rowNumber: idx + 1, data: item as Record<string, unknown> });
     });
   } else {
-    const { rows: csvRows, errors: csvErrors } = parseCsvRows(trimmed);
-    errors.push(...csvErrors);
+    const lines = trimmed.split(/\r?\n/);
+    const logicalRows: string[] = [];
+    let buffer = "";
 
-    if (csvRows.length < 2) {
+    for (const line of lines) {
+      if (!buffer && !line.trim()) continue;
+      buffer = buffer ? `${buffer}\n${line}` : line;
+      const parsed = splitCsvLine(buffer);
+      if (!parsed.unclosedQuote) {
+        logicalRows.push(buffer);
+        buffer = "";
+      }
+    }
+
+    if (buffer) {
+      if (logicalRows.length === 0) {
+        return { valid: [], errors: ["Header row: malformed CSV (unclosed quote)."] };
+      }
+      errors.push(`Row ${logicalRows.length}: malformed CSV (unclosed quote).`);
+    }
+
+    if (logicalRows.length < 2) {
       return { valid: [], errors: ["CSV needs a header row and at least one data row.", ...errors] };
     }
-    if (csvRows.length - 1 > MAX_BULK_ROWS) {
+    if (logicalRows.length - 1 > MAX_BULK_ROWS) {
       return {
         valid: [],
-        errors: [
-          `Batch size exceeds maximum of ${MAX_BULK_ROWS} rows (received ${csvRows.length - 1}). Split into smaller batches.`,
-          ...errors,
-        ],
+        errors: [`Batch size exceeds maximum of ${MAX_BULK_ROWS} rows (received ${logicalRows.length - 1}). Split into smaller batches.`, ...errors],
       };
     }
 
-  const headers = csvRows[0].map((h) => h.toLowerCase());
-  for (let i = 1; i < csvRows.length; i++) {
-    const cols = csvRows[i];
-    const obj: Record<string, unknown> = {};
-    headers.forEach((h, idx) => {
-      obj[h] = cols[idx] ?? "";
-    });
-    rows.push({ rowNumber: i, data: obj });
-  }
+    const headerParse = splitCsvLine(logicalRows[0]);
+    if (headerParse.unclosedQuote) {
+      return { valid: [], errors: ["Header row: malformed CSV (unclosed quote)."] };
+    }
+    const headers = headerParse.cols.map((h) => h.toLowerCase());
+
+    for (let i = 1; i < logicalRows.length; i++) {
+      const parsedLine = splitCsvLine(logicalRows[i]);
+      if (parsedLine.unclosedQuote) {
+        errors.push(`Row ${i}: malformed CSV (unclosed quote).`);
+        continue;
+      }
+      const obj: Record<string, unknown> = {};
+      headers.forEach((h, idx) => { obj[h] = parsedLine.cols[idx] ?? ""; });
+      rows.push({ rowNumber: i, data: obj });
+    }
   }
 
   const scalarFields = ["slug", "title", "region", "category", "authority", "description", "source", "evidence"] as const;
@@ -319,3 +341,6 @@ export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: s
 
   return { valid, errors };
 }
+
+
+
