@@ -40,15 +40,28 @@ This roadmap reflects the current state of the repository and aligns with our ac
 ### M4: Source Freshness & Production Operations
 *Goal: Keep live program rules accurate over time and package Kenri for external distribution.*
 
-- **Automated freshness:** Connect `apps/monitor` source-diff and `review_by` checks to automatically flag stale live programs for moderator review.
+- **Automated freshness:** Connect `apps/monitor` source-diff, robots-policy enforcement, and `review_by` checks to automatically flag stale live programs for moderator review.
 - **Embeddable distribution:** Package the local Go WASM checker as an embeddable, zero-tracking widget (`packages/sdk-ts` / `apps/web`) for partner civic portals.
-- **Release discipline:** Maintain hosted Vercel static-export verification, `oasdiff` API compatibility checks, and Supabase RLS policy verification.
+- **Production API & release discipline:** Wire `apps/api` rate-limiting/metrics middleware, align OpenAPI `/v1/screen` & `/v1/packets` conformance (`oasdiff`), and maintain hosted Vercel + Supabase RLS verification.
+
+### M5: Global Rulepacks, Multi-Currency & Household Engine
+*Goal: Expand Kenri's DSL, WASM runtime, and tooling to model real-world household and multi-currency programs worldwide.*
+
+- **Engine & WASM expressiveness:** Wire `Money`/`Decimal` currency comparisons, unary negative/decimal DSL literals, calendar-strict date validation, and OpenFisca household/group entities alongside counterfactual hints in `kenri.wasm`.
+- **Rulepack authoring & validation:** Support nested household objects in `rpfile.Load`, AST expression & recursion checks in `rulepack-lint`, and starter `0.1.0.yaml` generation with path sanitization in `scheme-scaffold`.
+- **Global coverage:** Expand reviewed rulepacks across Latin America, Africa, Asia-Pacific, and Europe with regional search aliases and multi-country importers.
+
+### M6: Partner SDKs, Encrypted Citizen Vault & Packet Delivery
+*Goal: Deliver offline-first PWA resilience, encrypted local citizen profiles, and verified application packet workflows.*
+
+- **Encrypted local vault:** Harden `vault-idb.ts` and wire `packages/consent` (WebCrypto `Uint8Array`, recursive canonical JSON receipts, HKDF sharing, and WebAuthn PRF) for optional local profile reuse with a 1-click wipe.
+- **Offline PWA & signed bundles:** Replace the service worker stub with offline-first WASM/catalog caching, installable `manifest.webmanifest`, and WebCrypto SHA-256 + ECDSA P-256 bundle verification.
+- **Packet & SDK hardening:** Harden `packages/packet` (RFC 5545 ICS folding/CRLF safety, printable packets) and `packages/sdk-py` / `packages/sdk-ts` test & error-handling coverage.
 
 ## Future horizon (`Later`)
 
-- **Tier 2/3 encrypted citizen workflows:** End-to-end threat-reviewed integration of `packages/consent`, `packages/packet`, and `apps/worker-packet` for optional, user-consented application packet generation and vault storage.
-- **Signed rulepack distribution:** Publisher-key pinning and offline-verifiable rulepack bundles for air-gapped or low-connectivity civic deployments.
-- **Expanded language & region coverage:** Additional locales beyond `en`, `hi`, `es`, `bn`, and `ta`, plus community-maintained regional rulepack registries.
+- **Community-maintained regional registries:** Federated publisher-key pinning and air-gapped rulepack distribution for municipal and NGO field deployments.
+- **Expanded RTL & regional language coverage:** Additional locales beyond `en`, `hi`, `es`, `bn`, and `ta` with full RTL layout support.
 
 ## Get involved
 
