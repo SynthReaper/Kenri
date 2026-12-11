@@ -4,6 +4,11 @@ Significant user-facing changes belong here. Release entries should use the rele
 
 ## Unreleased
 
+### Fixed
+
+- Python SDK: `KenriApiError` keeps the `details` field, and a non-JSON error body (a proxy or gateway
+  page) becomes a `KenriApiError` with the HTTP status instead of a `JSONDecodeError` (#200).
+
 ### Added
 
 - Global, dynamic benefits directory loaded from Supabase `workspace_live_programs` with local Go WebAssembly checks on `/programs/detail`.

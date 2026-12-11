@@ -10,10 +10,11 @@ from typing import Any
 
 
 class KenriApiError(Exception):
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(self, status: int, code: str, message: str, details: Any = None) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
+        self.details = details
 
 
 class KenriClient:
@@ -29,9 +30,22 @@ class KenriClient:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            raw = exc.read().decode("utf-8")
-            err = json.loads(raw).get("error", {}) if raw else {}
-            raise KenriApiError(exc.code, err.get("code", "unknown_error"), err.get("message", str(exc))) from exc
+            raw = exc.read().decode("utf-8", "replace")
+            # A proxy or gateway can answer with plain text or HTML, so a body that
+            # is not the API's JSON error still becomes a KenriApiError: the caller
+            # gets the status and code instead of a JSONDecodeError.
+            try:
+                err = json.loads(raw).get("error", {}) if raw else {}
+            except ValueError:
+                err = {}
+            if not isinstance(err, dict):
+                err = {}
+            raise KenriApiError(
+                exc.code,
+                err.get("code", "unknown_error"),
+                err.get("message", str(exc)),
+                err.get("details"),
+            ) from exc
 
     def list_schemes(self, jurisdiction: str = "", category: str = "", q: str = "", page: int = 1, per_page: int = 20) -> Any:
         params = urllib.parse.urlencode(
