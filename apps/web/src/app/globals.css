@@ -267,15 +267,17 @@ progress::-moz-progress-bar { background: #825697; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
+.content.workspace { padding-block: clamp(1.5rem, 3.5vw, 2.75rem) 4rem; }
 .workspace-login h2, .workspace-login p { margin-bottom: .85rem; }
 .workspace-toolbar { display: flex; justify-content: space-between; gap: 1rem; align-items: center; margin-bottom: 1rem; }
 .workspace-toolbar.panel { background: var(--ink); color: var(--white); }
 .workspace-toolbar.panel .eyebrow { color: var(--lilac); margin-bottom: .35rem; }
-.workspace-toolbar.panel h2 { margin: 0 0 .45rem; }
+.workspace-toolbar.panel h2 { margin: 0 0 .35rem; font-size: clamp(1.75rem, 3vw, 2.4rem); }
 .workspace-toolbar.panel .actions { flex-shrink: 0; }
-.workspace-nav { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: 1rem 1.25rem; }
-.workspace-nav a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .35rem .95rem; border: 1px solid var(--line); border-radius: 999px; background: var(--white); color: var(--ink); font-size: .85rem; font-weight: 700; text-decoration: none; }
-.workspace-nav a:hover { background: var(--lilac); border-color: var(--violet); }
+.workspace-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 0 1.25rem; padding: .4rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--white); }
+.workspace-nav button { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .42rem .95rem; border: 0; border-radius: .6rem; background: transparent; color: var(--muted); font-size: .86rem; font-weight: 700; }
+.workspace-nav button:hover { background: var(--lilac); color: var(--ink); }
+.workspace-nav button[aria-selected="true"] { background: var(--ink); color: var(--white); }
 .workspace-tools { margin-bottom: 1.25rem; }
 .workspace-tools > p { color: var(--muted); margin-top: .35rem; }
 .workspace-tabs { margin: 1.1rem 0 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }

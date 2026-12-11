@@ -153,6 +153,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   const [message, setMessage] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [workspaceTab, setWorkspaceTab] = useState<"submissions" | "builder" | "imports" | "team" | "account">("submissions");
 
   useEffect(() => {
     let active = true;
@@ -328,13 +329,25 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       {error && <p className="checker-message" role="alert">{error}</p>}
       {message && <p className="checker-message" role="status">{message}</p>}
       {showEditorial && (
-        <nav className="workspace-nav" aria-label="Dashboard sections">
-          <a href="#workspace-queue">{member.role === "contributor" ? "My submissions" : "Editorial queue"}</a>
-          <a href="#workspace-imports">Source imports</a>
-          {isAdmin(member.role) && <a href="#workspace-team">Members and roles</a>}
-          {member.role === "master_admin" && <a href="#workspace-audit">Access audit</a>}
-          <a href="#workspace-account">My account</a>
-        </nav>
+        <div className="workspace-nav" role="tablist" aria-label="Workspace sections">
+          <button type="button" role="tab" aria-selected={workspaceTab === "submissions"} onClick={() => setWorkspaceTab("submissions")}>
+            {member.role === "contributor" ? "My submissions" : "Editorial queue"} ({Object.values(counts).reduce((sum, count) => sum + count, 0)})
+          </button>
+          <button type="button" role="tab" aria-selected={workspaceTab === "builder"} onClick={() => setWorkspaceTab("builder")}>
+            Scheme builder
+          </button>
+          <button type="button" role="tab" aria-selected={workspaceTab === "imports"} onClick={() => setWorkspaceTab("imports")}>
+            Source imports ({inbox.length})
+          </button>
+          {isAdmin(member.role) && (
+            <button type="button" role="tab" aria-selected={workspaceTab === "team"} onClick={() => setWorkspaceTab("team")}>
+              Team &amp; audit ({memberCount})
+            </button>
+          )}
+          <button type="button" role="tab" aria-selected={workspaceTab === "account"} onClick={() => setWorkspaceTab("account")}>
+            Account &amp; saved
+          </button>
+        </div>
       )}
       {member?.role === "user" && (
         <section className="panel workspace-members">
@@ -345,10 +358,10 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           )}>Start contributing</button>
         </section>
       )}
-      {showEditorial && (
+      {showEditorial && workspaceTab === "builder" && (
         <WorkspaceTools
           client={client}
-          onBulkDone={() => setRefresh((value) => value + 1)}
+          onBulkDone={() => { setRefresh((value) => value + 1); setWorkspaceTab("submissions"); }}
           onApplyDraft={(draft: Partial<BulkSchemeRow>) => {
             const hasFields = Boolean(
               draft.title || draft.region || draft.category || draft.authority || draft.source || draft.description || draft.evidence,
@@ -378,10 +391,11 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               ...(draft.questions_spec ? { questions_spec: draft.questions_spec } : {}),
               ...(draft.rulepack_spec ? { rulepack_spec: draft.rulepack_spec } : {}),
             }));
+            setWorkspaceTab("submissions");
           }}
         />
       )}
-      {showEditorial && (
+      {showEditorial && workspaceTab === "submissions" && (
         <div className="workspace-grid">
           <section className="panel workspace-list" id="workspace-queue">
             <h2>{member.role === "contributor" ? "My submissions" : "Editorial queue"}</h2>
@@ -495,7 +509,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           </section>
         </div>
       )}
-      {showEditorial && (
+      {showEditorial && workspaceTab === "imports" && (
         <section className="panel workspace-members" id="workspace-imports">
           <h2>Source import queue</h2>
           <p>Claim an imported official guide to create a private draft. Verify the official source before submitting it.</p>
@@ -512,6 +526,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                     setEvents([]);
                     setSelected((response.data as Proposal).id);
                     setCreating(false);
+                    setWorkspaceTab("submissions");
                   }
                   return response;
                 }, "Source claimed as a draft.");
@@ -520,7 +535,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           </ul> : <p>No unclaimed guides are available.</p>}
         </section>
       )}
-      {member && isAdmin(member.role) && (
+      {member && isAdmin(member.role) && workspaceTab === "team" && (
         <section className="panel workspace-members" id="workspace-team">
           <h2>Members and roles</h2>
           <p>Admins can manage member and reviewer roles. Master admins can also grant or remove administrator access.</p>
@@ -562,7 +577,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           </div>}
         </section>
       )}
-      {member?.role === "master_admin" && (
+      {member?.role === "master_admin" && workspaceTab === "team" && (
         <section className="panel workspace-members" id="workspace-audit">
           <h2>Access audit</h2>
           <p>The latest role changes, including the member and administrator involved.</p>
@@ -575,7 +590,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           ))}</ul> : <p>No role changes have been recorded yet.</p>}
         </section>
       )}
-      {member && <WorkspaceAccount client={client} displayName={member.display_name} refresh={refresh}
+      {member && (!showEditorial || workspaceTab === "account") && <WorkspaceAccount client={client} displayName={member.display_name} refresh={refresh}
         pendingProgram={pendingProgram} onClearProgram={onClearProgram}
         onProfileSaved={(name) => setMember((current) => current && { ...current, display_name: name })} />}
     </>
