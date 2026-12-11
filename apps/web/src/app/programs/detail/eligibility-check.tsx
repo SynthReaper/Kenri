@@ -70,7 +70,7 @@ export function EligibilityCheck({ program, check, inlineRulepack }: {
     }).catch(() => {
       if (!controller.signal.aborted) setLoadError(true);
     });
-    return () => controller.abort();
+    return () => controller.abort("cleanup");
   }, [program, check.id, inlineRulepack, check.questions, attempt]);
 
   useEffect(() => {

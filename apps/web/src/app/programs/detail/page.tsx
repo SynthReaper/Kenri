@@ -18,11 +18,11 @@ export default function ProgramDetailPage() {
       setProgram(null);
       return;
     }
-    const controller = new AbortController();
-    void fetchLiveProgramById(id, controller.signal)
-      .then((row) => { if (!controller.signal.aborted) setProgram(row); })
-      .catch((err: Error) => { if (!controller.signal.aborted) setError(err.message); });
-    return () => controller.abort();
+    let active = true;
+    void fetchLiveProgramById(id)
+      .then((row) => { if (active) setProgram(row); })
+      .catch((err: Error) => { if (active) setError(err.message); });
+    return () => { active = false; };
   }, []);
 
   if (program === undefined && !error) {
