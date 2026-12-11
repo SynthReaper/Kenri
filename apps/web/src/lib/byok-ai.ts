@@ -1,5 +1,22 @@
 export type AiProvider = "gemini" | "openai" | "anthropic";
 
+const AI_TIMEOUT_MS = 40_000;
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("AI request timed out. Try again or shorten the guidance text.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface BulkSchemeRow {
   slug?: string;
   title: string;
@@ -53,68 +70,56 @@ export async function draftSchemeWithAI({
   const timeoutMs = 40000;
   const timer = setTimeout(() => controller.abort(new Error("AI request timed out after 40 seconds.")), timeoutMs);
 
-  try {
-    if (provider === "gemini") {
-      const endpoint = new URL("/v1beta/models/gemini-2.5-flash:generateContent", origin);
-      endpoint.searchParams.set("key", apiKey.trim());
-      const res = await fetch(endpoint.toString(), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" },
-        }),
-      });
-      if (!res.ok) throw new Error(`Gemini API returned ${res.status}`);
-      const data = await res.json();
-      rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    } else if (provider === "openai") {
-      const endpoint = new URL("/v1/chat/completions", origin);
-      const res = await fetch(endpoint.toString(), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey.trim()}`,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          response_format: { type: "json_object" },
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-      if (!res.ok) throw new Error(`OpenAI API returned ${res.status}`);
-      const data = await res.json();
-      rawText = data?.choices?.[0]?.message?.content ?? "";
-    } else {
-      const endpoint = new URL("/v1/messages", origin);
-      const res = await fetch(endpoint.toString(), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": apiKey.trim(),
-          "anthropic-version": "2023-06-01",
-          "anthropic-dangerous-direct-browser-access": "true",
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: "claude-3-5-haiku-latest",
-          max_tokens: 1500,
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-      if (!res.ok) throw new Error(`Anthropic API returned ${res.status}`);
-      const data = await res.json();
-      rawText = data?.content?.[0]?.text ?? "";
-    }
-  } catch (err) {
-    if (controller.signal.aborted) {
-      throw new Error("AI request timed out after 40 seconds.");
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
+  if (provider === "gemini") {
+    const endpoint = new URL("/v1beta/models/gemini-2.5-flash:generateContent", origin);
+    endpoint.searchParams.set("key", apiKey.trim());
+    const res = await fetch(endpoint.toString(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: "application/json" },
+      }),
+    });
+    if (!res.ok) throw new Error(`Gemini API returned ${res.status}`);
+    const data = await res.json();
+    rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  } else if (provider === "openai") {
+    const endpoint = new URL("/v1/chat/completions", origin);
+    const res = await fetch(endpoint.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        response_format: { type: "json_object" },
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+    if (!res.ok) throw new Error(`OpenAI API returned ${res.status}`);
+    const data = await res.json();
+    rawText = data?.choices?.[0]?.message?.content ?? "";
+  } else {
+    const endpoint = new URL("/v1/messages", origin);
+    const res = await fetch(endpoint.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey.trim(),
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
+      body: JSON.stringify({
+        model: "claude-3-5-haiku-latest",
+        max_tokens: 1500,
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+    if (!res.ok) throw new Error(`Anthropic API returned ${res.status}`);
+    const data = await res.json();
+    rawText = data?.content?.[0]?.text ?? "";
   }
 
   const jsonMatch = rawText.match(/\{[\s\S]*\}/);
@@ -197,6 +202,28 @@ function splitCsvLine(line: string): { cols: string[]; unclosedQuote: boolean } 
   return { cols: out, unclosedQuote: inQuotes };
 }
 
+function parseCsvRows(raw: string): { rows: string[][]; errors: string[] } {
+  const lines = raw.split(/\r?\n/);
+  const rows: string[][] = [];
+  const errors: string[] = [];
+  let buffer = "";
+
+  for (const line of lines) {
+    buffer = buffer ? `${buffer}\n${line}` : line;
+    const parsed = splitCsvLine(buffer);
+    if (!parsed.unclosedQuote) {
+      if (buffer.trim()) rows.push(parsed.cols);
+      buffer = "";
+    }
+  }
+
+  if (buffer.trim()) {
+    errors.push("Malformed CSV: unclosed quote at end of input.");
+  }
+
+  return { rows, errors };
+}
+
 export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: string[] } {
   const trimmed = raw.trim();
   if (!trimmed) return { valid: [], errors: ["Paste CSV or JSON rows first."] };
@@ -230,32 +257,31 @@ export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: s
       rows.push({ rowNumber: idx + 1, data: item as Record<string, unknown> });
     });
   } else {
-    const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length < 2) {
-      return { valid: [], errors: ["CSV needs a header row and at least one data row."] };
+    const { rows: csvRows, errors: csvErrors } = parseCsvRows(trimmed);
+    errors.push(...csvErrors);
+
+    if (csvRows.length < 2) {
+      return { valid: [], errors: ["CSV needs a header row and at least one data row.", ...errors] };
     }
-    const dataLineCount = lines.length - 1;
-    if (dataLineCount > MAX_BULK_ROWS) {
+    if (csvRows.length - 1 > MAX_BULK_ROWS) {
       return {
         valid: [],
-        errors: [`Batch size exceeds maximum of ${MAX_BULK_ROWS} rows (received ${dataLineCount}). Split into smaller batches.`],
+        errors: [
+          `Batch size exceeds maximum of ${MAX_BULK_ROWS} rows (received ${csvRows.length - 1}). Split into smaller batches.`,
+          ...errors,
+        ],
       };
     }
-    const headerParse = splitCsvLine(lines[0]);
-    if (headerParse.unclosedQuote) {
-      return { valid: [], errors: ["Header row: malformed CSV (unclosed quote)."] };
-    }
-    const headers = headerParse.cols.map((h) => h.toLowerCase());
-    for (let i = 1; i < lines.length; i += 1) {
-      const parsedLine = splitCsvLine(lines[i]);
-      if (parsedLine.unclosedQuote) {
-        errors.push(`Row ${i}: malformed CSV (unclosed quote).`);
-        continue;
-      }
-      const obj: Record<string, unknown> = {};
-      headers.forEach((h, idx) => { obj[h] = parsedLine.cols[idx] ?? ""; });
-      rows.push({ rowNumber: i, data: obj });
-    }
+
+  const headers = csvRows[0].map((h) => h.toLowerCase());
+  for (let i = 1; i < csvRows.length; i++) {
+    const cols = csvRows[i];
+    const obj: Record<string, unknown> = {};
+    headers.forEach((h, idx) => {
+      obj[h] = cols[idx] ?? "";
+    });
+    rows.push({ rowNumber: i, data: obj });
+  }
   }
 
   const scalarFields = ["slug", "title", "region", "category", "authority", "description", "source", "evidence"] as const;
