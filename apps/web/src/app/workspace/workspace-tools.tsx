@@ -252,10 +252,10 @@ export function WorkspaceTools({
   }
 
   return (
-    <section className="panel" aria-labelledby="workspace-tools-heading">
+    <section className="panel workspace-tools" aria-labelledby="workspace-tools-heading">
       <h2 id="workspace-tools-heading">Multi-method scheme builder</h2>
       <p>Create schemes with your own AI key (browser-only), bulk CSV/JSON upload, URL extraction, or custom eligibility rules.</p>
-      <div className="actions" role="tablist" aria-label="Creation methods">
+      <div className="actions workspace-tabs" role="tablist" aria-label="Creation methods">
         <button type="button" role="tab" aria-selected={tab === "ai"} className={tab === "ai" ? "primary" : "secondary"} onClick={() => setTab("ai")}>BYOK AI Assistant</button>
         <button type="button" role="tab" aria-selected={tab === "bulk"} className={tab === "bulk" ? "primary" : "secondary"} onClick={() => setTab("bulk")}>Bulk CSV / JSON</button>
         <button type="button" role="tab" aria-selected={tab === "url"} className={tab === "url" ? "primary" : "secondary"} onClick={() => setTab("url")}>URL Extractor</button>
@@ -264,16 +264,18 @@ export function WorkspaceTools({
 
       {tab === "ai" && (
         <div className="workspace-fields">
-          <label>AI Provider
-            <select value={provider} onChange={(e) => updateKey(apiKey, e.target.value as AiProvider)}>
-              <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
-              <option value="openai">OpenAI (gpt-4o-mini)</option>
-              <option value="anthropic">Anthropic (claude-3-5-haiku)</option>
-            </select>
-          </label>
-          <label>Your API Key (kept in memory for this tab only)
-            <input type="password" value={apiKey} onChange={(e) => updateKey(e.target.value, provider)} placeholder="Paste your personal API key…" />
-          </label>
+          <div className="workspace-fields-row">
+            <label>AI Provider
+              <select value={provider} onChange={(e) => updateKey(apiKey, e.target.value as AiProvider)}>
+                <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                <option value="openai">OpenAI (gpt-4o-mini)</option>
+                <option value="anthropic">Anthropic (claude-3-5-haiku)</option>
+              </select>
+            </label>
+            <label>Your API Key (kept in memory for this tab only)
+              <input type="password" value={apiKey} onChange={(e) => updateKey(e.target.value, provider)} placeholder="Paste your personal API key…" />
+            </label>
+          </div>
           <label>Official HTTPS URL
             <input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://..." />
           </label>
@@ -333,7 +335,7 @@ export function WorkspaceTools({
             <input value={ruleSlug} onChange={(e) => setRuleSlug(e.target.value)} placeholder="e.g. winter-fuel-payment" />
           </label>
           {rules.map((r, idx) => (
-            <div key={idx} className="filters">
+            <div key={idx} className="panel workspace-rule-card filters">
               <label>Input ID <input value={r.id} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, id: e.target.value } : x))} /></label>
               <label>Question <input value={r.label} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, label: e.target.value } : x))} /></label>
               <label>Criterion kind
