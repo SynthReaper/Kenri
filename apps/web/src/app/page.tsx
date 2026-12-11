@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Catalog } from "./catalog";
-import { ChecksOverview } from "./checks-overview";
 import { Icon } from "./ui-icon";
 
 export default function HomePage() {
@@ -32,7 +31,20 @@ export default function HomePage() {
           </div>
           <Catalog />
         </section>
-        <ChecksOverview />
+
+        <section id="checks" className="panel" aria-labelledby="checks-heading">
+          <h2 id="checks-heading">Private browser checks</h2>
+          <p>
+            When a live program in the directory includes a published rulepack, eligibility is evaluated locally in your browser via Go WebAssembly (`kenri.wasm`) with zero answers sent to any server.
+          </p>
+        </section>
+
+        <section id="updates" className="panel" aria-labelledby="updates-heading">
+          <h2 id="updates-heading">Live editorial verification</h2>
+          <p>
+            All directory entries are submitted, reviewed, and published dynamically through the multi-role workspace with explicit official HTTPS sources and review deadlines.
+          </p>
+        </section>
       </div>
     </main>
   );
