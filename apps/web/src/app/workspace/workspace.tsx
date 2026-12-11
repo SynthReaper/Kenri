@@ -457,7 +457,13 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               </form>
             ) : item ? (
               <>
-                <span className="tag">{statuses[item.status]}</span>
+                <div className="actions" aria-label="Workflow progress">
+                  {(["draft", "submitted", "approved", "published"] as Status[]).map((step, i) => (
+                    <span key={step} className={item.status === step ? "tag check-tag" : "tag"}>
+                      {i + 1}. {statuses[step]}
+                    </span>
+                  ))}
+                </div>
                 <h2>{item.title}</h2>
                 <p>{item.region} · {item.category} · {item.authority}</p>
                 <p>{item.description}</p>
@@ -479,6 +485,11 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               </>
             ) : <p>Select a listing to see its source, review history and next actions.</p>}
 
+            {!creating && item && own && item.status === "submitted" && actions.length === 0 && (
+              <p className="checker-message" role="status">
+                Waiting for independent review: another reviewer or moderator must approve your submission before it can be published.
+              </p>
+            )}
             {!creating && item && actions.length > 0 && (
               <form key={`${item.id}-${item.version}-actions`} className="workspace-actions" onSubmit={(event) => {
                 event.preventDefault();
@@ -499,12 +510,12 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               </form>
             )}
             {!creating && item && events.length > 0 && (
-              <section className="workspace-actions">
-                <h3>Review history</h3>
+              <details className="workspace-actions">
+                <summary><strong>Review history ({events.length})</strong></summary>
                 <ul>{events.map((event) => <li key={event.id}><strong>{event.action.replaceAll("_", " ")}</strong>
                   <time dateTime={event.happened_at}> {new Date(event.happened_at).toLocaleDateString()}</time>
                   {event.note && <p>{event.note}</p>}</li>)}</ul>
-              </section>
+              </details>
             )}
           </section>
         </div>
@@ -538,7 +549,14 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       {member && isAdmin(member.role) && workspaceTab === "team" && (
         <section className="panel workspace-members" id="workspace-team">
           <h2>Members and roles</h2>
-          <p>Admins can manage member and reviewer roles. Master admins can also grant or remove administrator access.</p>
+          <p>Assign member, contributor, moderator, reviewer, or administrator access.</p>
+          <div className="actions">
+            {roleOptions.map((r) => (
+              <span key={r} className="tag">
+                {roles[r].label}: {members.filter((m) => m.role === r).length}
+              </span>
+            ))}
+          </div>
           <div className="filters">
             <label>Search members
               <input type="search" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)} placeholder="Filter by display name…" />
@@ -579,15 +597,16 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       )}
       {member?.role === "master_admin" && workspaceTab === "team" && (
         <section className="panel workspace-members" id="workspace-audit">
-          <h2>Access audit</h2>
-          <p>The latest role changes, including the member and administrator involved.</p>
-          {roleEvents.length ? <ul className="workspace-imports">{roleEvents.map((event) => (
-            <li key={event.id}>
-              <div><strong>{event.subject?.display_name ?? "Deleted member"}</strong>
-                <p>{event.note.replaceAll("master_admin", "master admin")} · Changed by {event.actor?.display_name ?? "Deleted member"}</p></div>
-              <time dateTime={event.happened_at}>{new Date(event.happened_at).toLocaleDateString()}</time>
-            </li>
-          ))}</ul> : <p>No role changes have been recorded yet.</p>}
+          <details>
+            <summary><strong>Access audit ({roleEvents.length})</strong></summary>
+            {roleEvents.length ? <ul className="workspace-imports">{roleEvents.map((event) => (
+              <li key={event.id}>
+                <div><strong>{event.subject?.display_name ?? "Deleted member"}</strong>
+                  <p>{event.note.replaceAll("master_admin", "master admin")} · Changed by {event.actor?.display_name ?? "Deleted member"}</p></div>
+                <time dateTime={event.happened_at}>{new Date(event.happened_at).toLocaleDateString()}</time>
+              </li>
+            ))}</ul> : <p>No role changes have been recorded yet.</p>}
+          </details>
         </section>
       )}
       {member && (!showEditorial || workspaceTab === "account") && <WorkspaceAccount client={client} displayName={member.display_name} refresh={refresh}
