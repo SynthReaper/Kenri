@@ -61,7 +61,7 @@ Run commands from the repository root unless noted otherwise.
 | WOCS guard | `node --test .github/scripts/wocs-guard.test.js` |
 | Local verification used by CI | `node scripts/verify.mjs` after installing web dependencies |
 
-The repository root contains `go.work`. Use an explicit module path from the root, or run `go test ./...` from inside a module. Go race tests require a compatible C compiler. If your machine lacks one, run `node scripts/verify.mjs --no-race` and mention that in the PR. The GitHub verification job still runs race tests.
+The repository root contains `go.work`. Use an explicit module path from the root, or run `go test ./...` from inside a module. If root Go commands fail unexpectedly, run `go env GOWORK` to verify your shell or editor is not overriding `GOWORK` to `off` or another checkout. Go race tests require a compatible C compiler. If your machine lacks one, run `node scripts/verify.mjs --no-race` and mention that in the PR. The GitHub verification job still runs race tests.
 
 ## Sign off every commit (DCO)
 
