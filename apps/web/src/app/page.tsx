@@ -23,6 +23,35 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section id="checks" className="check-band" aria-labelledby="checks-heading">
+        <div className="shell check-band-inner">
+          <div className="section-heading">
+            <h2 id="checks-heading">Private by architecture</h2>
+            <p>When a live listing includes an eligibility rulepack, every calculation runs inside your browser.</p>
+          </div>
+          <ul className="featured-grid">
+            <li className="featured-card">
+              <Icon name="shield" />
+              <p className="card-meta">Zero exfiltration</p>
+              <h3><a href="#browse">Answers stay in your tab</a></h3>
+              <p className="card-meta">Personal inputs are evaluated locally in Go WebAssembly and never posted to a server.</p>
+            </li>
+            <li className="featured-card">
+              <Icon name="check" />
+              <p className="card-meta">Three-valued logic</p>
+              <h3><a href="#browse">Clear boundary outcomes</a></h3>
+              <p className="card-meta">Unanswered questions return needs-info prompts instead of silent guesses.</p>
+            </li>
+            <li className="featured-card">
+              <Icon name="book" />
+              <p className="card-meta">Official citations</p>
+              <h3><a href="#updates">Audited source links</a></h3>
+              <p className="card-meta">Every program links to its official issuing agency with an explicit review deadline.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
       <div className="shell content">
         <section id="browse" aria-labelledby="browse-heading">
           <div className="section-heading">
@@ -32,18 +61,25 @@ export default function HomePage() {
           <Catalog />
         </section>
 
-        <section id="checks" className="panel" aria-labelledby="checks-heading">
-          <h2 id="checks-heading">Private browser checks</h2>
-          <p>
-            When a live program in the directory includes a published rulepack, eligibility is evaluated locally in your browser via Go WebAssembly (`kenri.wasm`) with zero answers sent to any server.
-          </p>
-        </section>
-
-        <section id="updates" className="panel" aria-labelledby="updates-heading">
-          <h2 id="updates-heading">Live editorial verification</h2>
-          <p>
-            All directory entries are submitted, reviewed, and published dynamically through the multi-role workspace with explicit official HTTPS sources and review deadlines.
-          </p>
+        <section id="updates" className="updates" aria-labelledby="updates-heading">
+          <div className="section-heading">
+            <h2 id="updates-heading">Editorial verification &amp; governance</h2>
+            <p>How listings and eligibility rules stay accurate across regions.</p>
+          </div>
+          <div className="update-grid">
+            <article className="panel update">
+              <p className="card-meta">Workspace workflow</p>
+              <h3><Link href="/workspace/" prefetch={false}>Multi-role review before publication</Link></h3>
+              <p className="muted">Contributors, moderators, reviewers, and admins verify official HTTPS sources and attached rulepacks before listings appear in the live directory.</p>
+              <Link href="/workspace/" prefetch={false}>Open workspace <Icon name="arrow" /></Link>
+            </article>
+            <article className="panel update">
+              <p className="card-meta">Open specification</p>
+              <h3><a href="https://github.com/SynthReaper/Kenri" rel="noreferrer">Deterministic rules &amp; conformance</a></h3>
+              <p className="muted">Rulepack schemas, boundary tests, and security checks are maintained openly so anyone can audit how eligibility decisions are produced.</p>
+              <a href="https://github.com/SynthReaper/Kenri/issues" rel="noreferrer">View roadmap &amp; issues <Icon name="external" /></a>
+            </article>
+          </div>
         </section>
       </div>
     </main>
