@@ -9,6 +9,10 @@ import {
   type AiProvider,
   type BulkSchemeRow,
 } from "../../lib/byok-ai";
+import { ensureWasmEngine, type WasmDecision } from "../../lib/wasm-engine";
+
+export type RuleOperator = ">=" | "<=" | ">" | "<" | "==";
+export type RuleKind = "require" | "exclude" | "verify";
 
 export interface CriteriaRule {
   id: string;
@@ -16,26 +20,82 @@ export interface CriteriaRule {
   type: "bool" | "int";
   minAgeOrVal: number;
   expectedBool: boolean;
+  operator?: RuleOperator;
+  kind?: RuleKind;
+  min?: number;
+  max?: number;
+}
+
+const BULK_CSV_TEMPLATE = [
+  "title,region,category,authority,source,description,evidence",
+  '"Sample Public Support Grant","Global","Income & savings","Official Agency","https://example.gov/support","Financial assistance for qualifying residents meeting income thresholds.","Verified from official program guidance; review annual income cap."',
+].join("\n");
+
+const BULK_JSON_TEMPLATE = JSON.stringify(
+  [
+    {
+      title: "Sample Public Support Grant",
+      region: "Global",
+      category: "Income & savings",
+      authority: "Official Agency",
+      source: "https://example.gov/support",
+      description: "Financial assistance for qualifying residents meeting income thresholds.",
+      evidence: "Verified from official program guidance; review annual income cap.",
+    },
+  ],
+  null,
+  2,
+);
+
+function downloadTemplate(filename: string, mime: string, content: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export function buildSpecsFromRules(slug: string, rules: CriteriaRule[]) {
   if (rules.length === 0) return { questions_spec: {}, rulepack_spec: {} };
   const cleanSlug = (slug || "custom-scheme").toLowerCase().replace(/[^a-z0-9-]+/g, "-");
-  const questions_spec: Record<string, { label: string }> = {};
+  const questions_spec: Record<string, { label: string; min?: number; max?: number }> = {};
   const inputs: Array<{ id: string; type: "bool" | "int" }> = [];
-  const criteria: Array<{ id: string; description: string; kind: string; when: string }> = [];
+  const criteria: Array<{ id: string; description: string; kind: RuleKind; when?: string }> = [];
+  const seenIds = new Set<string>();
 
   for (const r of rules) {
     const id = r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_");
-    if (!id) continue;
-    questions_spec[id] = { label: r.label.trim() || id };
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    const qMeta: { label: string; min?: number; max?: number } = {
+      label: r.label.trim() || id,
+    };
+    if (r.type === "int") {
+      if (typeof r.min === "number" && Number.isFinite(r.min)) qMeta.min = r.min;
+      if (typeof r.max === "number" && Number.isFinite(r.max)) qMeta.max = r.max;
+    }
+    questions_spec[id] = qMeta;
     inputs.push({ id, type: r.type });
-    criteria.push({
-      id: `check_${id}`,
-      description: r.label.trim() || id,
-      kind: "require",
-      when: r.type === "int" ? `${id} >= ${r.minAgeOrVal}` : `${id} == ${r.expectedBool ? "true" : "false"}`,
-    });
+
+    const kind: RuleKind = r.kind ?? "require";
+    const op: RuleOperator = r.operator ?? ">=";
+    if (kind === "verify") {
+      criteria.push({
+        id: `verify_${id}`,
+        description: r.label.trim() || id,
+        kind: "verify",
+      });
+    } else {
+      criteria.push({
+        id: `check_${id}`,
+        description: r.label.trim() || id,
+        kind,
+        when: r.type === "int" ? `${id} ${op} ${r.minAgeOrVal}` : `${id} == ${r.expectedBool ? "true" : "false"}`,
+      });
+    }
   }
 
   return {
@@ -67,10 +127,13 @@ export function WorkspaceTools({
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceNotes, setSourceNotes] = useState("");
   const [bulkText, setBulkText] = useState("");
+  const [bulkPreview, setBulkPreview] = useState<{ validCount: number; errors: string[] } | null>(null);
   const [rules, setRules] = useState<CriteriaRule[]>([
-    { id: "resident", label: "Does the applicant live in the qualifying region?", type: "bool", minAgeOrVal: 0, expectedBool: true },
+    { id: "resident", label: "Does the applicant live in the qualifying region?", type: "bool", minAgeOrVal: 0, expectedBool: true, operator: ">=", kind: "require" },
   ]);
   const [ruleSlug, setRuleSlug] = useState("custom-scheme");
+  const [sampleAnswers, setSampleAnswers] = useState<Record<string, string>>({});
+  const [dryRunResult, setDryRunResult] = useState<WasmDecision | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -105,15 +168,26 @@ export function WorkspaceTools({
 
   function runUrlExtract() {
     setError(""); setStatus("");
-    const extracted = extractMetadataFromText(sourceUrl, sourceNotes);
-    onApplyDraft(extracted);
-    setStatus("Metadata extracted into the proposal editor below.");
+    try {
+      const extracted = extractMetadataFromText(sourceUrl, sourceNotes);
+      onApplyDraft(extracted);
+      setStatus("Metadata extracted into the proposal editor below.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "URL extraction failed.");
+    }
   }
 
   async function handleFileUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
     setBulkText(await file.text());
+    setBulkPreview(null);
+  }
+
+  function previewBulkRows() {
+    setError(""); setStatus("");
+    const { valid, errors } = parseBulkInput(bulkText);
+    setBulkPreview({ validCount: valid.length, errors });
   }
 
   async function submitBulk(submitImmediately: boolean) {
@@ -128,6 +202,7 @@ export function WorkspaceTools({
       if (res.error) throw new Error(res.error.message);
       setStatus(`Submitted ${res.data} scheme(s).${errors.length ? ` Skipped ${errors.length} invalid row(s).` : ""}`);
       setBulkText("");
+      setBulkPreview(null);
       onBulkDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bulk import failed.");
@@ -137,9 +212,43 @@ export function WorkspaceTools({
   }
 
   function applyRulesToEditor() {
+    setError(""); setStatus("");
+    const normalized = rules.map((r) => r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_")).filter(Boolean);
+    const unique = new Set(normalized);
+    if (unique.size !== normalized.length) {
+      setError("Each condition must have a unique Input ID.");
+      return;
+    }
     const specs = buildSpecsFromRules(ruleSlug, rules);
     onApplyDraft({ slug: ruleSlug, ...specs });
     setStatus("Interactive eligibility questions and rules attached to the current draft.");
+  }
+
+  async function testRulesInWasm() {
+    setError(""); setStatus(""); setDryRunResult(null);
+    const { rulepack_spec } = buildSpecsFromRules(ruleSlug, rules);
+    const ready = await ensureWasmEngine();
+    if (!ready || !window.kenriEvaluate) {
+      setError("Go WebAssembly engine could not load in this tab.");
+      return;
+    }
+    const answers: Record<string, number | boolean> = {};
+    for (const r of rules) {
+      const id = r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_");
+      const raw = sampleAnswers[id];
+      if (!id || !raw) continue;
+      if (r.type === "int") {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed)) answers[id] = Math.trunc(parsed);
+      } else if (raw === "true" || raw === "false") {
+        answers[id] = raw === "true";
+      }
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const decision = JSON.parse(
+      window.kenriEvaluate(JSON.stringify(rulepack_spec), JSON.stringify(answers), today),
+    ) as WasmDecision;
+    setDryRunResult(decision);
   }
 
   return (
@@ -166,7 +275,7 @@ export function WorkspaceTools({
             <input type="password" value={apiKey} onChange={(e) => updateKey(e.target.value, provider)} placeholder="Paste your personal API key…" />
           </label>
           <label>Official HTTPS URL
-            <input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://www.gov.uk/..." />
+            <input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://..." />
           </label>
           <label>Guidance text or notes
             <textarea rows={4} value={sourceNotes} onChange={(e) => setSourceNotes(e.target.value)} placeholder="Paste eligibility rules from the official page…" />
@@ -180,23 +289,36 @@ export function WorkspaceTools({
 
       {tab === "bulk" && (
         <div className="workspace-fields">
+          <div className="actions">
+            <button type="button" className="secondary" onClick={() => downloadTemplate("kenri-schemes-template.csv", "text/csv;charset=utf-8", BULK_CSV_TEMPLATE)}>Download CSV template</button>
+            <button type="button" className="secondary" onClick={() => downloadTemplate("kenri-schemes-template.json", "application/json;charset=utf-8", BULK_JSON_TEMPLATE)}>Download JSON template</button>
+          </div>
           <label>Upload CSV or JSON file
             <input type="file" accept=".csv,.json,text/csv,application/json" onChange={(e) => void handleFileUpload(e)} />
           </label>
           <label>Or paste CSV / JSON rows (headers: title,region,category,authority,source,description,evidence)
-            <textarea rows={6} value={bulkText} onChange={(e) => setBulkText(e.target.value)} placeholder='[{"title":"...","region":"...","category":"...","authority":"...","source":"https://...","description":"...","evidence":"..."}]' />
+            <textarea rows={6} value={bulkText} onChange={(e) => { setBulkText(e.target.value); setBulkPreview(null); }} placeholder='[{"title":"...","region":"...","category":"...","authority":"...","source":"https://...","description":"...","evidence":"..."}]' />
           </label>
           <div className="actions">
+            <button type="button" className="secondary" disabled={busy} onClick={previewBulkRows}>Validate preview</button>
             <button type="button" className="primary" disabled={busy} onClick={() => void submitBulk(true)}>Bulk submit for review</button>
             <button type="button" className="secondary" disabled={busy} onClick={() => void submitBulk(false)}>Save all as drafts</button>
           </div>
+          {bulkPreview && (
+            <div className="checker-message" role="status">
+              <p><strong>{bulkPreview.validCount}</strong> valid row(s), <strong>{bulkPreview.errors.length}</strong> error(s).</p>
+              {bulkPreview.errors.length > 0 && (
+                <ul>{bulkPreview.errors.slice(0, 10).map((msg, i) => <li key={i}>{msg}</li>)}</ul>
+              )}
+            </div>
+          )}
         </div>
       )}
 
       {tab === "url" && (
         <div className="workspace-fields">
           <label>Official HTTPS URL
-            <input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://www.canada.ca/..." />
+            <input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://..." />
           </label>
           <label>Paste page title on first line and guidance summary below
             <textarea rows={4} value={sourceNotes} onChange={(e) => setSourceNotes(e.target.value)} placeholder="Program Title&#10;Summary of eligibility conditions..." />
@@ -214,29 +336,82 @@ export function WorkspaceTools({
             <div key={idx} className="filters">
               <label>Input ID <input value={r.id} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, id: e.target.value } : x))} /></label>
               <label>Question <input value={r.label} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, label: e.target.value } : x))} /></label>
+              <label>Criterion kind
+                <select value={r.kind ?? "require"} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, kind: e.target.value as RuleKind } : x))}>
+                  <option value="require">Require</option>
+                  <option value="exclude">Exclude</option>
+                  <option value="verify">Verify checklist</option>
+                </select>
+              </label>
               <label>Type
                 <select value={r.type} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, type: e.target.value as "bool" | "int" } : x))}>
                   <option value="bool">Yes / No</option>
-                  <option value="int">Number (&gt;=)</option>
+                  <option value="int">Number</option>
                 </select>
               </label>
               {r.type === "int" ? (
-                <label>Minimum value
-                  <input type="number" value={r.minAgeOrVal} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, minAgeOrVal: Number(e.target.value) || 0 } : x))} />
-                </label>
+                <>
+                  <label>Operator
+                    <select value={r.operator ?? ">="} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, operator: e.target.value as RuleOperator } : x))}>
+                      <option value=">=">&gt;=</option>
+                      <option value="<=">&lt;=</option>
+                      <option value=">">&gt;</option>
+                      <option value="<">&lt;</option>
+                      <option value="==">==</option>
+                    </select>
+                  </label>
+                  <label>Threshold
+                    <input type="number" value={r.minAgeOrVal} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, minAgeOrVal: Number(e.target.value) || 0 } : x))} />
+                  </label>
+                  <label>Min bound
+                    <input type="number" value={r.min ?? ""} placeholder="Optional" onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, min: e.target.value === "" ? undefined : Number(e.target.value) } : x))} />
+                  </label>
+                  <label>Max bound
+                    <input type="number" value={r.max ?? ""} placeholder="Optional" onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, max: e.target.value === "" ? undefined : Number(e.target.value) } : x))} />
+                  </label>
+                </>
               ) : (
-                <label>Required answer
+                <label>Expected answer
                   <select value={r.expectedBool ? "true" : "false"} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, expectedBool: e.target.value === "true" } : x))}>
                     <option value="true">Yes</option>
                     <option value="false">No</option>
                   </select>
                 </label>
               )}
+              {rules.length > 1 && (
+                <button type="button" className="secondary" onClick={() => setRules(rules.filter((_, i) => i !== idx))}>Remove</button>
+              )}
             </div>
           ))}
           <div className="actions">
-            <button type="button" className="secondary" onClick={() => setRules([...rules, { id: `q_${rules.length + 1}`, label: "New condition", type: "bool", minAgeOrVal: 0, expectedBool: true }])}>Add condition</button>
+            <button type="button" className="secondary" onClick={() => setRules([...rules, { id: `q_${rules.length + 1}`, label: "New condition", type: "bool", minAgeOrVal: 0, expectedBool: true, operator: ">=", kind: "require" }])}>Add condition</button>
+            <button type="button" className="secondary" onClick={() => void testRulesInWasm()}>Test in WASM</button>
             <button type="button" className="primary" onClick={applyRulesToEditor}>Attach rules to draft</button>
+          </div>
+          <div className="checker-message">
+            <p><strong>Sample answers for live WASM test</strong></p>
+            <div className="filters">
+              {rules.map((r, idx) => {
+                const id = r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_");
+                if (!id) return null;
+                return r.type === "int" ? (
+                  <label key={`${id}-${idx}`}>{id}
+                    <input type="number" value={sampleAnswers[id] ?? ""} onChange={(e) => setSampleAnswers({ ...sampleAnswers, [id]: e.target.value })} />
+                  </label>
+                ) : (
+                  <label key={`${id}-${idx}`}>{id}
+                    <select value={sampleAnswers[id] ?? ""} onChange={(e) => setSampleAnswers({ ...sampleAnswers, [id]: e.target.value })}>
+                      <option value="">Unset</option>
+                      <option value="true">Yes</option>
+                      <option value="false">No</option>
+                    </select>
+                  </label>
+                );
+              })}
+            </div>
+            {dryRunResult && (
+              <p role="status">WASM outcome: <strong>{dryRunResult.outcome}</strong> (missing: {dryRunResult.missing_inputs.length ? dryRunResult.missing_inputs.join(", ") : "none"})</p>
+            )}
           </div>
         </div>
       )}

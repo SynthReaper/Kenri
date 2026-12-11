@@ -49,57 +49,72 @@ export async function draftSchemeWithAI({
 
   const origin = providerOrigin(provider);
   let rawText = "";
+  const controller = new AbortController();
+  const timeoutMs = 40000;
+  const timer = setTimeout(() => controller.abort(new Error("AI request timed out after 40 seconds.")), timeoutMs);
 
-  if (provider === "gemini") {
-    const endpoint = new URL("/v1beta/models/gemini-2.5-flash:generateContent", origin);
-    endpoint.searchParams.set("key", apiKey.trim());
-    const res = await fetch(endpoint.toString(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json" },
-      }),
-    });
-    if (!res.ok) throw new Error(`Gemini API returned ${res.status}`);
-    const data = await res.json();
-    rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  } else if (provider === "openai") {
-    const endpoint = new URL("/v1/chat/completions", origin);
-    const res = await fetch(endpoint.toString(), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey.trim()}`,
-      },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        response_format: { type: "json_object" },
-        messages: [{ role: "user", content: prompt }],
-      }),
-    });
-    if (!res.ok) throw new Error(`OpenAI API returned ${res.status}`);
-    const data = await res.json();
-    rawText = data?.choices?.[0]?.message?.content ?? "";
-  } else {
-    const endpoint = new URL("/v1/messages", origin);
-    const res = await fetch(endpoint.toString(), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey.trim(),
-        "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true",
-      },
-      body: JSON.stringify({
-        model: "claude-3-5-haiku-latest",
-        max_tokens: 1500,
-        messages: [{ role: "user", content: prompt }],
-      }),
-    });
-    if (!res.ok) throw new Error(`Anthropic API returned ${res.status}`);
-    const data = await res.json();
-    rawText = data?.content?.[0]?.text ?? "";
+  try {
+    if (provider === "gemini") {
+      const endpoint = new URL("/v1beta/models/gemini-2.5-flash:generateContent", origin);
+      endpoint.searchParams.set("key", apiKey.trim());
+      const res = await fetch(endpoint.toString(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
+      });
+      if (!res.ok) throw new Error(`Gemini API returned ${res.status}`);
+      const data = await res.json();
+      rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    } else if (provider === "openai") {
+      const endpoint = new URL("/v1/chat/completions", origin);
+      const res = await fetch(endpoint.toString(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey.trim()}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          response_format: { type: "json_object" },
+          messages: [{ role: "user", content: prompt }],
+        }),
+      });
+      if (!res.ok) throw new Error(`OpenAI API returned ${res.status}`);
+      const data = await res.json();
+      rawText = data?.choices?.[0]?.message?.content ?? "";
+    } else {
+      const endpoint = new URL("/v1/messages", origin);
+      const res = await fetch(endpoint.toString(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey.trim(),
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: "claude-3-5-haiku-latest",
+          max_tokens: 1500,
+          messages: [{ role: "user", content: prompt }],
+        }),
+      });
+      if (!res.ok) throw new Error(`Anthropic API returned ${res.status}`);
+      const data = await res.json();
+      rawText = data?.content?.[0]?.text ?? "";
+    }
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error("AI request timed out after 40 seconds.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
 
   const jsonMatch = rawText.match(/\{[\s\S]*\}/);
@@ -108,7 +123,7 @@ export async function draftSchemeWithAI({
   return {
     slug: parsed.slug,
     title: String(parsed.title ?? "").slice(0, 150),
-    region: String(parsed.region ?? "United Kingdom").slice(0, 60),
+    region: String(parsed.region ?? "Global").slice(0, 60),
     category: String(parsed.category ?? "Income & savings").slice(0, 60),
     authority: String(parsed.authority ?? "Official Agency").slice(0, 100),
     source: sourceUrl.trim(),
@@ -132,7 +147,16 @@ export function extractMetadataFromText(sourceUrl: string, rawText: string): Par
     else if (host === "europa.eu" || host.endsWith(".europa.eu")) { authority = "European Union"; region = "European Union"; }
     else if (host.endsWith(".gov.au")) { authority = "Australian Government"; region = "Australia"; }
     else if (host.endsWith(".gov.sg")) { authority = "Singapore Government"; region = "Singapore"; }
-    else if (host.endsWith(".gov.za")) { authority = "South African Government"; region = "South Africa"; }
+    else if (host === "gov.za" || host.endsWith(".gov.za")) { authority = "South African Government"; region = "South Africa"; }
+    else if (host.endsWith(".gov.br")) { authority = "Governo Federal do Brasil"; region = "Brazil"; }
+    else if (host.endsWith(".gob.mx")) { authority = "Gobierno de México"; region = "Mexico"; }
+    else if (host.endsWith(".go.ke")) { authority = "Government of Kenya"; region = "Kenya"; }
+    else if (host.endsWith(".gov.ph")) { authority = "Philippine Government"; region = "Philippines"; }
+    else if (host.endsWith(".go.jp")) { authority = "Government of Japan"; region = "Japan"; }
+    else if (host.endsWith(".govt.nz")) { authority = "New Zealand Government"; region = "New Zealand"; }
+    else if (host.endsWith(".gov.ng")) { authority = "Federal Government of Nigeria"; region = "Nigeria"; }
+    else if (host.endsWith(".gouv.fr")) { authority = "Gouvernement français"; region = "France"; }
+    else if (host.endsWith(".bund.de")) { authority = "Bundesregierung"; region = "Germany"; }
     else { authority = host; }
   } catch { /* Keep defaults if URL is incomplete. */ }
 

@@ -119,6 +119,186 @@
       }
     },
     {
+      "slug": "erasmus-plus",
+      "title": "Erasmus+ Student Mobility Grant",
+      "region": "European Union",
+      "category": "Education",
+      "authority": "European Commission (DG EAC)",
+      "description": "EU student mobility grant supporting study and traineeships abroad.",
+      "source": "https://erasmus-plus.ec.europa.eu/",
+      "sourceChecked": "2026-12-04",
+      "check": {
+        "path": "rulepacks/eu/erasmus-plus/0.1.0.yaml",
+        "id": "eu.erasmus-plus",
+        "scope": "Checks baseline enrolment and family income cap conditions for EU mobility grant screening.",
+        "next": "Apply through your home university's Erasmus+ coordinator and check country-specific grant rates.",
+        "questions": {
+          "annual_family_income": {
+            "label": "What is your annual household income (EUR)?",
+            "min": 0
+          },
+          "enrolled": {
+            "label": "Are you enrolled at a participating higher education institution?"
+          }
+        },
+        "criteria": {
+          "income-cap": "Annual family income does not exceed the published EUR 40,000 cap",
+          "enrolled": "You are enrolled at a participating institution"
+        }
+      }
+    },
+    {
+      "slug": "in-csss",
+      "title": "Central Sector Scheme of Scholarships (CSSS)",
+      "region": "India",
+      "category": "Education",
+      "authority": "Department of Higher Education, Ministry of Education (India)",
+      "description": "Merit-cum-means scholarship for college and university students in India.",
+      "source": "https://scholarships.gov.in/",
+      "sourceChecked": "2026-12-04",
+      "check": {
+        "path": "rulepacks/in/central/csss/0.1.0.yaml",
+        "id": "in.central.csss",
+        "scope": "Checks the baseline annual family income ceiling published on the National Scholarship Portal.",
+        "next": "Verify Class 12 board percentile cutoffs and submit your application on the National Scholarship Portal.",
+        "questions": {
+          "annual_family_income": {
+            "label": "What is your annual family income (INR)?",
+            "min": 0
+          },
+          "enrolled": {
+            "label": "Are you enrolled in a regular full-time degree course?"
+          },
+          "percentage_12th": {
+            "label": "What was your Class 12 board examination percentage?",
+            "min": 0,
+            "max": 100
+          }
+        },
+        "criteria": {
+          "income-cap": "Annual family income does not exceed INR 450,000",
+          "enrolled": "You are enrolled in a regular full-time degree course",
+          "merit-percentile": "Class 12 score meets the 80% baseline cutoff"
+        }
+      }
+    },
+    {
+      "slug": "in-post-matric",
+      "title": "Post-Matric Scholarship Scheme",
+      "region": "India",
+      "category": "Education",
+      "authority": "Ministry of Social Justice & Empowerment (India)",
+      "description": "Financial assistance for post-matriculation higher education in India.",
+      "source": "https://scholarships.gov.in/",
+      "sourceChecked": "2026-12-04",
+      "check": {
+        "path": "rulepacks/in/central/post-matric/0.1.0.yaml",
+        "id": "in.central.post-matric",
+        "scope": "Checks baseline enrolment and annual family income threshold for Post-Matric screening.",
+        "next": "Check state-level category documentation and apply via the National Scholarship Portal.",
+        "questions": {
+          "annual_family_income": {
+            "label": "What is your annual family income (INR)?",
+            "min": 0
+          },
+          "enrolled": {
+            "label": "Are you enrolled in a recognized post-matric course?"
+          }
+        },
+        "criteria": {
+          "income-cap": "Annual family income does not exceed INR 250,000",
+          "enrolled": "You are enrolled in a recognized post-matric course"
+        }
+      }
+    },
+    {
+      "slug": "uk-universal-credit",
+      "title": "Universal Credit (Baseline)",
+      "region": "United Kingdom",
+      "category": "Income & savings",
+      "authority": "Department for Work and Pensions (UK)",
+      "description": "Baseline screening for Universal Credit living-cost and housing support in the UK.",
+      "source": "https://www.gov.uk/universal-credit/eligibility",
+      "sourceChecked": "2026-12-04",
+      "check": {
+        "path": "rulepacks/uk/universal-credit/0.1.0.yaml",
+        "id": "uk.universal-credit",
+        "scope": "Checks baseline income/capital threshold and student exception conditions.",
+        "next": "Review full household, savings, and work-capability rules on GOV.UK before making a claim.",
+        "questions": {
+          "annual_family_income": {
+            "label": "What is your household's annual income/capital proxy (GBP)?",
+            "min": 0
+          },
+          "enrolled": {
+            "label": "Do you meet the non-student or qualifying-exception rule?"
+          }
+        },
+        "criteria": {
+          "income-cap": "Income/capital stays within the GBP 16,000 baseline limit",
+          "enrolled": "You meet the qualifying status condition"
+        }
+      }
+    },
+    {
+      "slug": "us-pell-grant",
+      "title": "Federal Pell Grant",
+      "region": "United States",
+      "category": "Education",
+      "authority": "U.S. Department of Education (Federal Student Aid)",
+      "description": "Federal undergraduate education grant that does not need to be repaid.",
+      "source": "https://studentaid.gov/understand-aid/types/grants/pell",
+      "sourceChecked": "2026-12-04",
+      "check": {
+        "path": "rulepacks/us/federal/pell-grant/0.1.0.yaml",
+        "id": "us.federal.pell-grant",
+        "scope": "Screens baseline undergraduate enrolment and family income cap before completing the FAFSA.",
+        "next": "Complete the Free Application for Federal Student Aid (FAFSA) at studentaid.gov for an official SAI calculation.",
+        "questions": {
+          "annual_family_income": {
+            "label": "What is your annual family income (USD)?",
+            "min": 0
+          },
+          "enrolled": {
+            "label": "Are you enrolled or accepted in an eligible undergraduate degree or certificate program?"
+          }
+        },
+        "criteria": {
+          "income-cap": "Annual family income does not exceed the USD 60,000 screening cap",
+          "enrolled": "You are enrolled in an eligible undergraduate program"
+        }
+      }
+    },
+    {
+      "slug": "us-snap",
+      "title": "Supplemental Nutrition Assistance Program (SNAP)",
+      "region": "United States",
+      "category": "Food & nutrition",
+      "authority": "USDA Food and Nutrition Service",
+      "description": "Monthly nutrition assistance for eligible low-income households in the United States.",
+      "source": "https://www.fns.usda.gov/snap/recipient/eligibility",
+      "sourceChecked": "2026-12-04",
+      "check": {
+        "path": "rulepacks/us/federal/snap/0.1.0.yaml",
+        "id": "us.federal.snap",
+        "scope": "Screens baseline household gross income threshold and qualifying status; state deductions vary.",
+        "next": "Apply through your state SNAP agency with household income, rent, and utility documentation.",
+        "questions": {
+          "annual_family_income": {
+            "label": "What is your annual household gross income (USD)?",
+            "min": 0
+          },
+          "enrolled": {
+            "label": "Do you meet work/student exemption requirements for your household?"
+          }
+        },
+        "criteria": {
+          "income-cap": "Annual household income does not exceed the USD 39,000 baseline cap",
+          "enrolled": "You meet qualifying household status requirements"
+        }
+      }
+    },
+    {
       "slug": "uk-housing",
       "title": "Help with housing costs",
       "region": "United Kingdom",
@@ -156,16 +336,6 @@
       "authority": "GOV.UK",
       "description": "Find independent benefits calculators listed by GOV.UK and check what information to have ready.",
       "source": "https://www.gov.uk/benefits-calculators",
-      "sourceChecked": "2026-12-06"
-    },
-    {
-      "slug": "us-snap",
-      "title": "SNAP food assistance",
-      "region": "United States",
-      "category": "Food",
-      "authority": "USAGov",
-      "description": "Find your state’s application route for food assistance through SNAP.",
-      "source": "https://www.usa.gov/food-stamps",
       "sourceChecked": "2026-12-06"
     },
     {

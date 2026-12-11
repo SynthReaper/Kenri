@@ -13,7 +13,7 @@ const outcomes: Record<WasmDecision["outcome"], string> = {
 };
 const resultLabels = ["Condition not met", "Condition met", "Unknown"];
 
-type Input = { id: string; type: "bool" | "int" };
+type Input = { id: string; type: "bool" | "int" | "money"; currency?: string };
 type PublishedCheck = {
   rulepack: { id: string; status: string; inputs: Input[] };
   review_due: string;
@@ -103,8 +103,12 @@ export function EligibilityCheck({ program, check, inlineRulepack }: {
     const answers: Record<string, number | boolean> = {};
     for (const { id, type } of published.rulepack.inputs) {
       const value = form.get(id);
-      if (typeof value !== "string" || !value) continue;
-      if (type === "int") answers[id] = Number(value);
+      if (typeof value !== "string" || !value.trim()) continue;
+      if (type === "int" || type === "money") {
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed)) continue;
+        answers[id] = Math.trunc(parsed);
+      }
       if (type === "bool" && (value === "yes" || value === "no")) answers[id] = value === "yes";
     }
 
@@ -134,15 +138,15 @@ export function EligibilityCheck({ program, check, inlineRulepack }: {
           </div>
         )}
         <fieldset className="question-list" disabled={!published || expired}>
-          {published?.rulepack.inputs.map(({ id, type }) => {
+          {published?.rulepack.inputs.map(({ id, type, currency }) => {
             const question = check.questions[id];
             if (!question) return null;
             const hintId = question.hint ? `hint-${id}` : undefined;
-            if (type === "int") return (
+            if (type === "int" || type === "money") return (
               <label className="question numeric-question" key={id}>
-                {question.label}
+                {question.label}{type === "money" && currency ? ` (${currency})` : ""}
                 {question.hint && <small id={hintId}>{question.hint}</small>}
-                <input name={id} type="number" min={question.min} max={question.max} step="1" inputMode="numeric" aria-describedby={hintId} placeholder="Enter number" />
+                <input name={id} type="number" min={question.min} max={question.max} step="1" inputMode="numeric" aria-describedby={hintId} placeholder={type === "money" ? "Enter amount" : "Enter number"} />
               </label>
             );
             return (

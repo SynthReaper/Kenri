@@ -51,6 +51,7 @@ const [facets, setFacets] =
   const [loadingMore, setLoadingMore] = useState(false);
   const [cloudError, setCloudError] = useState(false);
   const [moreError, setMoreError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   const grid = useRef<HTMLUListElement>(null);
   const nextFocus = useRef<number | null>(null);
@@ -127,7 +128,7 @@ const [facets, setFacets] =
       controller.abort();
       activeRequest.current?.abort();
     };
-  }, [filters, ready]);
+  }, [filters, ready, retryTick]);
 
   // Restore keyboard focus after loading more programs.
   useEffect(() => {
@@ -288,7 +289,12 @@ setFacets(page.facets);
         </div>
       </div>
       <div className="catalog-results">
-        {cloudError && <p className="checker-message" role="alert">Published listings could not load from the database. Check your connection or workspace configuration.</p>}
+        {cloudError && (
+          <div className="checker-message" role="alert">
+            <p>Published listings could not load from the database. Check your connection or use the verified local checks below.</p>
+            <button type="button" className="secondary" onClick={() => setRetryTick((n) => n + 1)}>Retry</button>
+          </div>
+        )}
         <div className="popular" role="group" aria-label="Popular support types">
           {popular.map((name) => (
             <button key={name} type="button" aria-pressed={category === name} onClick={() => change({ ...filters, category: category === name ? "" : name })}>{name}</button>

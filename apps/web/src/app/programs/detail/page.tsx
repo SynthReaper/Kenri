@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { displayDate } from "../../../lib/programs";
 import { fetchLiveProgramById, saveProgramHref, toCheckFromLive, workspaceKey, type LiveProgram } from "../../../lib/cloud-programs";
+import programsData from "../../../lib/programs.json";
 import { CategoryIcon, Icon } from "../../ui-icon";
 import { EligibilityCheck } from "./eligibility-check";
 
@@ -20,7 +21,31 @@ export default function ProgramDetailPage() {
     }
     const controller = new AbortController();
     void fetchLiveProgramById(id, controller.signal)
-      .then((row) => { if (!controller.signal.aborted) setProgram(row); })
+      .then((row) => {
+        if (controller.signal.aborted) return;
+        if (row) {
+          setProgram(row);
+          return;
+        }
+        const bundled = programsData.programs.find((p) => p.slug === id);
+        if (bundled?.check) {
+          setProgram({
+            id: bundled.slug,
+            slug: bundled.slug,
+            title: bundled.title,
+            region: bundled.region,
+            category: bundled.category,
+            authority: bundled.authority,
+            description: bundled.description,
+            source: bundled.source,
+            published_at: bundled.sourceChecked,
+            questions_spec: bundled.check.questions as unknown as LiveProgram["questions_spec"],
+            rulepack_spec: { id: bundled.check.id, criteria: Object.entries(bundled.check.criteria).map(([cid, description]) => ({ id: cid, description })) },
+          });
+          return;
+        }
+        setProgram(null);
+      })
       .catch((err: Error) => { if (!controller.signal.aborted) setError(err.message); });
     return () => controller.abort();
   }, []);

@@ -24,6 +24,8 @@ interface Proposal {
   evidence: string;
   status: Status;
   version: number;
+  questions_spec?: Record<string, unknown> | null;
+  rulepack_spec?: Record<string, unknown> | null;
 }
 interface Event { id: number; action: string; note: string; happened_at: string }
 interface RoleEvent extends Event {
@@ -54,7 +56,7 @@ const queuePageSize = 20;
 const memberPageSize = 25;
 const isAdmin = (role: Role | undefined) => role === "admin" || role === "master_admin";
 const canWithdraw = (role: Role | undefined) => role === "moderator" || isAdmin(role);
-type TextField = Exclude<keyof Proposal, "id" | "author_id" | "status" | "version">;
+type TextField = Exclude<keyof Proposal, "id" | "author_id" | "status" | "version" | "questions_spec" | "rulepack_spec">;
 interface DraftEdits { version: number | null; fields: Partial<Record<TextField, string>> }
 let workspaceClient: SupabaseClient | undefined;
 const pendingProgramStorage = "kenri-pending-program";
@@ -133,6 +135,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   const [members, setMembers] = useState<Member[]>([]);
   const [memberPage, setMemberPage] = useState(0);
   const [memberCount, setMemberCount] = useState(0);
+  const [memberSearch, setMemberSearch] = useState("");
+  const [memberRoleFilter, setMemberRoleFilter] = useState<Role | "">("");
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [outsideQueue, setOutsideQueue] = useState<Proposal | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
@@ -446,6 +450,18 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                 <a href={/^https:\/\//.test(item.source) ? item.source : undefined} rel="noreferrer">Read official source <Icon name="external" /></a>
                 <h3>Review evidence</h3>
                 <p className="workspace-evidence">{item.evidence}</p>
+                {(item.questions_spec && Object.keys(item.questions_spec).length > 0) && (
+                  <details className="workspace-actions">
+                    <summary>Attached questions_spec ({Object.keys(item.questions_spec).length} inputs)</summary>
+                    <pre className="workspace-evidence">{JSON.stringify(item.questions_spec, null, 2)}</pre>
+                  </details>
+                )}
+                {(item.rulepack_spec && Object.keys(item.rulepack_spec).length > 0) && (
+                  <details className="workspace-actions">
+                    <summary>Attached rulepack_spec</summary>
+                    <pre className="workspace-evidence">{JSON.stringify(item.rulepack_spec, null, 2)}</pre>
+                  </details>
+                )}
               </>
             ) : <p>Select a listing to see its source, review history and next actions.</p>}
 
@@ -482,7 +498,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       {showEditorial && (
         <section className="panel workspace-members" id="workspace-imports">
           <h2>Source import queue</h2>
-          <p>Claim a GOV.UK guide to create a private draft. Check the official source before submitting it.</p>
+          <p>Claim an imported official guide to create a private draft. Verify the official source before submitting it.</p>
           {inbox.length ? <ul className="workspace-imports">
             {inbox.map((candidate) => <li key={candidate.source}>
               <span><a href={candidate.source} rel="noreferrer">{candidate.title}</a><small> · {candidate.category}</small></span>
@@ -508,7 +524,22 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
         <section className="panel workspace-members" id="workspace-team">
           <h2>Members and roles</h2>
           <p>Admins can manage member and reviewer roles. Master admins can also grant or remove administrator access.</p>
-          {members.map((person) => (
+          <div className="filters">
+            <label>Search members
+              <input type="search" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)} placeholder="Filter by display name…" />
+            </label>
+            <label>Filter by role
+              <select value={memberRoleFilter} onChange={(e) => setMemberRoleFilter(e.target.value as Role | "")}>
+                <option value="">All roles</option>
+                {roleOptions.map((role) => <option key={role} value={role}>{roles[role].label}</option>)}
+              </select>
+            </label>
+          </div>
+          {members.filter((person) => {
+            const matchesName = !memberSearch.trim() || person.display_name.toLowerCase().includes(memberSearch.trim().toLowerCase());
+            const matchesRole = !memberRoleFilter || person.role === memberRoleFilter;
+            return matchesName && matchesRole;
+          }).map((person) => (
             <form key={`${person.id}-${person.role}`} onSubmit={(event) => {
               event.preventDefault();
               const role = new FormData(event.currentTarget).get("role");

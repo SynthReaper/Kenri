@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Catalog } from "./catalog";
+import { ChecksOverview } from "./checks-overview";
 import { Icon } from "./ui-icon";
 
 export default function HomePage() {
@@ -31,6 +32,7 @@ export default function HomePage() {
           </div>
           <Catalog />
         </section>
+        <ChecksOverview />
       </div>
     </main>
   );
