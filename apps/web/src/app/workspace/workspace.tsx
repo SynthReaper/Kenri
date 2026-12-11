@@ -235,10 +235,11 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   const own = item && item.author_id === member?.id;
   const editable = own && (item.status === "draft" || item.status === "changes_requested");
   const needsReconciliation = Boolean(edits && !creating && (!editable || item?.version !== edits.version));
+  const canOverrideReview = member?.role === "master_admin";
   if (item && member) {
     if (editable) actions.push("submit");
-    if (item.status === "submitted" && !own && member.role !== "contributor") actions.push("approve", "request_changes");
-    if (item.status === "approved" && !own && member.role !== "contributor") actions.push("request_changes");
+    if (item.status === "submitted" && (!own || canOverrideReview) && member.role !== "contributor") actions.push("approve", "request_changes");
+    if (item.status === "approved" && (!own || canOverrideReview) && member.role !== "contributor") actions.push("request_changes");
     if (item.status === "approved" && isAdmin(member.role)) actions.push("publish");
     if (item.status === "published" && canWithdraw(member.role)) actions.push("withdraw");
   }
