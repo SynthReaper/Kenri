@@ -13,6 +13,25 @@ export interface BulkSchemeRow {
   rulepack_spec?: Record<string, unknown>;
 }
 
+export function isValidOfficialHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value.trim());
+    const host = url.hostname.toLowerCase();
+
+    return url.protocol === "https:" &&
+      Boolean(host) &&
+      host.includes(".") &&
+      !url.username &&
+      !url.password &&
+      host !== "localhost" &&
+      !host.endsWith(".localhost") &&
+      !host.endsWith(".local") &&
+      !/^\d{1,3}(\.\d{1,3}){3}$/.test(host) &&
+      !host.startsWith("[");
+  } catch {
+    return false;
+  }
+}
 const PROVIDER_HOSTS: Record<AiProvider, string> = {
   gemini: "generativelanguage.googleapis.com",
   openai: "api.openai.com",
@@ -35,7 +54,7 @@ export async function draftSchemeWithAI({
   sourceNotes: string;
 }): Promise<BulkSchemeRow> {
   if (!apiKey.trim()) throw new Error("Enter your API key first.");
-  if (!/^https:\/\//.test(sourceUrl.trim())) throw new Error("Enter a valid https:// official URL.");
+  if (!isValidOfficialHttpsUrl(sourceUrl)) throw new Error("Enter a valid public HTTPS official URL.");
 
   const prompt = [
     "Extract a structured public benefit scheme from the official guidance below.",
@@ -121,6 +140,9 @@ export async function draftSchemeWithAI({
 
 export function extractMetadataFromText(sourceUrl: string, rawText: string): Partial<BulkSchemeRow> {
   const cleanUrl = sourceUrl.trim();
+  if (!isValidOfficialHttpsUrl(cleanUrl)) {
+    throw new Error("Enter a valid public HTTPS official URL.");
+  }
   let authority = "Official Agency";
   let region = "Global";
   try {
@@ -240,10 +262,12 @@ export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: s
       const value = row[field];
       return value !== undefined && value !== null && typeof value === "object";
     });
+
     if (invalidScalar) {
       errors.push(`Row ${rowNumber}: field "${invalidScalar}" must be a primitive value, not an object or array.`);
       return;
     }
+
     const title = String(row.title ?? "").trim();
     const region = String(row.region ?? "").trim();
     const category = String(row.category ?? "").trim();
@@ -251,10 +275,19 @@ export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: s
     const description = String(row.description ?? "").trim();
     const source = String(row.source ?? "").trim();
     const evidence = String(row.evidence ?? "").trim() || `Official source: ${source}`;
-    if (title.length < 3 || region.length < 2 || category.length < 2 || authority.length < 2 || description.length < 15 || !/^https:\/\//.test(source)) {
+
+    if (
+      title.length < 3 ||
+      region.length < 2 ||
+      category.length < 2 ||
+      authority.length < 2 ||
+      description.length < 15 ||
+      !isValidOfficialHttpsUrl(source)
+    ) {
       errors.push(`Row ${rowNumber}: invalid or missing required fields (title, region, category, authority, description >= 15 chars, https:// source).`);
       return;
     }
+
     valid.push({
       slug: row.slug ? String(row.slug).trim() : undefined,
       title, region, category, authority, description, source, evidence,
