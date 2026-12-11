@@ -60,7 +60,7 @@ const [facets, setFacets] =
     useRef<AbortController | null>(null);
 
   function resetResults() {
-    activeRequest.current?.abort();
+    activeRequest.current?.abort("reset");
     nextFocus.current = null;
 
     setResult(null);
@@ -125,8 +125,8 @@ const [facets, setFacets] =
 
     return () => {
       window.clearTimeout(timer);
-      controller.abort();
-      activeRequest.current?.abort();
+      controller.abort("cleanup");
+      activeRequest.current?.abort("cleanup");
     };
   }, [filters, ready, retryTick]);
 
