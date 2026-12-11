@@ -5,15 +5,24 @@ const AI_TIMEOUT_MS = 40_000;
 async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
+
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    const originalJson = res.json.bind(res);
+    res.json = async () => {
+      try {
+        return await originalJson();
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    return res;
   } catch (err) {
+    clearTimeout(timer);
     if (err instanceof DOMException && err.name === "AbortError") {
       throw new Error("AI request timed out. Try again or shorten the guidance text.");
     }
     throw err;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
