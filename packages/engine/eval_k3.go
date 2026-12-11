@@ -406,10 +406,26 @@ func parseISODate(s string) (int, int, int, error) {
 	y, err1 := strconv.Atoi(parts[0])
 	m, err2 := strconv.Atoi(parts[1])
 	d, err3 := strconv.Atoi(parts[2])
-	if err1 != nil || err2 != nil || err3 != nil || m < 1 || m > 12 || d < 1 || d > 31 {
+	if err1 != nil || err2 != nil || err3 != nil || m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m) {
 		return 0, 0, 0, fmt.Errorf("invalid ISO date %q", s)
 	}
 	return y, m, d, nil
+}
+
+// daysInMonth returns the number of days in month m of year y using the
+// Gregorian leap-year rules. The caller passes a month in the range 1-12.
+func daysInMonth(y, m int) int {
+	switch m {
+	case 4, 6, 9, 11:
+		return 30
+	case 2:
+		if y%400 == 0 || (y%4 == 0 && y%100 != 0) {
+			return 29
+		}
+		return 28
+	default:
+		return 31
+	}
 }
 
 func compareValues(a, b any) (int, bool) {
