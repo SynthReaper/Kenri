@@ -27,6 +27,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-padding-top: 5.75rem; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 500 1rem/1.65 Manrope, system-ui, sans-serif; }
 a { color: var(--violet); font-weight: 800; text-underline-offset: .23em; }

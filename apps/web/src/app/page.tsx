@@ -46,7 +46,7 @@ export default function HomePage() {
               <Icon name="book" />
               <p className="card-meta">Official citations</p>
               <h3><a href="#updates">Audited source links</a></h3>
-              <p className="card-meta">Every program links to its official issuing agency with an explicit review deadline.</p>
+              <p className="card-meta">Every program links to its official issuing agency, and rulepacks carry review deadlines.</p>
             </li>
           </ul>
         </div>

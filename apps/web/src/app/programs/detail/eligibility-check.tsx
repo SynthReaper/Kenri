@@ -144,7 +144,7 @@ export function EligibilityCheck({ program, check, inlineRulepack }: {
             const hintId = question.hint ? `hint-${id}` : undefined;
             if (type === "int" || type === "money") return (
               <label className="question numeric-question" key={id}>
-                {question.label}{type === "money" && currency ? ` (${currency})` : ""}
+                {question.label}{type === "money" ? (currency ? ` (${currency}, whole units)` : " (whole units)") : ""}
                 {question.hint && <small id={hintId}>{question.hint}</small>}
                 <input name={id} type="number" min={question.min} max={question.max} step="1" inputMode="numeric" aria-describedby={hintId} placeholder={type === "money" ? "Enter amount" : "Enter number"} />
               </label>

@@ -31,24 +31,29 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     const seqAtStart = mutationSeq.current;
     void client.from("workspace_saved_programs").select("program_key").order("saved_at", { ascending: false })
+      .abortSignal(controller.signal)
       .then(({ data, error: failure }) => {
-        if (!active || mutationSeq.current !== seqAtStart) return;
+        if (!active || controller.signal.aborted || mutationSeq.current !== seqAtStart) return;
         setSavedLoadError(Boolean(failure));
         if (!failure) setSaved(data.map((item) => item.program_key));
       }, () => {
-        if (active) setSavedLoadError(true);
+        if (active && !controller.signal.aborted) setSavedLoadError(true);
       });
-    void fetchLivePrograms().then((entries) => {
-      if (!active) return;
+    void fetchLivePrograms(controller.signal).then((entries) => {
+      if (!active || controller.signal.aborted) return;
       setDirectoryUnavailable(false);
       setDirectoryReady(true);
       setLive(entries.map((entry) => ({
         key: `published-${entry.id}`, title: entry.title, region: entry.region, href: programDetailHref(entry.id),
       })));
-    }).catch(() => { if (active) setDirectoryUnavailable(true); });
-    return () => { active = false; };
+    }).catch(() => { if (active && !controller.signal.aborted) setDirectoryUnavailable(true); });
+    return () => {
+      active = false;
+      if (!controller.signal.aborted) controller.abort("unmount");
+    };
   }, [client, refresh]);
 
   const directory = [...bundledLinks, ...live];

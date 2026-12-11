@@ -291,7 +291,7 @@ setFacets(page.facets);
       <div className="catalog-results">
         {cloudError && (
           <div className="checker-message" role="alert">
-            <p>Published listings could not load from the database. Check your connection or use the verified local checks below.</p>
+            <p>Published listings could not load from the database. Check your connection or try again.</p>
             <button type="button" className="secondary" onClick={() => setRetryTick((n) => n + 1)}>Retry</button>
           </div>
         )}
@@ -320,7 +320,13 @@ setFacets(page.facets);
           <>
             <ul className="program-grid" ref={grid}>
               {results.map((program) => {
-                const questionCount = program.questions_spec ? Object.keys(program.questions_spec).length : 0;
+                const rpInputs = (program.rulepack_spec as { inputs?: unknown } | undefined)?.inputs;
+                const qs = program.questions_spec;
+                const questionCount = Array.isArray(rpInputs) && qs
+                  ? rpInputs.filter((inp) => inp && typeof inp === "object" && typeof (inp as { id?: unknown }).id === "string" && Object.hasOwn(qs, (inp as { id: string }).id)).length
+                  : qs
+                    ? Object.keys(qs).length
+                    : 0;
                 return (
                   <li className="panel program-card" key={program.id}>
                     <div className="card-top">

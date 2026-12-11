@@ -9,8 +9,17 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const envPath = join(root, ".env");
 if (existsSync(envPath)) {
   for (const line of readFileSync(envPath, "utf8").split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+    if (!m || process.env[m[1]] !== undefined) continue;
+    let val = m[2].trim();
+    if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+      val = val.slice(1, -1).replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+    } else if (val.startsWith("'") && val.endsWith("'") && val.length >= 2) {
+      val = val.slice(1, -1);
+    } else {
+      val = val.replace(/\s+#.*$/, "").trim();
+    }
+    process.env[m[1]] = val;
   }
 }
 
@@ -22,7 +31,7 @@ const sbTarget = new URL(supabaseUrl);
 const nextPort = 3001;
 const publicPort = 3000;
 
-const nextDev = spawn("pnpm", ["--dir", "apps/web", "exec", "next", "dev", "-p", String(nextPort)], {
+const nextDev = spawn("pnpm", ["--dir", "apps/web", "run", "dev", "--", "-p", String(nextPort)], {
   cwd: root,
   stdio: "inherit",
   shell: process.platform === "win32",
@@ -88,6 +97,10 @@ server.on("upgrade", (req, socket, head) => {
     if (upHead.length) socket.write(upHead);
     upSocket.pipe(socket);
     socket.pipe(upSocket);
+  });
+  upstream.on("response", (upRes) => {
+    upRes.resume();
+    socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
   });
   upstream.on("error", () => socket.destroy());
   upstream.end();

@@ -153,7 +153,13 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   const [message, setMessage] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [workspaceTab, setWorkspaceTab] = useState<"submissions" | "builder" | "imports" | "team" | "account">("submissions");
+  const [workspaceTab, setWorkspaceTab] = useState<"submissions" | "builder" | "imports" | "team" | "account">(
+    pendingProgram ? "account" : "submissions",
+  );
+
+  useEffect(() => {
+    if (pendingProgram) setWorkspaceTab("account");
+  }, [pendingProgram]);
 
   useEffect(() => {
     let active = true;
@@ -329,27 +335,51 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       </div>
       {error && <p className="checker-message" role="alert">{error}</p>}
       {message && <p className="checker-message" role="status">{message}</p>}
-      {showEditorial && (
-        <div className="workspace-nav" role="tablist" aria-label="Workspace sections">
-          <button type="button" role="tab" aria-selected={workspaceTab === "submissions"} onClick={() => setWorkspaceTab("submissions")}>
-            {member.role === "contributor" ? "My submissions" : "Editorial queue"} ({Object.values(counts).reduce((sum, count) => sum + count, 0)})
-          </button>
-          <button type="button" role="tab" aria-selected={workspaceTab === "builder"} onClick={() => setWorkspaceTab("builder")}>
-            Scheme builder
-          </button>
-          <button type="button" role="tab" aria-selected={workspaceTab === "imports"} onClick={() => setWorkspaceTab("imports")}>
-            Source imports ({inbox.length})
-          </button>
-          {isAdmin(member.role) && (
-            <button type="button" role="tab" aria-selected={workspaceTab === "team"} onClick={() => setWorkspaceTab("team")}>
-              Team &amp; audit ({memberCount})
-            </button>
-          )}
-          <button type="button" role="tab" aria-selected={workspaceTab === "account"} onClick={() => setWorkspaceTab("account")}>
-            Account &amp; saved
-          </button>
-        </div>
-      )}
+      {showEditorial && (() => {
+        const tabs: Array<{ id: "submissions" | "builder" | "imports" | "team" | "account"; label: string }> = [
+          { id: "submissions", label: `${member.role === "contributor" ? "My submissions" : "Editorial queue"} (${Object.values(counts).reduce((sum, count) => sum + count, 0)})` },
+          { id: "builder", label: "Scheme builder" },
+          { id: "imports", label: `Source imports (${inbox.length})` },
+          ...(isAdmin(member.role) ? [{ id: "team" as const, label: `Team & audit (${memberCount})` }] : []),
+          { id: "account", label: "Account & saved" },
+        ];
+        return (
+          <div
+            className="workspace-nav"
+            role="tablist"
+            aria-label="Workspace sections"
+            onKeyDown={(event) => {
+              const currentIndex = tabs.findIndex((t) => t.id === workspaceTab);
+              if (currentIndex === -1) return;
+              let nextIndex = -1;
+              if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+              else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+              else if (event.key === "Home") nextIndex = 0;
+              else if (event.key === "End") nextIndex = tabs.length - 1;
+              if (nextIndex === -1) return;
+              event.preventDefault();
+              const nextTab = tabs[nextIndex];
+              setWorkspaceTab(nextTab.id);
+              document.getElementById(`workspace-tab-${nextTab.id}`)?.focus();
+            }}
+          >
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                id={`workspace-tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={workspaceTab === t.id}
+                aria-controls={`workspace-panel-${t.id}`}
+                tabIndex={workspaceTab === t.id ? 0 : -1}
+                onClick={() => setWorkspaceTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        );
+      })()}
       {member?.role === "user" && (
         <section className="panel workspace-members">
           <h2>Help maintain the directory</h2>
@@ -359,45 +389,51 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           )}>Start contributing</button>
         </section>
       )}
-      {showEditorial && workspaceTab === "builder" && (
-        <WorkspaceTools
-          client={client}
-          onBulkDone={() => { setRefresh((value) => value + 1); setWorkspaceTab("submissions"); }}
-          onApplyDraft={(draft: Partial<BulkSchemeRow>) => {
-            const hasFields = Boolean(
-              draft.title || draft.region || draft.category || draft.authority || draft.source || draft.description || draft.evidence,
-            );
-            if (hasFields) {
-              setCreating(true);
-              setSelected(undefined);
-              setEdits({
-                version: null,
-                fields: {
-                  ...(draft.title ? { title: draft.title } : {}),
-                  ...(draft.region ? { region: draft.region } : {}),
-                  ...(draft.category ? { category: draft.category } : {}),
-                  ...(draft.authority ? { authority: draft.authority } : {}),
-                  ...(draft.source ? { source: draft.source } : {}),
-                  ...(draft.description ? { description: draft.description } : {}),
-                  ...(draft.evidence ? { evidence: draft.evidence } : {}),
-                },
-              });
-            } else if (!creating && !editable) {
-              setCreating(true);
-              setSelected(undefined);
-            }
-            setDraftSpecs((current) => ({
-              ...current,
-              ...(draft.slug ? { slug: draft.slug } : {}),
-              ...(draft.questions_spec ? { questions_spec: draft.questions_spec } : {}),
-              ...(draft.rulepack_spec ? { rulepack_spec: draft.rulepack_spec } : {}),
-            }));
-            setWorkspaceTab("submissions");
-          }}
-        />
+      {showEditorial && (
+        <div id="workspace-panel-builder" role="tabpanel" aria-labelledby="workspace-tab-builder" hidden={workspaceTab !== "builder"}>
+          <WorkspaceTools
+            client={client}
+            onBulkDone={({ submitted, skipped }) => {
+              setMessage(`Submitted ${submitted} scheme(s).${skipped ? ` Skipped ${skipped} invalid row(s).` : ""}`);
+              setRefresh((value) => value + 1);
+              setWorkspaceTab("submissions");
+            }}
+            onApplyDraft={(draft: Partial<BulkSchemeRow>) => {
+              const hasFields = Boolean(
+                draft.title || draft.region || draft.category || draft.authority || draft.source || draft.description || draft.evidence,
+              );
+              if (hasFields) {
+                setCreating(true);
+                setSelected(undefined);
+                setEdits({
+                  version: null,
+                  fields: {
+                    ...(draft.title ? { title: draft.title } : {}),
+                    ...(draft.region ? { region: draft.region } : {}),
+                    ...(draft.category ? { category: draft.category } : {}),
+                    ...(draft.authority ? { authority: draft.authority } : {}),
+                    ...(draft.source ? { source: draft.source } : {}),
+                    ...(draft.description ? { description: draft.description } : {}),
+                    ...(draft.evidence ? { evidence: draft.evidence } : {}),
+                  },
+                });
+              } else if (!creating && !editable) {
+                setCreating(true);
+                setSelected(undefined);
+              }
+              setDraftSpecs((current) => ({
+                ...current,
+                ...(draft.slug ? { slug: draft.slug } : {}),
+                ...(draft.questions_spec ? { questions_spec: draft.questions_spec } : {}),
+                ...(draft.rulepack_spec ? { rulepack_spec: draft.rulepack_spec } : {}),
+              }));
+              setWorkspaceTab("submissions");
+            }}
+          />
+        </div>
       )}
-      {showEditorial && workspaceTab === "submissions" && (
-        <div className="workspace-grid">
+      {showEditorial && (
+        <div id="workspace-panel-submissions" role="tabpanel" aria-labelledby="workspace-tab-submissions" className="workspace-grid" hidden={workspaceTab !== "submissions"}>
           <section className="panel workspace-list" id="workspace-queue">
             <h2>{member.role === "contributor" ? "My submissions" : "Editorial queue"}</h2>
             <label>Filter by status<select disabled={busy} value={filter} onChange={(event) => changeQueue(event.target.value as Status | "")}>
@@ -459,6 +495,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
             ) : item ? (
               <>
                 <div className="actions" aria-label="Workflow progress">
+                  <span className="tag check-tag">{statuses[item.status]}</span>
                   {(["draft", "submitted", "approved", "published"] as Status[]).map((step, i) => (
                     <span key={step} className={item.status === step ? "tag check-tag" : "tag"}>
                       {i + 1}. {statuses[step]}
@@ -522,7 +559,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
         </div>
       )}
       {showEditorial && workspaceTab === "imports" && (
-        <section className="panel workspace-members" id="workspace-imports">
+        <section id="workspace-panel-imports" role="tabpanel" aria-labelledby="workspace-tab-imports" className="panel workspace-members">
           <h2>Source import queue</h2>
           <p>Claim an imported official guide to create a private draft. Verify the official source before submitting it.</p>
           {inbox.length ? <ul className="workspace-imports">
@@ -548,6 +585,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
         </section>
       )}
       {member && isAdmin(member.role) && workspaceTab === "team" && (
+        <div id="workspace-panel-team" role="tabpanel" aria-labelledby="workspace-tab-team">
         <section className="panel workspace-members" id="workspace-team">
           <h2>Members and roles</h2>
           <p>Assign member, contributor, moderator, reviewer, or administrator access.</p>
@@ -595,8 +633,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
             <button className="secondary" type="button" disabled={busy || (memberPage + 1) * memberPageSize >= memberCount} onClick={() => setMemberPage(memberPage + 1)}>Next members</button>
           </div>}
         </section>
-      )}
-      {member?.role === "master_admin" && workspaceTab === "team" && (
+      {member?.role === "master_admin" && (
         <section className="panel workspace-members" id="workspace-audit">
           <details>
             <summary><strong>Access audit ({roleEvents.length})</strong></summary>
@@ -610,9 +647,15 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           </details>
         </section>
       )}
-      {member && (!showEditorial || workspaceTab === "account") && <WorkspaceAccount client={client} displayName={member.display_name} refresh={refresh}
-        pendingProgram={pendingProgram} onClearProgram={onClearProgram}
-        onProfileSaved={(name) => setMember((current) => current && { ...current, display_name: name })} />}
+        </div>
+      )}
+      {member && (!showEditorial || workspaceTab === "account") && (
+        <div id="workspace-panel-account" role="tabpanel" aria-labelledby="workspace-tab-account">
+          <WorkspaceAccount client={client} displayName={member.display_name} refresh={refresh}
+            pendingProgram={pendingProgram} onClearProgram={onClearProgram}
+            onProfileSaved={(name) => setMember((current) => current && { ...current, display_name: name })} />
+        </div>
+      )}
     </>
   );
 }

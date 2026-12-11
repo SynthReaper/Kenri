@@ -1,7 +1,7 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   draftSchemeWithAI,
   extractMetadataFromText,
@@ -119,7 +119,7 @@ export function WorkspaceTools({
 }: {
   client: SupabaseClient;
   onApplyDraft: (draft: Partial<BulkSchemeRow>) => void;
-  onBulkDone: () => void;
+  onBulkDone: (summary: { submitted: number; skipped: number }) => void;
 }) {
   const [tab, setTab] = useState<"ai" | "bulk" | "url" | "rules">("ai");
   const [provider, setProvider] = useState<AiProvider>("gemini");
@@ -134,9 +134,28 @@ export function WorkspaceTools({
   const [ruleSlug, setRuleSlug] = useState("custom-scheme");
   const [sampleAnswers, setSampleAnswers] = useState<Record<string, string>>({});
   const [dryRunResult, setDryRunResult] = useState<WasmDecision | null>(null);
+  const testSeqRef = useRef(0);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+
+  function updateRules(next: CriteriaRule[]) {
+    testSeqRef.current += 1;
+    setDryRunResult(null);
+    setRules(next);
+  }
+
+  function updateRuleSlug(next: string) {
+    testSeqRef.current += 1;
+    setDryRunResult(null);
+    setRuleSlug(next);
+  }
+
+  function updateSampleAnswer(id: string, value: string) {
+    testSeqRef.current += 1;
+    setDryRunResult(null);
+    setSampleAnswers((prev) => ({ ...prev, [id]: value }));
+  }
 
   useEffect(() => {
     try {
@@ -203,7 +222,7 @@ export function WorkspaceTools({
       setStatus(`Submitted ${res.data} scheme(s).${errors.length ? ` Skipped ${errors.length} invalid row(s).` : ""}`);
       setBulkText("");
       setBulkPreview(null);
-      onBulkDone();
+      onBulkDone({ submitted: Number(res.data ?? 0), skipped: errors.length });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bulk import failed.");
     } finally {
@@ -226,29 +245,51 @@ export function WorkspaceTools({
 
   async function testRulesInWasm() {
     setError(""); setStatus(""); setDryRunResult(null);
+    const seq = ++testSeqRef.current;
     const { rulepack_spec } = buildSpecsFromRules(ruleSlug, rules);
-    const ready = await ensureWasmEngine();
-    if (!ready || !window.kenriEvaluate) {
-      setError("Go WebAssembly engine could not load in this tab.");
-      return;
-    }
-    const answers: Record<string, number | boolean> = {};
-    for (const r of rules) {
-      const id = r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_");
-      const raw = sampleAnswers[id];
-      if (!id || !raw) continue;
-      if (r.type === "int") {
-        const parsed = Number(raw);
-        if (Number.isFinite(parsed)) answers[id] = Math.trunc(parsed);
-      } else if (raw === "true" || raw === "false") {
-        answers[id] = raw === "true";
+    try {
+      const ready = await ensureWasmEngine();
+      if (seq !== testSeqRef.current) return;
+      if (!ready || !window.kenriEvaluate) {
+        setError("Go WebAssembly engine could not load in this tab.");
+        return;
       }
+      const answers: Record<string, number | boolean> = {};
+      for (const r of rules) {
+        const id = r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_");
+        const raw = sampleAnswers[id];
+        if (!id || !raw) continue;
+        if (r.type === "int") {
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed)) answers[id] = Math.trunc(parsed);
+        } else if (raw === "true" || raw === "false") {
+          answers[id] = raw === "true";
+        }
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const rawOutput = window.kenriEvaluate(JSON.stringify(rulepack_spec), JSON.stringify(answers), today);
+      const parsed = JSON.parse(rawOutput) as Partial<WasmDecision> & { error?: unknown };
+      if (seq !== testSeqRef.current) return;
+      if (typeof parsed?.error === "string" && parsed.error) {
+        setError(`WASM evaluation error: ${parsed.error}`);
+        return;
+      }
+      const validOutcomes = new Set(["eligible", "ineligible", "needs_info", "not_in_force"]);
+      if (
+        !parsed ||
+        typeof parsed.outcome !== "string" ||
+        !validOutcomes.has(parsed.outcome) ||
+        !Array.isArray(parsed.missing_inputs) ||
+        !Array.isArray(parsed.criteria)
+      ) {
+        setError("WASM evaluator returned an unexpected decision shape.");
+        return;
+      }
+      setDryRunResult(parsed as WasmDecision);
+    } catch (err) {
+      if (seq !== testSeqRef.current) return;
+      setError(err instanceof Error ? err.message : "WASM evaluation failed.");
     }
-    const today = new Date().toISOString().slice(0, 10);
-    const decision = JSON.parse(
-      window.kenriEvaluate(JSON.stringify(rulepack_spec), JSON.stringify(answers), today),
-    ) as WasmDecision;
-    setDryRunResult(decision);
   }
 
   return (
@@ -332,21 +373,21 @@ export function WorkspaceTools({
       {tab === "rules" && (
         <div className="workspace-fields">
           <label>Scheme slug (used for rulepack ID)
-            <input value={ruleSlug} onChange={(e) => setRuleSlug(e.target.value)} placeholder="e.g. winter-fuel-payment" />
+            <input value={ruleSlug} onChange={(e) => updateRuleSlug(e.target.value)} placeholder="e.g. winter-fuel-payment" />
           </label>
           {rules.map((r, idx) => (
             <div key={idx} className="panel workspace-rule-card filters">
-              <label>Input ID <input value={r.id} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, id: e.target.value } : x))} /></label>
-              <label>Question <input value={r.label} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, label: e.target.value } : x))} /></label>
+              <label>Input ID <input value={r.id} onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, id: e.target.value } : x))} /></label>
+              <label>Question <input value={r.label} onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, label: e.target.value } : x))} /></label>
               <label>Criterion kind
-                <select value={r.kind ?? "require"} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, kind: e.target.value as RuleKind } : x))}>
+                <select value={r.kind ?? "require"} onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, kind: e.target.value as RuleKind } : x))}>
                   <option value="require">Require</option>
                   <option value="exclude">Exclude</option>
                   <option value="verify">Verify checklist</option>
                 </select>
               </label>
               <label>Type
-                <select value={r.type} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, type: e.target.value as "bool" | "int" } : x))}>
+                <select value={r.type} onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, type: e.target.value as "bool" | "int" } : x))}>
                   <option value="bool">Yes / No</option>
                   <option value="int">Number</option>
                 </select>
@@ -354,7 +395,7 @@ export function WorkspaceTools({
               {r.type === "int" ? (
                 <>
                   <label>Operator
-                    <select value={r.operator ?? ">="} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, operator: e.target.value as RuleOperator } : x))}>
+                    <select value={r.operator ?? ">="} onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, operator: e.target.value as RuleOperator } : x))}>
                       <option value=">=">&gt;=</option>
                       <option value="<=">&lt;=</option>
                       <option value=">">&gt;</option>
@@ -363,30 +404,35 @@ export function WorkspaceTools({
                     </select>
                   </label>
                   <label>Threshold
-                    <input type="number" value={r.minAgeOrVal} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, minAgeOrVal: Number(e.target.value) || 0 } : x))} />
+                    <input type="number" value={r.minAgeOrVal} onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, minAgeOrVal: Number(e.target.value) || 0 } : x))} />
                   </label>
                   <label>Min bound
-                    <input type="number" value={r.min ?? ""} placeholder="Optional" onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, min: e.target.value === "" ? undefined : Number(e.target.value) } : x))} />
+                    <input type="number" value={r.min ?? ""} placeholder="Optional" onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, min: e.target.value === "" ? undefined : Number(e.target.value) } : x))} />
                   </label>
                   <label>Max bound
-                    <input type="number" value={r.max ?? ""} placeholder="Optional" onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, max: e.target.value === "" ? undefined : Number(e.target.value) } : x))} />
+                    <input type="number" value={r.max ?? ""} placeholder="Optional" onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, max: e.target.value === "" ? undefined : Number(e.target.value) } : x))} />
                   </label>
                 </>
               ) : (
                 <label>Expected answer
-                  <select value={r.expectedBool ? "true" : "false"} onChange={(e) => setRules(rules.map((x, i) => i === idx ? { ...x, expectedBool: e.target.value === "true" } : x))}>
+                  <select value={r.expectedBool ? "true" : "false"} onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, expectedBool: e.target.value === "true" } : x))}>
                     <option value="true">Yes</option>
                     <option value="false">No</option>
                   </select>
                 </label>
               )}
               {rules.length > 1 && (
-                <button type="button" className="secondary" onClick={() => setRules(rules.filter((_, i) => i !== idx))}>Remove</button>
+                <button type="button" className="secondary" onClick={() => updateRules(rules.filter((_, i) => i !== idx))}>Remove</button>
               )}
             </div>
           ))}
           <div className="actions">
-            <button type="button" className="secondary" onClick={() => setRules([...rules, { id: `q_${rules.length + 1}`, label: "New condition", type: "bool", minAgeOrVal: 0, expectedBool: true, operator: ">=", kind: "require" }])}>Add condition</button>
+            <button type="button" className="secondary" onClick={() => {
+              const existing = new Set(rules.map((r) => r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_")).filter(Boolean));
+              let nextNum = rules.length + 1;
+              while (existing.has(`q_${nextNum}`)) nextNum += 1;
+              updateRules([...rules, { id: `q_${nextNum}`, label: "New condition", type: "bool", minAgeOrVal: 0, expectedBool: true, operator: ">=", kind: "require" }]);
+            }}>Add condition</button>
             <button type="button" className="secondary" onClick={() => void testRulesInWasm()}>Test in WASM</button>
             <button type="button" className="primary" onClick={applyRulesToEditor}>Attach rules to draft</button>
           </div>
@@ -398,11 +444,11 @@ export function WorkspaceTools({
                 if (!id) return null;
                 return r.type === "int" ? (
                   <label key={`${id}-${idx}`}>{id}
-                    <input type="number" value={sampleAnswers[id] ?? ""} onChange={(e) => setSampleAnswers({ ...sampleAnswers, [id]: e.target.value })} />
+                    <input type="number" value={sampleAnswers[id] ?? ""} onChange={(e) => updateSampleAnswer(id, e.target.value)} />
                   </label>
                 ) : (
                   <label key={`${id}-${idx}`}>{id}
-                    <select value={sampleAnswers[id] ?? ""} onChange={(e) => setSampleAnswers({ ...sampleAnswers, [id]: e.target.value })}>
+                    <select value={sampleAnswers[id] ?? ""} onChange={(e) => updateSampleAnswer(id, e.target.value)}>
                       <option value="">Unset</option>
                       <option value="true">Yes</option>
                       <option value="false">No</option>
