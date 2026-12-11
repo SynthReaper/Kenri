@@ -31,17 +31,29 @@ const nextDev = spawn("pnpm", ["--dir", "apps/web", "exec", "next", "dev", "-p",
 
 function proxyRequest(req, res, targetBase, stripPrefix) {
   const rawUrl = req.url || "/";
-  const path = stripPrefix && rawUrl.startsWith(stripPrefix)
+  const stripped = stripPrefix && rawUrl.startsWith(stripPrefix)
     ? rawUrl.slice(stripPrefix.length) || "/"
     : rawUrl;
-  const target = new URL(path, targetBase);
-  const client = target.protocol === "https:" ? https : http;
-  const headers = { ...req.headers, host: target.host };
+  const safePath = "/" + stripped.replace(/^\/+/, "");
+  const target = new URL(safePath, targetBase);
+  if (target.origin !== targetBase.origin) {
+    res.writeHead(400, { "Content-Type": "text/plain" });
+    res.end("Invalid proxy path");
+    return;
+  }
+  const client = targetBase.protocol === "https:" ? https : http;
+  const headers = { ...req.headers, host: targetBase.host };
   delete headers.connection;
 
   const upstream = client.request(
-    target,
-    { method: req.method, headers },
+    {
+      protocol: targetBase.protocol,
+      hostname: targetBase.hostname,
+      port: targetBase.port || undefined,
+      path: `${target.pathname}${target.search}`,
+      method: req.method,
+      headers,
+    },
     (upRes) => {
       res.writeHead(upRes.statusCode || 502, upRes.headers);
       upRes.pipe(res);
