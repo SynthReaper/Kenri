@@ -24,8 +24,8 @@ interface Proposal {
   evidence: string;
   status: Status;
   version: number;
-  questions_spec?: Record<string, unknown> | null;
-  rulepack_spec?: Record<string, unknown> | null;
+  questions_spec?: Record<string, unknown>;
+  rulepack_spec?: Record<string, unknown>;
 }
 interface Event { id: number; action: string; note: string; happened_at: string }
 interface RoleEvent extends Event {
@@ -508,16 +508,19 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                 <a href={/^https:\/\//.test(item.source) ? item.source : undefined} rel="noreferrer">Read official source <Icon name="external" /></a>
                 <h3>Review evidence</h3>
                 <p className="workspace-evidence">{item.evidence}</p>
-                {(item.questions_spec && Object.keys(item.questions_spec).length > 0) && (
-                  <details className="workspace-actions">
-                    <summary>Attached questions_spec ({Object.keys(item.questions_spec).length} inputs)</summary>
-                    <pre className="workspace-evidence">{JSON.stringify(item.questions_spec, null, 2)}</pre>
-                  </details>
-                )}
-                {(item.rulepack_spec && Object.keys(item.rulepack_spec).length > 0) && (
-                  <details className="workspace-actions">
-                    <summary>Attached rulepack_spec</summary>
-                    <pre className="workspace-evidence">{JSON.stringify(item.rulepack_spec, null, 2)}</pre>
+                {(item.questions_spec || item.rulepack_spec) && (
+                  <details>
+                    <summary>Eligibility rules (read-only)</summary>
+                    {item.questions_spec && (
+                      <pre style={{ marginTop: "0.5rem", overflow: "auto", padding: "0.5rem", fontSize: "0.75rem", background: "var(--muted, #f4f4f5)", borderRadius: "0.25rem" }}>
+                        {JSON.stringify(item.questions_spec, null, 2)}
+                      </pre>
+                    )}
+                    {item.rulepack_spec && (
+                      <pre style={{ marginTop: "0.5rem", overflow: "auto", padding: "0.5rem", fontSize: "0.75rem", background: "var(--muted, #f4f4f5)", borderRadius: "0.25rem" }}>
+                        {JSON.stringify(item.rulepack_spec, null, 2)}
+                      </pre>
+                    )}
                   </details>
                 )}
               </>
@@ -561,7 +564,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       {showEditorial && workspaceTab === "imports" && (
         <section id="workspace-panel-imports" role="tabpanel" aria-labelledby="workspace-tab-imports" className="panel workspace-members">
           <h2>Source import queue</h2>
-          <p>Claim an imported official guide to create a private draft. Verify the official source before submitting it.</p>
+          <p>Claim an official guide to create a private draft. Check the official source before submitting it.</p>
           {inbox.length ? <ul className="workspace-imports">
             {inbox.map((candidate) => <li key={candidate.source}>
               <span><a href={candidate.source} rel="noreferrer">{candidate.title}</a><small> · {candidate.category}</small></span>
@@ -586,67 +589,67 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       )}
       {member && isAdmin(member.role) && workspaceTab === "team" && (
         <div id="workspace-panel-team" role="tabpanel" aria-labelledby="workspace-tab-team">
-        <section className="panel workspace-members" id="workspace-team">
-          <h2>Members and roles</h2>
-          <p>Assign member, contributor, moderator, reviewer, or administrator access.</p>
-          <div className="actions">
-            {roleOptions.map((r) => (
-              <span key={r} className="tag">
-                {roles[r].label}: {members.filter((m) => m.role === r).length}
-              </span>
+          <section className="panel workspace-members" id="workspace-team">
+            <h2>Members and roles</h2>
+            <p>Assign member, contributor, moderator, reviewer, or administrator access.</p>
+            <div className="actions">
+              {roleOptions.map((r) => (
+                <span key={r} className="tag">
+                  {roles[r].label}: {members.filter((m) => m.role === r).length}
+                </span>
+              ))}
+            </div>
+            <div className="filters">
+              <label>Search members
+                <input type="search" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)} placeholder="Filter by display name…" />
+              </label>
+              <label>Filter by role
+                <select value={memberRoleFilter} onChange={(e) => setMemberRoleFilter(e.target.value as Role | "")}>
+                  <option value="">All roles</option>
+                  {roleOptions.map((role) => <option key={role} value={role}>{roles[role].label}</option>)}
+                </select>
+              </label>
+            </div>
+            {members.filter((person) => {
+              const matchesName = !memberSearch.trim() || person.display_name.toLowerCase().includes(memberSearch.trim().toLowerCase());
+              const matchesRole = !memberRoleFilter || person.role === memberRoleFilter;
+              return matchesName && matchesRole;
+            }).map((person) => (
+              <form key={`${person.id}-${person.role}`} onSubmit={(event) => {
+                event.preventDefault();
+                const role = new FormData(event.currentTarget).get("role");
+                void run(() => client.rpc("workspace_set_role", { member_id: person.id, next_role: role }), "Role updated.");
+              }}>
+                <p>{person.display_name}</p>
+                {person.id === member.id || (member.role === "admin" && isAdmin(person.role)) ?
+                  <span className="tag">{roles[person.role].label}{person.id === member.id ? " · You" : ""}</span> : <>
+                    <label>Role<select name="role" defaultValue={person.role}>
+                      {roleOptions.filter((role) => member.role === "master_admin" || !isAdmin(role)).map((role) =>
+                        <option key={role} value={role}>{roles[role].label}</option>)}
+                    </select></label>
+                    <button className="secondary" type="submit" disabled={busy}>Update role</button>
+                  </>}
+              </form>
             ))}
-          </div>
-          <div className="filters">
-            <label>Search members
-              <input type="search" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)} placeholder="Filter by display name…" />
-            </label>
-            <label>Filter by role
-              <select value={memberRoleFilter} onChange={(e) => setMemberRoleFilter(e.target.value as Role | "")}>
-                <option value="">All roles</option>
-                {roleOptions.map((role) => <option key={role} value={role}>{roles[role].label}</option>)}
-              </select>
-            </label>
-          </div>
-          {members.filter((person) => {
-            const matchesName = !memberSearch.trim() || person.display_name.toLowerCase().includes(memberSearch.trim().toLowerCase());
-            const matchesRole = !memberRoleFilter || person.role === memberRoleFilter;
-            return matchesName && matchesRole;
-          }).map((person) => (
-            <form key={`${person.id}-${person.role}`} onSubmit={(event) => {
-              event.preventDefault();
-              const role = new FormData(event.currentTarget).get("role");
-              void run(() => client.rpc("workspace_set_role", { member_id: person.id, next_role: role }), "Role updated.");
-            }}>
-              <p>{person.display_name}</p>
-              {person.id === member.id || (member.role === "admin" && isAdmin(person.role)) ?
-                <span className="tag">{roles[person.role].label}{person.id === member.id ? " · You" : ""}</span> : <>
-                <label>Role<select name="role" defaultValue={person.role}>
-                  {roleOptions.filter((role) => member.role === "master_admin" || !isAdmin(role)).map((role) =>
-                    <option key={role} value={role}>{roles[role].label}</option>)}
-                </select></label>
-                <button className="secondary" type="submit" disabled={busy}>Update role</button>
-              </>}
-            </form>
-          ))}
-          {(memberPage > 0 || memberCount > memberPageSize) && <div className="actions workspace-pagination" aria-label="Member pagination">
-            <button className="secondary" type="button" disabled={busy || memberPage === 0} onClick={() => setMemberPage(memberPage - 1)}>Previous members</button>
-            <button className="secondary" type="button" disabled={busy || (memberPage + 1) * memberPageSize >= memberCount} onClick={() => setMemberPage(memberPage + 1)}>Next members</button>
-          </div>}
-        </section>
-      {member?.role === "master_admin" && (
-        <section className="panel workspace-members" id="workspace-audit">
-          <details>
-            <summary><strong>Access audit ({roleEvents.length})</strong></summary>
-            {roleEvents.length ? <ul className="workspace-imports">{roleEvents.map((event) => (
-              <li key={event.id}>
-                <div><strong>{event.subject?.display_name ?? "Deleted member"}</strong>
-                  <p>{event.note.replaceAll("master_admin", "master admin")} · Changed by {event.actor?.display_name ?? "Deleted member"}</p></div>
-                <time dateTime={event.happened_at}>{new Date(event.happened_at).toLocaleDateString()}</time>
-              </li>
-            ))}</ul> : <p>No role changes have been recorded yet.</p>}
-          </details>
-        </section>
-      )}
+            {(memberPage > 0 || memberCount > memberPageSize) && <div className="actions workspace-pagination" aria-label="Member pagination">
+              <button className="secondary" type="button" disabled={busy || memberPage === 0} onClick={() => setMemberPage(memberPage - 1)}>Previous members</button>
+              <button className="secondary" type="button" disabled={busy || (memberPage + 1) * memberPageSize >= memberCount} onClick={() => setMemberPage(memberPage + 1)}>Next members</button>
+            </div>}
+          </section>
+          {member?.role === "master_admin" && (
+            <section className="panel workspace-members" id="workspace-audit">
+              <details>
+                <summary><strong>Access audit ({roleEvents.length})</strong></summary>
+                {roleEvents.length ? <ul className="workspace-imports">{roleEvents.map((event) => (
+                  <li key={event.id}>
+                    <div><strong>{event.subject?.display_name ?? "Deleted member"}</strong>
+                      <p>{event.note.replaceAll("master_admin", "master admin")} · Changed by {event.actor?.display_name ?? "Deleted member"}</p></div>
+                    <time dateTime={event.happened_at}>{new Date(event.happened_at).toLocaleDateString()}</time>
+                  </li>
+                ))}</ul> : <p>No role changes have been recorded yet.</p>}
+              </details>
+            </section>
+          )}
         </div>
       )}
       {member && (!showEditorial || workspaceTab === "account") && (
