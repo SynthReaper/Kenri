@@ -205,3 +205,46 @@ export async function fetchLiveProgramById(idOrSlug: string, signal?: AbortSigna
   const rows: LiveProgram[] = await response.json();
   return rows[0] ?? null;
 }
+
+const CATALOG_CACHE_PREFIX = "kenri:catalog:v1:";
+
+export function catalogCacheKey(params: ProgramSearchParams = {}): string {
+  const normalized = buildProgramSearchParams(params);
+  return `${CATALOG_CACHE_PREFIX}${JSON.stringify({
+    q: normalized.query_input,
+    r: normalized.region_input,
+    c: normalized.category_input,
+    h: normalized.has_check,
+    l: normalized.page_limit,
+  })}`;
+}
+
+export function saveCachedCatalogSearch(
+  params: ProgramSearchParams,
+  result: ProgramSearchResult,
+): void {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(
+      catalogCacheKey(params),
+      JSON.stringify(result),
+    );
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+export function loadCachedCatalogSearch(
+  params: ProgramSearchParams,
+): ProgramSearchResult | null {
+  if (typeof window === "undefined" || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(catalogCacheKey(params));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ProgramSearchResult;
+    if (!parsed || !Array.isArray(parsed.programs)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { workspaceKey } from "../lib/cloud-programs";
 import { Icon } from "./ui-icon";
+import { ServiceWorkerRegistrar } from "./sw-register";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -39,6 +40,7 @@ export default function RootLayout({
           </div>
         </header>
         {children}
+        <ServiceWorkerRegistrar />
         <footer className="site-footer">
           <div className="shell footer-inner">
             <div>
