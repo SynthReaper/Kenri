@@ -309,7 +309,17 @@ progress::-moz-progress-bar { background: #825697; }
 .workspace-imports li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .55rem; padding-block: .6rem; border-top: 1px solid var(--line); }
 .workspace-account { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); align-items: start; gap: 1rem; margin-top: 1rem; }
 .workspace-account > [role] { grid-column: 1 / -1; }
+.workspace-summary { margin-bottom: 1.25rem; }
+.workspace-summary-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin: 1rem 0; }
+.workspace-summary-metrics > div { padding: .75rem .95rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--paper); }
+.workspace-summary-metrics dt { font-size: .82rem; font-weight: 700; color: var(--muted); }
+.workspace-summary-metrics dd { margin: .25rem 0 0; font-size: 1.45rem; font-weight: 800; color: var(--ink); }
+.workspace-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: .75rem; }
+.workspace-summary-freshness { margin-top: 1rem; }
+.workspace-summary-table { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .92rem; }
+.workspace-summary-table th, .workspace-summary-table td { padding: .45rem .6rem; border-bottom: 1px solid var(--line); text-align: left; }
+.workspace-summary-table th { font-size: .82rem; color: var(--muted); font-weight: 700; }
 @media (max-width: 43rem) {
-  .workspace-grid, .workspace-members form, .workspace-account, .workspace-fields-row { grid-template-columns: minmax(0, 1fr); }
+  .workspace-grid, .workspace-members form, .workspace-account, .workspace-fields-row, .workspace-summary-metrics, .workspace-summary-grid { grid-template-columns: minmax(0, 1fr); }
   .workspace-toolbar { align-items: start; flex-direction: column; }
 }

@@ -15,3 +15,15 @@ test('web portal includes landmarks, live regions, visible focus, and reduced mo
   assert.match(css, /:focus-visible/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });
+
+test('workspace editorial summary uses accessible headings, labels, and table semantics', () => {
+  const workspace = fs.readFileSync('apps/web/src/app/workspace/workspace.tsx', 'utf8');
+
+  assert.match(workspace, /aria-labelledby="workspace-summary-heading"/);
+  assert.match(workspace, /<h2 id="workspace-summary-heading">/);
+  assert.match(workspace, /<dl className="workspace-summary-metrics">/);
+  assert.match(workspace, /aria-labelledby="coverage-region-heading"/);
+  assert.match(workspace, /aria-labelledby="coverage-category-heading"/);
+  assert.match(workspace, /aria-labelledby="freshness-review-heading"/);
+  assert.match(workspace, /<th scope="col">/);
+});

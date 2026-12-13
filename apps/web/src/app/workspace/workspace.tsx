@@ -2,7 +2,7 @@
 
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import { useEffect, useState, type FormEvent } from "react";
-import { workspaceKey } from "../../lib/cloud-programs";
+import { programDetailHref, workspaceKey } from "../../lib/cloud-programs";
 import type { BulkSchemeRow } from "../../lib/byok-ai";
 import { Icon } from "../ui-icon";
 import { WorkspaceAccount } from "./workspace-account";
@@ -33,6 +33,23 @@ interface RoleEvent extends Event {
   subject: { display_name: string } | null;
 }
 interface Candidate { source: string; title: string; category: string; refreshed_at: string }
+interface CoverageCount { name: string; total: number }
+interface ApproachingReviewScheme {
+  id: string;
+  slug?: string | null;
+  title: string;
+  region: string;
+  category: string;
+  review_by: string;
+  days_remaining: number;
+}
+interface EditorialSummary {
+  live_total: number;
+  awaiting_review: number;
+  by_region: CoverageCount[];
+  by_category: CoverageCount[];
+  approaching_review: ApproachingReviewScheme[];
+}
 
 const roles: Record<Role, { label: string; heading: string; description: string }> = {
   user: { label: "Member", heading: "My dashboard", description: "Manage your profile and keep a private shortlist of programs." },
@@ -56,6 +73,7 @@ const queuePageSize = 20;
 const memberPageSize = 25;
 const isAdmin = (role: Role | undefined) => role === "admin" || role === "master_admin";
 const canWithdraw = (role: Role | undefined) => role === "moderator" || isAdmin(role);
+const isEditorialReviewer = (role: Role | undefined) => role === "moderator" || role === "reviewer" || isAdmin(role);
 type TextField = Exclude<keyof Proposal, "id" | "author_id" | "status" | "version" | "questions_spec" | "rulepack_spec">;
 interface DraftEdits { version: number | null; fields: Partial<Record<TextField, string>> }
 let workspaceClient: SupabaseClient | undefined;
@@ -146,6 +164,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   const [filter, setFilter] = useState<Status | "">("");
   const [page, setPage] = useState(0);
   const [inbox, setInbox] = useState<Candidate[]>([]);
+  const [editorialSummary, setEditorialSummary] = useState<EditorialSummary | null>(null);
+  const [summaryError, setSummaryError] = useState("");
   const [selected, setSelected] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [edits, setEdits] = useState<DraftEdits>();
@@ -218,6 +238,25 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
     void load();
     return () => { active = false; };
   }, [client, filter, memberPage, page, refresh, selected]);
+
+  useEffect(() => {
+    let active = true;
+    if (!isEditorialReviewer(member?.role)) {
+      setEditorialSummary(null);
+      setSummaryError("");
+      return;
+    }
+    void client.rpc("workspace_editorial_summary").then(({ data, error: rpcError }) => {
+      if (!active) return;
+      if (rpcError) {
+        setSummaryError(rpcError.message);
+        return;
+      }
+      setSummaryError("");
+      setEditorialSummary((data as EditorialSummary | null) ?? null);
+    });
+    return () => { active = false; };
+  }, [client, member?.role, refresh]);
 
   useEffect(() => {
     let active = true;
@@ -433,7 +472,108 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
         </div>
       )}
       {showEditorial && (
-        <div id="workspace-panel-submissions" role="tabpanel" aria-labelledby="workspace-tab-submissions" className="workspace-grid" hidden={workspaceTab !== "submissions"}>
+        <div id="workspace-panel-submissions" role="tabpanel" aria-labelledby="workspace-tab-submissions" hidden={workspaceTab !== "submissions"}>
+          {isEditorialReviewer(member.role) && (
+            <section className="panel workspace-summary" aria-labelledby="workspace-summary-heading">
+              <div className="workspace-summary-header">
+                <div>
+                  <h2 id="workspace-summary-heading">Editorial coverage &amp; freshness</h2>
+                  <p>Live directory counts, drafts awaiting review, and published schemes within 30 days of <code>review_by</code>.</p>
+                </div>
+              </div>
+              {summaryError && <p className="checker-message" role="alert">{summaryError}</p>}
+              {editorialSummary ? (
+                <>
+                  <dl className="workspace-summary-metrics">
+                    <div>
+                      <dt>Live listings</dt>
+                      <dd>{editorialSummary.live_total}</dd>
+                    </div>
+                    <div>
+                      <dt>Drafts awaiting review</dt>
+                      <dd>{editorialSummary.awaiting_review}</dd>
+                    </div>
+                    <div>
+                      <dt>Approaching review_by</dt>
+                      <dd>{editorialSummary.approaching_review.length}</dd>
+                    </div>
+                  </dl>
+                  <div className="workspace-summary-grid">
+                    <div>
+                      <h3 id="coverage-region-heading">Live listings by region</h3>
+                      {editorialSummary.by_region.length ? (
+                        <table className="workspace-summary-table" aria-labelledby="coverage-region-heading">
+                          <thead>
+                            <tr>
+                              <th scope="col">Region</th>
+                              <th scope="col">Live listings</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {editorialSummary.by_region.map((entry) => (
+                              <tr key={entry.name}>
+                                <td>{entry.name}</td>
+                                <td>{entry.total}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      ) : <p>No live listings published yet.</p>}
+                    </div>
+                    <div>
+                      <h3 id="coverage-category-heading">Live listings by support category</h3>
+                      {editorialSummary.by_category.length ? (
+                        <table className="workspace-summary-table" aria-labelledby="coverage-category-heading">
+                          <thead>
+                            <tr>
+                              <th scope="col">Support category</th>
+                              <th scope="col">Live listings</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {editorialSummary.by_category.map((entry) => (
+                              <tr key={entry.name}>
+                                <td>{entry.name}</td>
+                                <td>{entry.total}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      ) : <p>No live listings published yet.</p>}
+                    </div>
+                  </div>
+                  <div className="workspace-summary-freshness">
+                    <h3 id="freshness-review-heading">Published schemes approaching review_by</h3>
+                    {editorialSummary.approaching_review.length ? (
+                      <table className="workspace-summary-table" aria-labelledby="freshness-review-heading">
+                        <thead>
+                          <tr>
+                            <th scope="col">Scheme</th>
+                            <th scope="col">Region</th>
+                            <th scope="col">Support category</th>
+                            <th scope="col">Review by</th>
+                            <th scope="col">Days remaining</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {editorialSummary.approaching_review.map((scheme) => (
+                            <tr key={scheme.id}>
+                              <td><a href={programDetailHref(scheme.slug || scheme.id)}>{scheme.title}</a></td>
+                              <td>{scheme.region}</td>
+                              <td>{scheme.category}</td>
+                              <td><time dateTime={scheme.review_by}>{scheme.review_by}</time></td>
+                              <td>{scheme.days_remaining < 0 ? `${Math.abs(scheme.days_remaining)}d overdue` : `${scheme.days_remaining}d`}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : <p>No published schemes are within 30 days of <code>review_by</code>.</p>}
+                  </div>
+                </>
+              ) : !summaryError && <p role="status">Loading editorial coverage summary…</p>}
+            </section>
+          )}
+          <div className="workspace-grid">
           <section className="panel workspace-list" id="workspace-queue">
             <h2>{member.role === "contributor" ? "My submissions" : "Editorial queue"}</h2>
             <label>Filter by status<select disabled={busy} value={filter} onChange={(event) => changeQueue(event.target.value as Status | "")}>
@@ -556,6 +696,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               </details>
             )}
           </section>
+          </div>
         </div>
       )}
       {showEditorial && workspaceTab === "imports" && (

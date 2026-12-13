@@ -42,6 +42,11 @@ begin
     raise sqlstate 'P0004' using message = 'A reader can draft without opting into contribution';
   exception when raise_exception then null;
   end;
+  begin
+    perform public.workspace_editorial_summary();
+    raise sqlstate 'P0004' using message = 'A reader accessed editorial summary';
+  exception when raise_exception then null;
+  end;
   if (public.workspace_start_contributing()).role is distinct from 'contributor' then raise exception 'Could not opt into contribution'; end if;
   if (public.workspace_start_contributing()).role is distinct from 'contributor' then raise exception 'Opt-in retry did not preserve role'; end if;
   item := public.workspace_claim_import('https://www.gov.uk/test-benefit');
@@ -209,12 +214,50 @@ begin
 end $$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
 do $$
-declare bulk_id uuid;
+declare
+  bulk_id uuid;
+  fresh_id uuid;
+  summary jsonb;
+  due_soon text := to_char(((now() at time zone 'utc')::date + 10), 'YYYY-MM-DD');
 begin
   select id into bulk_id from public.workspace_proposals where title = 'Synthetic bulk scheme';
   if (public.workspace_transition(bulk_id, 1, 'approve', 'Moderator verified synthetic source.')).status is distinct from 'approved' then
     raise exception 'Moderator could not approve submitted proposal';
   end if;
+  if public.workspace_parse_review_date('{"provenance":{"review_by":"2026-12-25"}}'::jsonb) is distinct from date '2026-12-25'
+    or public.workspace_parse_review_date('{"review_by":"2026-02-30"}'::jsonb) is not null then
+    raise exception 'workspace_parse_review_date failed date parsing checks';
+  end if;
+  fresh_id := (public.workspace_save_spec(
+    null,
+    null,
+    'Synthetic freshness scheme',
+    'United Kingdom',
+    'Housing',
+    'Test Council',
+    'Synthetic live scheme approaching review_by.',
+    'https://example.gov/freshness-test',
+    'Synthetic official guidance link for freshness review.',
+    'synthetic-freshness-scheme',
+    '{}'::jsonb,
+    jsonb_build_object('id', 'uk.gov.freshness_test', 'provenance', jsonb_build_object('review_by', due_soon))
+  )).id;
+  perform public.workspace_transition(fresh_id, 1, 'submit', '');
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+  perform public.workspace_transition(fresh_id, 2, 'approve', 'Master admin verified freshness fixture.');
+  perform public.workspace_transition(fresh_id, 3, 'publish', 'Published freshness fixture.');
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+  summary := public.workspace_editorial_summary();
+  if coalesce((summary->>'live_total')::int, 0) <> 1
+    or coalesce((summary->>'awaiting_review')::int, -1) <> 0
+    or jsonb_array_length(summary->'by_region') <> 1
+    or jsonb_array_length(summary->'by_category') <> 1
+    or jsonb_array_length(summary->'approaching_review') <> 1
+    or summary->'approaching_review'->0->>'review_by' is distinct from due_soon then
+    raise exception 'Unexpected workspace_editorial_summary output: %', summary;
+  end if;
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+  perform public.workspace_transition(fresh_id, 4, 'withdraw', 'Clean up freshness fixture.');
 end $$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 do $$
