@@ -143,7 +143,7 @@ func stripYAMLCommentOutsideQuotes(line string) string {
 		}
 		if char == '"' || char == '\'' {
 			quote = char
-		} else if char == '#' {
+		} else if char == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t') {
 			return strings.TrimSpace(line[:i])
 		}
 	}

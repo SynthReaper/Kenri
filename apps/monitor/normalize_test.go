@@ -115,6 +115,12 @@ func TestRobotsMostSpecificRule(t *testing.T) {
 			path:    "/private/foo",
 			allowed: true,
 		},
+		{
+			name:    "normalized specificity ranks before original length",
+			robots:  "User-agent: *\nAllow: /%61\nDisallow: /ab",
+			path:    "/ab",
+			allowed: false,
+		},
 	}
 
 	for _, tt := range tests {

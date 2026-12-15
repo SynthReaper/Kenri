@@ -115,7 +115,7 @@ func isAllowedByRules(path string, rules []struct {
 		if !matchesRobotsPattern(r.path, path) {
 			continue
 		}
-		l := len(r.path)
+		l := len(normalizeUnreservedPercentEscapes(r.path))
 		if r.allow {
 			if l > bestAllowLen {
 				bestAllowLen = l
