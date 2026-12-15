@@ -302,6 +302,26 @@ jobs:
               }
             }
 
+            // Also unassign authors from open issues linked to recently closed unmerged PRs
+            const closedPrs = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: "closed",
+              sort: "updated",
+              direction: "desc",
+              per_page: 30,
+            });
+            for (const cpr of closedPrs.data) {
+              if (cpr.merged_at || !cpr.user?.login) continue;
+              for (const issueNum of parseLinkedIssues(cpr.body)) {
+                await unassignIssueAuthor(
+                  issueNum,
+                  cpr.user.login,
+                  `linked PR #${cpr.number} was closed without merging`
+                );
+              }
+            }
+
             await core.summary
               .addHeading("Kenri PR & Issue Health Monitor")
               .addTable([

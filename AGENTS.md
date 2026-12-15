@@ -30,7 +30,7 @@ Kenri is a privacy-first, global public-benefits eligibility platform. Eligibili
 5. **GitHub Actions Security:**
    - Pin all third-party actions to full commit SHAs (never mutable tags like `@v4`).
    - Declare explicit least-privilege `permissions` on every job and `permissions: {}` at workflow top level.
-   - Never check out untrusted PR code inside `pull_request_target` workflows.
+   - Never use `pull_request_target` (restricted by default on public repositories) or check out untrusted PR code in privileged workflows.
 
 ## Local Development & Verification
 
