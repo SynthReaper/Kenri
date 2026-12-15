@@ -1,6 +1,9 @@
 package engine
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestEvaluateOpenFisca(t *testing.T) {
 	rp := sampleRulepack()
@@ -21,5 +24,64 @@ func TestEvaluateOpenFisca(t *testing.T) {
 	}
 	if dec.Outcome != OutcomeEligible {
 		t.Fatalf("expected eligible, got %s", dec.Outcome)
+	}
+}
+
+func TestEvaluateOpenFiscaHouseholdMapping(t *testing.T) {
+	rp := householdRulepack()
+	req := OpenFiscaRequest{
+		Period:    "2026-06",
+		Household: "hh1",
+		Households: map[string]map[string]map[string]any{
+			"hh1": {
+				"members": {
+					"2026-06": []map[string]any{
+						{"income": 100000, "is_senior": true, "resident": true},
+						{"income": 100000, "is_senior": false, "resident": true},
+					},
+				},
+			},
+		},
+	}
+
+	dec, err := EvaluateOpenFisca(rp, req, "2026-06-01")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if dec.Outcome != OutcomeEligible {
+		t.Fatalf("expected eligible, got %s", dec.Outcome)
+	}
+}
+
+func TestEvaluateOpenFiscaUnknownHousehold(t *testing.T) {
+	req := OpenFiscaRequest{
+		Period:    "2026-06",
+		Household: "missing",
+		Households: map[string]map[string]map[string]any{
+			"hh1": {
+				"members": {"2026-06": []map[string]any{}},
+			},
+		},
+	}
+
+	_, err := EvaluateOpenFisca(householdRulepack(), req, "2026-06-01")
+	if err == nil || !strings.Contains(err.Error(), "household") {
+		t.Fatalf("expected clear unknown household error, got %v", err)
+	}
+}
+
+func householdRulepack() *Rulepack {
+	return &Rulepack{
+		SchemaVersion: 1,
+		ID:            "in.example.household-openfisca",
+		Version:       "0.1.0",
+		Status:        "draft",
+		Jurisdiction:  "IN",
+		Authority:     "Example Welfare Board",
+		Effective:     EffectiveInterval{From: "2026-01-01"},
+		Inputs:        []InputSpec{{ID: "members", Type: "list<person>"}},
+		Criteria: []Criterion{
+			{ID: "min-members", Kind: "require", When: "count(members) >= 2", Source: "notif", Clause: "2(a)"},
+		},
 	}
 }
