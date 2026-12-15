@@ -17,6 +17,9 @@ type OpenFiscaRequest struct {
 
 // EvaluateOpenFisca adapts an OpenFisca-style entity/period payload into Kenri Inputs.
 func EvaluateOpenFisca(rp *Rulepack, req OpenFiscaRequest, asOf string) (Decision, error) {
+	if rp == nil {
+		return Decision{}, errors.New("openfisca rulepack is nil")
+	}
 	if len(req.Persons) == 0 && !(req.Household != "" && rulepackUsesGroupInputs(rp)) {
 		return Decision{}, errors.New("openfisca payload has no persons")
 	}

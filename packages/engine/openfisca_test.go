@@ -70,6 +70,15 @@ func TestEvaluateOpenFiscaUnknownHousehold(t *testing.T) {
 	}
 }
 
+func TestEvaluateOpenFiscaNilRulepack(t *testing.T) {
+	_, err := EvaluateOpenFisca(nil, OpenFiscaRequest{
+		Household: "hh1",
+	}, "2026-06-01")
+	if err == nil || !strings.Contains(err.Error(), "rulepack") {
+		t.Fatalf("expected nil rulepack error, got %v", err)
+	}
+}
+
 func householdRulepack() *Rulepack {
 	return &Rulepack{
 		SchemaVersion: 1,

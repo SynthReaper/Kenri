@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -318,22 +319,14 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		if len(vals) != 1 {
 			return k3Val{}, fmt.Errorf("count expects 1 list argument")
 		}
-		switch v := vals[0].val.(type) {
-		case []any:
-			return knownVal(int64(len(v)), used), nil
-		case []string:
-			return knownVal(int64(len(v)), used), nil
-		case []int:
-			return knownVal(int64(len(v)), used), nil
-		case []int64:
-			return knownVal(int64(len(v)), used), nil
-		default:
-			items, ok := toMemberSlice(vals[0].val)
-			if !ok {
-				return k3Val{}, fmt.Errorf("count expects a list")
-			}
-			return knownVal(int64(len(items)), used), nil
+		rv := reflect.ValueOf(vals[0].val)
+		if rv.IsValid() && rv.Kind() == reflect.Slice {
+			return knownVal(int64(rv.Len()), used), nil
 		}
+		if _, ok := toMemberSlice(vals[0].val); !ok {
+			return k3Val{}, fmt.Errorf("count expects a list")
+		}
+		return knownVal(int64(reflect.ValueOf(vals[0].val).Len()), used), nil
 	case "sum":
 		if len(vals) != 2 {
 			return k3Val{}, fmt.Errorf("sum expects (list, field)")
@@ -348,7 +341,7 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		for _, m := range items {
 			raw, exists := m[field]
 			if !exists {
-				missingFields[field] = struct{}{}
+				c.addMissingField(missingFields, field, used)
 				continue
 			}
 			v, ok := toInt64(raw)
@@ -375,7 +368,7 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		for _, m := range items {
 			raw, exists := m[field]
 			if !exists {
-				missingFields[field] = struct{}{}
+				c.addMissingField(missingFields, field, used)
 				continue
 			}
 			b, ok := raw.(bool)
@@ -396,6 +389,16 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 	default:
 		return k3Val{}, fmt.Errorf("unknown function %q", n.op)
 	}
+}
+
+func (c *evalCtx) addMissingField(missing map[string]struct{}, field string, used map[string]struct{}) {
+	if _, isDerived := c.derived[field]; isDerived {
+		for k := range used {
+			missing[k] = struct{}{}
+		}
+		return
+	}
+	missing[field] = struct{}{}
 }
 
 func toMemberSlice(v any) ([]map[string]any, bool) {
