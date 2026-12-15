@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -25,7 +26,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	rulepacks := flags.String("rulepacks", "", "comma-separated rulepack paths")
 	allowedHosts := flags.String(
 		"allowed-hosts",
-		"www.gov.uk,www.canada.ca",
+		"",
 		"comma-separated fetcher host allowlist",
 	)
 	if err := flags.Parse(args); err != nil {
@@ -34,10 +35,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	rulepackPaths := splitCommaSeparated(*rulepacks)
 
+	rulepackURLs := []string{}
+	hadRulepackError := false
+	for _, path := range rulepackPaths {
+		urlsFromPack, err := extractSourceURLsFromRulepack(path)
+		if err != nil {
+			fmt.Fprintf(stderr, "error loading rulepack %s: %v\n", path, err)
+			hadRulepackError = true
+			continue
+		}
+		rulepackURLs = append(rulepackURLs, urlsFromPack...)
+	}
+
+	allowedHostValues := splitCommaSeparated(*allowedHosts)
+	if len(allowedHostValues) == 0 {
+		allowedHostValues = sourceHosts(rulepackURLs)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	f := monitor.NewFetcher(splitCommaSeparated(*allowedHosts))
+	f := monitor.NewFetcher(allowedHostValues)
 
 	results := []map[string]string{}
 	checkURL := func(raw string) map[string]string {
@@ -59,17 +77,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		results = append(results, checkURL(raw))
 	}
 
-	hadRulepackError := false
-	for _, path := range rulepackPaths {
-		urlsFromPack, err := extractSourceURLsFromRulepack(path)
-		if err != nil {
-			fmt.Fprintf(stderr, "error loading rulepack %s: %v\n", path, err)
-			hadRulepackError = true
-			continue
-		}
-		for _, u := range urlsFromPack {
-			results = append(results, checkURL(u))
-		}
+	for _, u := range rulepackURLs {
+		results = append(results, checkURL(u))
 	}
 
 	enc := json.NewEncoder(stdout)
@@ -82,6 +91,23 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func sourceHosts(rawURLs []string) []string {
+	var hosts []string
+	seen := make(map[string]bool)
+	for _, rawURL := range rawURLs {
+		u, err := url.Parse(rawURL)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		host := strings.ToLower(u.Hostname())
+		if !seen[host] {
+			seen[host] = true
+			hosts = append(hosts, host)
+		}
+	}
+	return hosts
 }
 
 func splitCommaSeparated(raw string) []string {

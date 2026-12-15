@@ -133,25 +133,33 @@ func TestRobotsMostSpecificRule(t *testing.T) {
 }
 
 func TestIsAllowedByRobotsIncludesQuery(t *testing.T) {
-	client := &http.Client{
-		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-			if req.URL.Path != "/robots.txt" {
-				t.Fatalf("robots request path = %q, want /robots.txt", req.URL.Path)
-			}
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Header:     make(http.Header),
-				Body:       io.NopCloser(strings.NewReader("User-agent: *\nDisallow: /page?mode=private\n")),
-			}, nil
-		}),
-	}
-	ctx := context.WithValue(context.Background(), robotsHTTPClientContextKey{}, client)
+	f := NewFetcher([]string{"example.gov.in"})
+	f.Client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path != "/robots.txt" {
+			t.Fatalf("robots request path = %q, want /robots.txt", req.URL.Path)
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader("User-agent: *\nDisallow: /page?mode=private\n")),
+		}, nil
+	})
 
-	allowed, err := IsAllowedByRobots(ctx, "https://example.gov.in/page?mode=private")
+	allowed, err := f.CheckRobots(context.Background(), "https://example.gov.in/page?mode=private")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if allowed {
 		t.Fatal("expected query-specific robots rule to disallow request")
+	}
+}
+
+func TestIsAllowedByRobots(t *testing.T) {
+	robots := "User-agent: *\nDisallow: /private/\n"
+	if IsAllowedByRobots(robots, "/private/doc.pdf") {
+		t.Fatal("expected /private/doc.pdf to be disallowed")
+	}
+	if !IsAllowedByRobots(robots, "/public/doc.pdf") {
+		t.Fatal("expected /public/doc.pdf to be allowed")
 	}
 }

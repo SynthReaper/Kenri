@@ -107,8 +107,7 @@ func (f *Fetcher) FetchDigest(ctx context.Context, rawURL string) (string, error
 	if err := f.validateURL(u); err != nil {
 		return "", err
 	}
-	ctx = context.WithValue(ctx, robotsHTTPClientContextKey{}, f.Client)
-	allowed, err := IsAllowedByRobots(ctx, rawURL)
+	allowed, err := f.CheckRobots(ctx, rawURL)
 	if err != nil {
 		return "", fmt.Errorf("robots check failed: %w", err)
 	}

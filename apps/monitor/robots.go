@@ -8,10 +8,13 @@ import (
 	"net/url"
 )
 
-type robotsHTTPClientContextKey struct{}
+// IsAllowedByRobots checks whether a path is allowed by robots.txt rules.
+func IsAllowedByRobots(robotsTxt, path string) bool {
+	return isAllowedByRobotsRules(robotsTxt, path)
+}
 
-// IsAllowedByRobots checks the origin's robots.txt for the requested URL.
-func IsAllowedByRobots(ctx context.Context, rawURL string) (bool, error) {
+// CheckRobots checks the origin's robots.txt for the requested URL.
+func (f *Fetcher) CheckRobots(ctx context.Context, rawURL string) (bool, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return false, err
@@ -21,6 +24,12 @@ func IsAllowedByRobots(ctx context.Context, rawURL string) (bool, error) {
 	}
 	if u.Host == "" {
 		return false, fmt.Errorf("URL has no host")
+	}
+	if err := f.validateURL(u); err != nil {
+		return false, err
+	}
+	if f.Client == nil {
+		return false, fmt.Errorf("fetcher has no HTTP client")
 	}
 
 	robotsURL := &url.URL{
@@ -34,11 +43,7 @@ func IsAllowedByRobots(ctx context.Context, rawURL string) (bool, error) {
 	}
 	req.Header.Set("User-Agent", UserAgent)
 
-	client := http.DefaultClient
-	if contextClient, ok := ctx.Value(robotsHTTPClientContextKey{}).(*http.Client); ok && contextClient != nil {
-		client = contextClient
-	}
-	resp, err := client.Do(req)
+	resp, err := f.Client.Do(req)
 	if err != nil {
 		return false, err
 	}
@@ -66,5 +71,5 @@ func IsAllowedByRobots(ctx context.Context, rawURL string) (bool, error) {
 	if u.RawQuery != "" {
 		path += "?" + u.RawQuery
 	}
-	return isAllowedByRobotsRules(string(body), path), nil
+	return IsAllowedByRobots(string(body), path), nil
 }
