@@ -392,7 +392,7 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 }
 
 func (c *evalCtx) addMissingField(missing map[string]struct{}, field string, used map[string]struct{}) {
-	if _, isDerived := c.derived[field]; isDerived {
+	if _, isDerived := c.derived[field]; isDerived || field == "as_of" {
 		for k := range used {
 			missing[k] = struct{}{}
 		}

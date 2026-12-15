@@ -126,6 +126,34 @@ func TestAggregateMissingFieldDerivedCollision(t *testing.T) {
 	}
 }
 
+func TestAggregateMissingAsOfFieldAttribution(t *testing.T) {
+	rp := &Rulepack{
+		SchemaVersion: 1,
+		ID:            "in.example.aggregate-as-of",
+		Version:       "0.1.0",
+		Status:        "draft",
+		Jurisdiction:  "IN",
+		Authority:     "Example Welfare Board",
+		Effective:     EffectiveInterval{From: "2026-01-01"},
+		Inputs:        []InputSpec{{ID: "members", Type: "list<person>"}},
+		Criteria: []Criterion{
+			{ID: "aggregate", Kind: "require", When: `any(members, "as_of")`, Source: "notif", Clause: "1(a)"},
+		},
+	}
+	dec, err := Evaluate(rp, Inputs{
+		"members": []map[string]any{{}},
+	}, "2026-06-01", Options{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if dec.Outcome != OutcomeNeedsInfo {
+		t.Fatalf("expected needs_info, got %s", dec.Outcome)
+	}
+	if len(dec.MissingInputs) == 0 {
+		t.Fatal("expected non-empty MissingInputs")
+	}
+}
+
 func TestIsSetNilAndDerived(t *testing.T) {
 	rp := &Rulepack{
 		SchemaVersion: 1,

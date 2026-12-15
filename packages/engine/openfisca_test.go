@@ -79,6 +79,52 @@ func TestEvaluateOpenFiscaNilRulepack(t *testing.T) {
 	}
 }
 
+func TestEvaluateOpenFiscaRequestedPersonMissing(t *testing.T) {
+	tests := []struct {
+		name    string
+		persons map[string]map[string]map[string]any
+	}{
+		{name: "empty persons", persons: map[string]map[string]map[string]any{}},
+		{name: "person absent", persons: map[string]map[string]map[string]any{
+			"other": {"income": {"2026-06": 100}},
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := EvaluateOpenFisca(householdRulepack(), OpenFiscaRequest{
+				Period:    "2026-06",
+				Person:    "applicant",
+				Persons:   tt.persons,
+				Household: "hh1",
+				Households: map[string]map[string]map[string]any{
+					"hh1": {"members": {"2026-06": []map[string]any{{}}}},
+				},
+			}, "2026-06-01")
+			if err == nil || !strings.Contains(err.Error(), "requested person") {
+				t.Fatalf("expected requested person error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestEvaluateOpenFiscaConflictingHouseholdVariable(t *testing.T) {
+	_, err := EvaluateOpenFisca(householdRulepack(), OpenFiscaRequest{
+		Period:    "2026-06",
+		Person:    "applicant",
+		Household: "hh1",
+		Persons: map[string]map[string]map[string]any{
+			"applicant": {"income": {"2026-06": 100}},
+		},
+		Households: map[string]map[string]map[string]any{
+			"hh1": {"income": {"2026-06": 200}},
+		},
+	}, "2026-06-01")
+	if err == nil || !strings.Contains(err.Error(), "income") {
+		t.Fatalf("expected conflicting income error, got %v", err)
+	}
+}
+
 func householdRulepack() *Rulepack {
 	return &Rulepack{
 		SchemaVersion: 1,

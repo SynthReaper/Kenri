@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 )
 
@@ -20,25 +21,23 @@ func EvaluateOpenFisca(rp *Rulepack, req OpenFiscaRequest, asOf string) (Decisio
 	if rp == nil {
 		return Decision{}, errors.New("openfisca rulepack is nil")
 	}
-	if len(req.Persons) == 0 && !(req.Household != "" && rulepackUsesGroupInputs(rp)) {
-		return Decision{}, errors.New("openfisca payload has no persons")
-	}
-
 	in := make(Inputs)
-	if len(req.Persons) > 0 {
-		personID := req.Person
-		if personID == "" {
-			for k := range req.Persons {
-				if personID == "" || k < personID {
-					personID = k
-				}
-			}
-		}
-		vars, ok := req.Persons[personID]
+	if req.Person != "" {
+		vars, ok := req.Persons[req.Person]
 		if !ok {
 			return Decision{}, errors.New("requested person not found in openfisca payload")
 		}
 		mapOpenFiscaEntity(in, vars, req.Period, asOf)
+	} else if len(req.Persons) > 0 {
+		personID := ""
+		for k := range req.Persons {
+			if personID == "" || k < personID {
+				personID = k
+			}
+		}
+		mapOpenFiscaEntity(in, req.Persons[personID], req.Period, asOf)
+	} else if !(req.Household != "" && rulepackUsesGroupInputs(rp)) {
+		return Decision{}, errors.New("openfisca payload has no persons")
 	}
 
 	if req.Household != "" {
@@ -46,7 +45,9 @@ func EvaluateOpenFisca(rp *Rulepack, req OpenFiscaRequest, asOf string) (Decisio
 		if !ok {
 			return Decision{}, fmt.Errorf("requested household %q not found in openfisca payload", req.Household)
 		}
-		mapOpenFiscaEntity(in, vars, req.Period, asOf)
+		if err := mapOpenFiscaEntity(in, vars, req.Period, asOf); err != nil {
+			return Decision{}, err
+		}
 	}
 
 	return Evaluate(rp, in, asOf, Options{IncludeHints: true})
@@ -61,12 +62,19 @@ func rulepackUsesGroupInputs(rp *Rulepack) bool {
 	return false
 }
 
-func mapOpenFiscaEntity(in Inputs, vars map[string]map[string]any, period, asOf string) {
+func mapOpenFiscaEntity(in Inputs, vars map[string]map[string]any, period, asOf string) error {
 	for varName, periods := range vars {
 		if v, ok := periods[period]; ok {
+			if existing, exists := in[varName]; exists && !reflect.DeepEqual(existing, v) {
+				return fmt.Errorf("conflicting values for variable %q in person and household", varName)
+			}
 			in[varName] = v
 		} else if v, ok := periods[asOf]; ok {
+			if existing, exists := in[varName]; exists && !reflect.DeepEqual(existing, v) {
+				return fmt.Errorf("conflicting values for variable %q in person and household", varName)
+			}
 			in[varName] = v
 		}
 	}
+	return nil
 }
