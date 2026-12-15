@@ -16,8 +16,8 @@ export class KenriClient {
 
   async _request(path, options = {}) {
     const res = await this.fetch(`${this.baseUrl}${path}`, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options,
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     });
     const body = await res.json();
     if (!res.ok) {
@@ -51,6 +51,13 @@ export class KenriClient {
     return this._request('/v1/screen', {
       method: 'POST',
       body: JSON.stringify({ rulepacks, inputs, as_of: asOf }),
+    });
+  }
+
+  generatePacket(schemeId, version, inputs, asOf, consent) {
+    return this._request('/v1/packets', {
+      method: 'POST',
+      body: JSON.stringify({ scheme_id: schemeId, version, inputs, as_of: asOf, consent }),
     });
   }
 }
