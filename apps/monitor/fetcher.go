@@ -44,12 +44,24 @@ func NewFetcher(allowedHosts []string) *Fetcher {
 			if err != nil {
 				return nil, err
 			}
+			if len(ips) == 0 {
+				return nil, fmt.Errorf("no IP addresses for host %s", host)
+			}
+			var lastErr error
 			for _, ip := range ips {
 				if isBlockedIP(ip.IP) {
-					return nil, fmt.Errorf("blocked private/loopback IP %s for host %s", ip.IP, host)
+					continue
 				}
+				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
 			}
-			return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+			if lastErr != nil {
+				return nil, lastErr
+			}
+			return nil, fmt.Errorf("no reachable public IP for host %s", host)
 		},
 	}
 	f.Client = &http.Client{
@@ -94,6 +106,14 @@ func (f *Fetcher) FetchDigest(ctx context.Context, rawURL string) (string, error
 	}
 	if err := f.validateURL(u); err != nil {
 		return "", err
+	}
+	ctx = context.WithValue(ctx, robotsHTTPClientContextKey{}, f.Client)
+	allowed, err := IsAllowedByRobots(ctx, rawURL)
+	if err != nil {
+		return "", fmt.Errorf("robots check failed: %w", err)
+	}
+	if !allowed {
+		return "", fmt.Errorf("disallowed by robots.txt")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
