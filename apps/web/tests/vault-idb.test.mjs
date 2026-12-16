@@ -12,7 +12,7 @@ import {
 // Minimal in-memory IndexedDB: enough for open, put/get/delete/clear/getAllKeys, blocked and versionchange.
 function installFakeIndexedDB() {
   const stores = new Map();
-  const state = { opens: 0, closes: 0, blockNextOpen: false, dbs: [] };
+  const state = { opens: 0, closes: 0, blockNextOpen: false, throwOnNextTransaction: false, dbs: [] };
   const later = (fn) => setTimeout(fn, 0);
 
   globalThis.indexedDB = {
@@ -32,6 +32,10 @@ function installFakeIndexedDB() {
             state.closes += 1;
           },
           transaction(name) {
+            if (state.throwOnNextTransaction) {
+              state.throwOnNextTransaction = false;
+              throw new Error('InvalidStateError: the connection is closing');
+            }
             const store = stores.get(name);
             const tx = {};
             let pending = 0;
@@ -119,6 +123,16 @@ test('versionchange closes the connection and the next call reopens it', async (
   const state = await fresh();
   await saveVaultEnvelope('a', { n: 1 });
   state.dbs[0].onversionchange();
+  assert.equal(state.closes, 1);
+  assert.deepEqual(await loadVaultEnvelope('a'), { n: 1 });
+  assert.equal(state.opens, 2);
+});
+
+test('a synchronous transaction failure drops the cached connection so the next call reopens', async () => {
+  const state = await fresh();
+  await saveVaultEnvelope('a', { n: 1 });
+  state.throwOnNextTransaction = true;
+  await assert.rejects(() => loadVaultEnvelope('a'), /InvalidStateError/);
   assert.equal(state.closes, 1);
   assert.deepEqual(await loadVaultEnvelope('a'), { n: 1 });
   assert.equal(state.opens, 2);

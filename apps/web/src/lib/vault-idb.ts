@@ -59,11 +59,27 @@ function getDB(): Promise<IDBDatabase> {
 
 // Runs one operation in its own transaction and resolves when the transaction completes.
 function run<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return getDB().then(
+  const connection = getDB();
+  return connection.then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
-        const req = op(tx.objectStore(STORE));
+        let tx: IDBTransaction;
+        let req: IDBRequest<T>;
+        try {
+          tx = db.transaction(STORE, mode);
+          req = op(tx.objectStore(STORE));
+        } catch (err) {
+          // The browser may have closed this connection before onclose ran (InvalidStateError).
+          // Drop the cached handle so the next call reopens cleanly.
+          if (dbPromise === connection) dbPromise = null;
+          try {
+            db.close();
+          } catch {
+            // Already closed.
+          }
+          reject(err);
+          return;
+        }
         tx.oncomplete = () => resolve(req.result);
         tx.onerror = () => reject(tx.error ?? req.error);
         tx.onabort = () => reject(tx.error ?? new Error('Vault transaction was aborted.'));
