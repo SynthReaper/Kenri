@@ -58,6 +58,14 @@ This roadmap reflects the current state of the repository and aligns with our ac
 - **Offline PWA & signed bundles:** Replace the service worker stub with offline-first WASM/catalog caching, installable `manifest.webmanifest`, and WebCrypto SHA-256 + ECDSA P-256 bundle verification.
 - **Packet & SDK hardening:** Harden `packages/packet` (RFC 5545 ICS folding/CRLF safety, printable packets) and `packages/sdk-py` / `packages/sdk-ts` test & error-handling coverage.
 
+## Expansion Divisions
+
+- **Signed, Answer-Free Eligibility Receipts:** Generate ES256-signed receipts (`{ scheme_id, version, rulepack_digest, decision_digest, outcome, as_of }`) containing zero personal answers so caseworkers and partner portals can verify pre-screens offline or via QR code.
+- **Air-Gapped Field-Worker Mode:** Cache WebCrypto-verified regional rulepack bundles and `kenri.wasm` in IndexedDB for zero-connectivity screening by NGOs and rural clinics.
+- **Embeddable Zero-Tracking Partner Widget:** Package `<kenri-check>` and a local WASM SDK mode (`KenriLocalClient`) so municipal and university portals can embed private checks with one script tag.
+- **Stateful Official-Source Watchtower:** Upgrade `apps/monitor` with `rpfile.Load`, `ETag`/`If-Modified-Since` conditional GETs, per-origin `robots.txt` caching, and automated GitHub/webhook change alerts.
+- **Local "What-If" Sensitivity & Program Comparison:** Side-by-side comparison of saved programs and local threshold-sensitivity exploration powered by `kenri.wasm`.
+
 ## Future horizon (`Later`)
 
 - **Community-maintained regional registries:** Federated publisher-key pinning and air-gapped rulepack distribution for municipal and NGO field deployments.
