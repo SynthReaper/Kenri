@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -226,9 +227,11 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		if len(n.args) != 1 || n.args[0].kind != nodeIdent {
 			return k3Val{}, fmt.Errorf("is_set expects 1 identifier")
 		}
-		name := n.args[0].val.(string)
-		_, ok := c.env[name]
-		return knownVal(ok, map[string]struct{}{name: {}}), nil
+		v, err := c.eval(n.args[0])
+		if err != nil {
+			return k3Val{}, err
+		}
+		return knownVal(v.known && v.val != nil, v.deps), nil
 	}
 
 	vals := make([]k3Val, 0, len(n.args))
@@ -316,11 +319,14 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		if len(vals) != 1 {
 			return k3Val{}, fmt.Errorf("count expects 1 list argument")
 		}
-		items, ok := toMemberSlice(vals[0].val)
-		if !ok {
+		rv := reflect.ValueOf(vals[0].val)
+		if rv.IsValid() && rv.Kind() == reflect.Slice {
+			return knownVal(int64(rv.Len()), used), nil
+		}
+		if _, ok := toMemberSlice(vals[0].val); !ok {
 			return k3Val{}, fmt.Errorf("count expects a list")
 		}
-		return knownVal(int64(len(items)), used), nil
+		return knownVal(int64(reflect.ValueOf(vals[0].val).Len()), used), nil
 	case "sum":
 		if len(vals) != 2 {
 			return k3Val{}, fmt.Errorf("sum expects (list, field)")
@@ -331,10 +337,12 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 			return k3Val{}, fmt.Errorf("sum expects (list, string)")
 		}
 		var total int64
+		missingFields := map[string]struct{}{}
 		for _, m := range items {
 			raw, exists := m[field]
 			if !exists {
-				return unknownVal(used), nil
+				c.addMissingField(missingFields, field, used)
+				continue
 			}
 			v, ok := toInt64(raw)
 			if !ok {
@@ -342,7 +350,11 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 			}
 			total += v
 		}
+		if len(missingFields) > 0 {
+			return unknownVal(missingFields), nil
+		}
 		return knownVal(total, used), nil
+
 	case "any", "all":
 		if len(vals) != 2 {
 			return k3Val{}, fmt.Errorf("%s expects (list, field)", n.op)
@@ -352,11 +364,11 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		if !ok || !fok {
 			return k3Val{}, fmt.Errorf("%s expects (list, string)", n.op)
 		}
-		hasUnknown := false
+		missingFields := map[string]struct{}{}
 		for _, m := range items {
 			raw, exists := m[field]
 			if !exists {
-				hasUnknown = true
+				c.addMissingField(missingFields, field, used)
 				continue
 			}
 			b, ok := raw.(bool)
@@ -370,13 +382,23 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 				return knownVal(false, used), nil
 			}
 		}
-		if hasUnknown {
-			return unknownVal(used), nil
+		if len(missingFields) > 0 {
+			return unknownVal(missingFields), nil
 		}
 		return knownVal(n.op == "all", used), nil
 	default:
 		return k3Val{}, fmt.Errorf("unknown function %q", n.op)
 	}
+}
+
+func (c *evalCtx) addMissingField(missing map[string]struct{}, field string, used map[string]struct{}) {
+	if _, isDerived := c.derived[field]; isDerived || field == "as_of" {
+		for k := range used {
+			missing[k] = struct{}{}
+		}
+		return
+	}
+	missing[field] = struct{}{}
 }
 
 func toMemberSlice(v any) ([]map[string]any, bool) {

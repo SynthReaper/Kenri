@@ -12,7 +12,7 @@ This roadmap reflects the current state of the repository and aligns with our ac
 | **Multi-role workspace** | `/workspace` supports `contributor`, `moderator`, `reviewer`, `admin`, and `master_admin` roles, bulk CSV/JSON import, official URL metadata extraction, an interactive Eligibility Rules builder, and browser-memory BYOK AI drafting (Gemini, OpenAI, Anthropic). |
 | **Rules engine & corpus** | Deterministic 3-valued logic Go engine (`packages/engine`), conformance fixtures (`spec/conformance`), CLI tooling (`tools/rulepack-lint`, `tools/rulepack-test`, `tools/rulepack-diff`, `tools/bundle`, `tools/scheme-scaffold`), and multi-region rulepacks (`rulepacks/` across UK, US, IN, CA, EU). |
 | **Companion services & SDKs** | Tier 1 Go API (`apps/api`), source-change monitor (`apps/monitor`), packet worker (`apps/worker-packet`), ECDSA P-256 consent/vault primitives (`packages/consent`), application packet builders (`packages/packet`), and TypeScript/Python SDKs (`packages/sdk-ts`, `packages/sdk-py`). |
-| **CI, security & WOCS automation** | Automated Go/Web/RLS verification, CodeQL, `govulncheck`, `gitleaks`, Markdown link/anchor checks, DCO, and WOCS `/claim` / `/unclaim` / `/status` lifecycle automation. |
+| **CI, security & WOCS automation** | Automated Go/Web/RLS verification, CodeQL, `govulncheck`, `gitleaks`, Markdown link/anchor checks, and WOCS `/claim` / `/unclaim` / `/status` lifecycle automation. |
 
 ## Active milestones
 
@@ -57,6 +57,14 @@ This roadmap reflects the current state of the repository and aligns with our ac
 - **Encrypted local vault:** Harden `vault-idb.ts` and wire `packages/consent` (WebCrypto `Uint8Array`, recursive canonical JSON receipts, HKDF sharing, and WebAuthn PRF) for optional local profile reuse with a 1-click wipe.
 - **Offline PWA & signed bundles:** Replace the service worker stub with offline-first WASM/catalog caching, installable `manifest.webmanifest`, and WebCrypto SHA-256 + ECDSA P-256 bundle verification.
 - **Packet & SDK hardening:** Harden `packages/packet` (RFC 5545 ICS folding/CRLF safety, printable packets) and `packages/sdk-py` / `packages/sdk-ts` test & error-handling coverage.
+
+## Expansion Divisions
+
+- **Signed, Answer-Free Eligibility Receipts:** Generate ES256-signed receipts (`{ scheme_id, version, rulepack_digest, decision_digest, outcome, as_of }`) containing zero personal answers so caseworkers and partner portals can verify pre-screens offline or via QR code.
+- **Air-Gapped Field-Worker Mode:** Cache WebCrypto-verified regional rulepack bundles and `kenri.wasm` in IndexedDB for zero-connectivity screening by NGOs and rural clinics.
+- **Embeddable Zero-Tracking Partner Widget:** Package `<kenri-check>` and a local WASM SDK mode (`KenriLocalClient`) so municipal and university portals can embed private checks with one script tag.
+- **Stateful Official-Source Watchtower:** Upgrade `apps/monitor` with `rpfile.Load`, `ETag`/`If-Modified-Since` conditional GETs, per-origin `robots.txt` caching, and automated GitHub/webhook change alerts.
+- **Local "What-If" Sensitivity & Program Comparison:** Side-by-side comparison of saved programs and local threshold-sensitivity exploration powered by `kenri.wasm`.
 
 ## Future horizon (`Later`)
 
