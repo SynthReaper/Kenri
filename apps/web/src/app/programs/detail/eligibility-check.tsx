@@ -26,7 +26,7 @@ function localDate() {
     .map((part) => String(part).padStart(2, "0")).join("-");
 }
 
-export function EligibilityCheck({ program, check, inlineRulepack }: {
+export function EligibilityCheck({ vaultId, program, check, inlineRulepack }: { vaultId?: string } & {
   program: string;
   check: Check;
   inlineRulepack?: Record<string, unknown>;
@@ -179,7 +179,7 @@ export function EligibilityCheck({ program, check, inlineRulepack }: {
       <VaultPanel
         key={check.id}
         formRef={formRef}
-        checkId={check.id}
+        checkId={`${vaultId ?? program}:${check.id}`}
         inputIds={published?.rulepack.inputs.map(({ id }) => id) ?? []}
         ready={Boolean(published) && !expired}
         onRestore={(count) => { clearResult(); setAnswered(count); }}

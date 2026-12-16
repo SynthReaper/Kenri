@@ -56,11 +56,13 @@ export function VaultPanel({ formRef, checkId, inputIds, ready, onRestore }: Pro
       const answers = (await decryptVault(passphrase, envelope)) as Record<string, unknown>;
       const form = formRef.current;
       if (!form) throw new Error("No form");
-      form.reset();
+      // A question ID such as "reset" or "elements" would shadow these form members.
+      HTMLFormElement.prototype.reset.call(form);
+      const controls = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, "elements")!.get!.call(form) as HTMLFormControlsCollection;
       let count = 0;
       for (const id of inputIds) {
         const value = answers[id];
-        const field = form.elements.namedItem(id);
+        const field = controls.namedItem(id);
         if (typeof value !== "string") continue;
         if (field instanceof RadioNodeList || field instanceof HTMLInputElement) {
           field.value = value;
