@@ -32,3 +32,15 @@ test('web portal fetches only same-origin assets and never posts form data', () 
   assert.match(page, /event.preventDefault\(\)/);
   assert.doesNotMatch(page, /indexedDB|localStorage|sessionStorage|sendBeacon/);
 });
+
+test('vault save, unlock and clear code contains no network calls', () => {
+  for (const file of [
+    'apps/web/src/app/programs/detail/vault-panel.tsx',
+    'apps/web/src/lib/vault-idb.ts',
+    'packages/consent/vault.mjs',
+    'packages/consent/encoding.mjs',
+  ]) {
+    const src = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(src, /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/, file);
+  }
+});

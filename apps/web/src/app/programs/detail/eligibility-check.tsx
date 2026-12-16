@@ -1,5 +1,6 @@
 "use client";
 
+import { VaultPanel } from "./vault-panel";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { displayDate, type Check } from "../../../lib/programs";
 import { ensureWasmEngine, type WasmDecision } from "../../../lib/wasm-engine";
@@ -73,6 +74,8 @@ export function EligibilityCheck({ program, check, inlineRulepack }: {
     return () => controller.abort("cleanup");
   }, [program, check.id, inlineRulepack, check.questions, attempt]);
 
+  const formRef = useRef<HTMLFormElement>(null);
+
   useEffect(() => {
     if (decision) resultHeading.current?.focus();
   }, [decision]);
@@ -123,11 +126,11 @@ export function EligibilityCheck({ program, check, inlineRulepack }: {
 
   return (
     <div>
-      <form className="panel checker" onSubmit={submit} onChange={updateAnswers} onReset={() => { clearResult(); setAnswered(0); }}>
+      <form ref={formRef} className="panel checker" onSubmit={submit} onChange={updateAnswers} onReset={() => { clearResult(); setAnswered(0); }}>
         <header className="checker-header">
           <div>
             <h2>Check your circumstances</h2>
-            <p className="muted"><Icon name="shield" /> Answers stay in this tab.</p>
+            <p className="muted"><Icon name="shield" /> Answers stay on this device.</p>
           </div>
           {published?.rulepack.status === "draft" && <span className="tag">Draft check</span>}
         </header>
@@ -172,6 +175,15 @@ export function EligibilityCheck({ program, check, inlineRulepack }: {
         {!published && !loadError && <p className="checker-message" role="status">Loading the eligibility checker…</p>}
         {evaluationError && <p className="checker-message" role="alert">The checker could not return a result. Try again or use the official guidance.</p>}
       </form>
+
+      <VaultPanel
+        key={check.id}
+        formRef={formRef}
+        checkId={check.id}
+        inputIds={published?.rulepack.inputs.map(({ id }) => id) ?? []}
+        ready={Boolean(published) && !expired}
+        onRestore={(count) => { clearResult(); setAnswered(count); }}
+      />
 
       <section aria-live="polite" aria-atomic="true">
         {decision && (
