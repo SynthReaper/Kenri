@@ -1,0 +1,102 @@
+schema_version: 1
+id: za.sassa.child-support-grant
+version: 0.1.0
+status: draft
+jurisdiction: ZA
+authority: South African Social Security Agency
+effective:
+  from: 2026-12-16
+  to: null
+review_due: 2027-03-16
+sources:
+  - id: official
+    title: "Child support grant"
+    url: "https://www.gov.za/services/child-care-social-benefits/child-support-grant"
+    retrieved: 2026-12-16
+inputs:
+  - id: primary_caregiver
+    type: bool
+  - id: child_under_18
+    type: bool
+  - id: citizen_or_permanent_resident
+    type: bool
+  - id: income_within_means_test
+    type: bool
+criteria:
+  - id: caregiver
+    kind: require
+    when: "primary_caregiver"
+    source: official
+    clause: "Requirements"
+  - id: child-age
+    kind: require
+    when: "child_under_18"
+    source: official
+    clause: "Requirements"
+  - id: residency
+    kind: require
+    when: "citizen_or_permanent_resident"
+    source: official
+    clause: "Requirements"
+  - id: means-test
+    kind: require
+    when: "income_within_means_test"
+    source: official
+    clause: "Requirements (means test)"
+tests:
+  - name: Caregiver meets the published conditions
+    as_of: 2026-12-16
+    given:
+      primary_caregiver: true
+      child_under_18: true
+      citizen_or_permanent_resident: true
+      income_within_means_test: true
+    expect: eligible
+  - name: Means test answer missing
+    as_of: 2026-12-16
+    given:
+      primary_caregiver: true
+      child_under_18: true
+      citizen_or_permanent_resident: true
+    expect: needs_info
+  - name: Not the primary caregiver
+    as_of: 2026-12-16
+    given:
+      primary_caregiver: false
+      child_under_18: true
+      citizen_or_permanent_resident: true
+      income_within_means_test: true
+    expect: ineligible
+  - name: Child is 18 or older
+    as_of: 2026-12-16
+    given:
+      primary_caregiver: true
+      child_under_18: false
+      citizen_or_permanent_resident: true
+      income_within_means_test: true
+    expect: ineligible
+  - name: Not a citizen or permanent resident
+    as_of: 2026-12-16
+    given:
+      primary_caregiver: true
+      child_under_18: true
+      citizen_or_permanent_resident: false
+      income_within_means_test: true
+    expect: ineligible
+  - name: Income above the means test
+    as_of: 2026-12-16
+    given:
+      primary_caregiver: true
+      child_under_18: true
+      citizen_or_permanent_resident: true
+      income_within_means_test: false
+    expect: ineligible
+  - name: Before the current recorded rule version
+    as_of: 2026-12-15
+    given:
+      primary_caregiver: true
+      child_under_18: true
+      citizen_or_permanent_resident: true
+      income_within_means_test: true
+    expect: not_in_force
+# A jurisdiction reviewer is needed before promoting this draft.
