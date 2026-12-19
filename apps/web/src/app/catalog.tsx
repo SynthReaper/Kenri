@@ -15,6 +15,7 @@ import {
 } from "../lib/cloud-programs";
 import { CategoryIcon, Icon } from "./ui-icon";
 import { groupRegions } from "../lib/region-search";
+import { RegionalBundlePanel } from "./regional-bundle-panel";
 
 const popular = ["Income & savings", "Health", "Housing", "Education", "Families"];
 const pageSize = 9;
@@ -290,7 +291,9 @@ setFacets(page.facets);
 
 
   return (
-    <div className="catalog">
+    <>
+      <RegionalBundlePanel />
+      <div className="catalog">
       <div className="filter-panel panel">
         <label className="search-field">Search programs<span className="search-input">
           <Icon name="search" />
@@ -432,6 +435,7 @@ setFacets(page.facets);
           </>
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 }

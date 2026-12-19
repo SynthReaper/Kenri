@@ -5,6 +5,7 @@ import { EligibilityReceiptPanel } from "./eligibility-receipt-panel";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { displayDate, type Check } from "../../../lib/programs";
 import { ensureWasmEngine, type WasmDecision } from "../../../lib/wasm-engine";
+import { loadRegionalRulepack } from "../../../lib/vault-idb";
 import { collectEligibilityAnswers, type EligibilityInput } from "../../../lib/eligibility-answers";
 import { Icon } from "../../ui-icon";
 
@@ -28,8 +29,9 @@ function localDate() {
     .map((part) => String(part).padStart(2, "0")).join("-");
 }
 
-export function EligibilityCheck({ vaultId, program, check, inlineRulepack }: { vaultId?: string } & {
+export function EligibilityCheck({ vaultId, program, region, check, inlineRulepack }: { vaultId?: string } & {
   program: string;
+  region?: string;
   check: Check;
   inlineRulepack?: Record<string, unknown>;
 }) {
@@ -51,7 +53,7 @@ export function EligibilityCheck({ vaultId, program, check, inlineRulepack }: { 
           return response.json();
         }),
       ensureWasmEngine(),
-    ]).then(([manifest, engineReady]) => {
+    ]).then(async ([manifest, engineReady]) => {
       if (controller.signal.aborted) return;
       const inlineMeta = inlineRulepack as { provenance?: { review_by?: unknown }; review_by?: unknown } | undefined;
       const inlineReviewDue = typeof inlineMeta?.provenance?.review_by === "string"
@@ -59,12 +61,15 @@ export function EligibilityCheck({ vaultId, program, check, inlineRulepack }: { 
         : typeof inlineMeta?.review_by === "string"
           ? inlineMeta.review_by
           : "2099-12-31";
-      const current: PublishedCheck | undefined = inlineRulepack
-        ? {
-          rulepack: inlineRulepack as PublishedCheck["rulepack"],
-          review_due: inlineReviewDue,
-        }
-        : (manifest?.[program] as PublishedCheck | undefined);
+      const regional = await loadRegionalRulepack(program, region).catch(() => null);
+      const current: PublishedCheck | undefined = regional
+        ? { rulepack: regional.spec as PublishedCheck["rulepack"], review_due: regional.reviewDue }
+        : inlineRulepack
+          ? {
+            rulepack: inlineRulepack as PublishedCheck["rulepack"],
+            review_due: inlineReviewDue,
+          }
+          : (manifest?.[program] as PublishedCheck | undefined);
       if (!engineReady || current?.rulepack?.id !== check.id || !/^\d{4}-\d{2}-\d{2}$/.test(current.review_due) ||
           !Array.isArray(current.rulepack.inputs) || current.rulepack.inputs.some(({ id }) => !Object.hasOwn(check.questions, id))) {
         throw new Error("Could not load the selected checker");
@@ -74,7 +79,7 @@ export function EligibilityCheck({ vaultId, program, check, inlineRulepack }: { 
       if (!controller.signal.aborted) setLoadError(true);
     });
     return () => controller.abort("cleanup");
-  }, [program, check.id, inlineRulepack, check.questions, attempt]);
+  }, [program, region, check.id, inlineRulepack, check.questions, attempt]);
 
   const formRef = useRef<HTMLFormElement>(null);
 
