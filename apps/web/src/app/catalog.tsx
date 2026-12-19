@@ -7,6 +7,7 @@ import {
   saveCachedCatalogSearch,
   searchLivePrograms,
   programDetailHref,
+  catalogReturnHref,
   saveProgramHref,
   toCheckFromLive,
   workspaceKey,
@@ -386,7 +387,12 @@ setFacets(page.facets);
                     </div>
                     <p className="card-meta">{program.region} <span aria-hidden="true">·</span> {program.category}</p>
                     <h3>
-                      <Link href={programDetailHref(program.id)} prefetch={false}>{program.title}</Link>
+                      <Link
+                        href={programDetailHref(program.id, catalogReturnHref(filters))}
+                        prefetch={false}
+                      >
+                        {program.title}
+                      </Link>
                     </h3>
                     <p className="card-description">{program.description}</p>
                     <p className="card-meta">

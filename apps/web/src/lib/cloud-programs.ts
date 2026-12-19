@@ -6,8 +6,32 @@ export function saveProgramHref(key: string) {
   return `/workspace/#save=${encodeURIComponent(key)}`;
 }
 
-export function programDetailHref(id: string) {
-  return `/programs/detail/?id=${encodeURIComponent(id)}`;
+
+export function programDetailHref(id: string, returnTo?: string) {
+  const params = new URLSearchParams({ id });
+
+  if (returnTo) {
+    params.set("returnTo", returnTo);
+  }
+
+  return `/programs/detail/?${params.toString()}`;
+}
+
+export function catalogReturnHref(filters: {
+  query: string;
+  region: string;
+  category: string;
+  checksOnly: boolean;
+}) {
+  const params = new URLSearchParams();
+
+  if (filters.query) params.set("q", filters.query);
+  if (filters.region) params.set("region", filters.region);
+  if (filters.category) params.set("support", filters.category);
+  if (filters.checksOnly) params.set("private", "1");
+
+  const query = params.toString();
+  return `/${query ? `?${query}` : ""}#browse`;
 }
 
 export interface LiveProgram {
