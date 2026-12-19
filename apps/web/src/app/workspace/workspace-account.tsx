@@ -6,7 +6,7 @@ import { programs } from "../../lib/programs";
 interface DirectoryLink { key: string; title: string; region: string; href: string }
 
 const bundledLinks: DirectoryLink[] = programs.map((program) => ({
-  key: program.slug, title: program.title, region: program.region, href: `/programs/${program.slug}/`,
+  key: program.slug, title: program.title, region: program.region, href: programDetailHref(program.slug),
 }));
 
 export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved, pendingProgram, onClearProgram }: {
