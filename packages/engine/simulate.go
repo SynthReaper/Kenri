@@ -229,6 +229,9 @@ func canonicalSimStep(raw string, parsed simStep) string {
 func simulationDates(rp *Rulepack, from, to string, step simStep) ([]string, error) {
 	seen := map[string]struct{}{}
 	add := func(date string) {
+		if _, _, _, err := parseISODate(date); err != nil {
+			return
+		}
 		if date >= from && date <= to {
 			seen[date] = struct{}{}
 		}
@@ -240,9 +243,16 @@ func simulationDates(rp *Rulepack, from, to string, step simStep) ([]string, err
 			break
 		}
 		add(cursor)
+		if cursor == to {
+			break
+		}
 		next, err := advanceDate(cursor, step)
 		if err != nil {
-			return nil, err
+			// The requested window is already valid. A step that would leave
+			// the supported calendar, including 9999-12-31 plus one day,
+			// should finish at `to` rather than reject the simulation.
+			add(to)
+			break
 		}
 		if next <= cursor {
 			return nil, errors.New("step did not advance the simulation date")

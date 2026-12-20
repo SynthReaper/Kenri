@@ -20,7 +20,15 @@ type hintCandidate struct {
 
 type rankedHint struct {
 	hint     Hint
-	distance Decimal
+	distance hintDistanceValue
+}
+
+// hintDistanceValue ranks restoring candidates. An overflowed subtraction
+// is farther than any distance Decimal can represent, so it cannot outrank
+// a valid nearer threshold.
+type hintDistanceValue struct {
+	overflow bool
+	value    Decimal
 }
 
 // computeHints runs deterministic counterfactual search over mutable inputs.
@@ -117,20 +125,20 @@ func buildHintCandidates(spec InputSpec, in Inputs, thresholds []Decimal) []hint
 		}
 	case "int", "money", "decimal":
 		for _, threshold := range thresholds {
-			atMost, atLeast, ok := thresholdCandidates(spec.Type, threshold)
+			atMost, atLeast, hasAtLeast, ok := thresholdCandidates(spec.Type, threshold)
 			if !ok {
 				continue
 			}
-			candidates = append(candidates,
-				hintCandidate{"at_most", atMost},
-				hintCandidate{"at_least", atLeast},
-			)
+			candidates = append(candidates, hintCandidate{"at_most", atMost})
+			if hasAtLeast {
+				candidates = append(candidates, hintCandidate{"at_least", atLeast})
+			}
 		}
 	}
 	sort.SliceStable(candidates, func(i, j int) bool {
 		di := hintDistance(spec, in[spec.ID], candidates[i].val)
 		dj := hintDistance(spec, in[spec.ID], candidates[j].val)
-		if cmp := CompareDecimal(di, dj); cmp != 0 {
+		if cmp := compareHintDistance(di, dj); cmp != 0 {
 			return cmp < 0
 		}
 		if candidates[i].change != candidates[j].change {
@@ -144,21 +152,30 @@ func buildHintCandidates(spec InputSpec, in Inputs, thresholds []Decimal) []hint
 	return candidates
 }
 
-func thresholdCandidates(inputType string, threshold Decimal) (any, any, bool) {
+func thresholdCandidates(inputType string, threshold Decimal) (atMost any, atLeast any, hasAtLeast bool, ok bool) {
 	threshold = threshold.Normalize()
+	if inputType == "decimal" {
+		atMost = decimalHintValue(threshold)
+	} else {
+		n, nOK := integralHintValue(threshold)
+		if !nOK {
+			return nil, nil, false, false
+		}
+		atMost = n
+	}
 	next, err := nextAbove(threshold)
 	if err != nil {
-		return nil, nil, false
+		// Keep the threshold itself when the successor would overflow.
+		return atMost, nil, false, true
 	}
 	if inputType == "decimal" {
-		return decimalHintValue(threshold), decimalHintValue(next), true
+		return atMost, decimalHintValue(next), true, true
 	}
-	atMost, ok1 := integralHintValue(threshold)
-	atLeast, ok2 := integralHintValue(next)
-	if !ok1 || !ok2 {
-		return nil, nil, false
+	n, nOK := integralHintValue(next)
+	if !nOK {
+		return atMost, nil, false, true
 	}
-	return atMost, atLeast, true
+	return atMost, n, true, true
 }
 
 func decimalHintValue(d Decimal) any {
@@ -231,7 +248,7 @@ func bestEligibleHint(compiled *CompiledRulepack, in Inputs, asOf string, spec I
 
 func bestCoupledHint(compiled *CompiledRulepack, in Inputs, asOf string, mutable []InputSpec, candidatesByField map[string][]hintCandidate, evals *int) (Hint, bool) {
 	var best Hint
-	var bestDistance Decimal
+	var bestDistance hintDistanceValue
 	found := false
 	pairs := 0
 	for i := 0; i < len(mutable); i++ {
@@ -270,8 +287,8 @@ func bestCoupledHint(compiled *CompiledRulepack, in Inputs, asOf string, mutable
 						Change2:    b.change,
 						Value2:     b.val,
 					}
-					if !found || CompareDecimal(distance, bestDistance) < 0 ||
-						(CompareDecimal(distance, bestDistance) == 0 && coupledHintLess(hint, best)) {
+					if !found || compareHintDistance(distance, bestDistance) < 0 ||
+						(compareHintDistance(distance, bestDistance) == 0 && coupledHintLess(hint, best)) {
 						best = hint
 						bestDistance = distance
 						found = true
@@ -284,7 +301,7 @@ func bestCoupledHint(compiled *CompiledRulepack, in Inputs, asOf string, mutable
 }
 
 func hintCloser(a, b rankedHint) bool {
-	cmp := CompareDecimal(a.distance, b.distance)
+	cmp := compareHintDistance(a.distance, b.distance)
 	if cmp != 0 {
 		return cmp < 0
 	}
@@ -313,45 +330,61 @@ func coupledHintLess(a, b Hint) bool {
 	return hintValueKey(a.Value2) < hintValueKey(b.Value2)
 }
 
-func hintDistance(spec InputSpec, current, candidate any) Decimal {
+func hintDistance(spec InputSpec, current, candidate any) hintDistanceValue {
 	switch spec.Type {
 	case "bool":
 		if currentEquals(current, candidate) {
-			return decimalFromInt(0)
+			return hintDistanceValue{value: decimalFromInt(0)}
 		}
-		return decimalFromInt(1)
+		return hintDistanceValue{value: decimalFromInt(1)}
 	case "enum":
 		if currentEquals(current, candidate) {
-			return decimalFromInt(0)
+			return hintDistanceValue{value: decimalFromInt(0)}
 		}
-		return decimalFromInt(1)
+		return hintDistanceValue{value: decimalFromInt(1)}
 	default:
 		cur, cok := numericAsDecimal(current)
 		next, nok := numericAsDecimal(candidate)
 		if !cok || !nok {
-			return decimalFromInt(math.MaxInt32)
+			return hintDistanceValue{overflow: true}
 		}
 		diff, err := SubDecimal(next, cur)
 		if err != nil {
-			return decimalFromInt(math.MaxInt32)
+			return hintDistanceValue{overflow: true}
 		}
 		if diff.Scaled < 0 {
 			neg, nerr := diff.Neg()
 			if nerr != nil {
-				return decimalFromInt(math.MaxInt32)
+				return hintDistanceValue{overflow: true}
 			}
-			return neg
+			return hintDistanceValue{value: neg}
 		}
-		return diff
+		return hintDistanceValue{value: diff}
 	}
 }
 
-func addHintDistance(a, b Decimal) Decimal {
-	sum, err := AddDecimal(a, b)
-	if err != nil {
-		return decimalFromInt(math.MaxInt32)
+func addHintDistance(a, b hintDistanceValue) hintDistanceValue {
+	if a.overflow || b.overflow {
+		return hintDistanceValue{overflow: true}
 	}
-	return sum
+	sum, err := AddDecimal(a.value, b.value)
+	if err != nil {
+		return hintDistanceValue{overflow: true}
+	}
+	return hintDistanceValue{value: sum}
+}
+
+func compareHintDistance(a, b hintDistanceValue) int {
+	if a.overflow != b.overflow {
+		if a.overflow {
+			return 1
+		}
+		return -1
+	}
+	if a.overflow {
+		return 0
+	}
+	return CompareDecimal(a.value, b.value)
 }
 
 func cloneInputs(in Inputs) Inputs {

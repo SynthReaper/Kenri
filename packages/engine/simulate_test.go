@@ -108,6 +108,30 @@ func TestSimulateEmptyToDoesNotInventASunsetCliff(t *testing.T) {
 	}
 }
 
+func TestSimulateAcceptsSingleDayAtCalendarEnd(t *testing.T) {
+	rp := sunsetRulepack("")
+	sim, err := Simulate(rp, Inputs{"income": 900}, "9999-12-31", "9999-12-31", "1d")
+	if err != nil {
+		t.Fatalf("single-date window at the calendar end should succeed: %v", err)
+	}
+	if len(sim.Points) != 1 || sim.Points[0].AsOf != "9999-12-31" {
+		t.Fatalf("expected one point on 9999-12-31, got %+v", sim.Points)
+	}
+}
+
+func TestSimulateSkipsInvalidSunsetBoundaryDates(t *testing.T) {
+	rp := sunsetRulepack("2026-02-31")
+	sim, err := Simulate(rp, Inputs{"income": 900}, "2026-02-28", "2026-03-01", "1d")
+	if err != nil {
+		t.Fatalf("invalid sunset must not abort simulation: %v", err)
+	}
+	for _, point := range sim.Points {
+		if point.AsOf == "2026-02-31" {
+			t.Fatal("invalid sunset date must not become an evaluation point")
+		}
+	}
+}
+
 func TestAddDaysAndMonthsCalendarBounds(t *testing.T) {
 	got, err := addDays("2024-02-28", 1)
 	if err != nil || got != "2024-02-29" {

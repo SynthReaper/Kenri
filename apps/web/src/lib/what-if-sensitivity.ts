@@ -195,7 +195,12 @@ function resolveParameterMap(
     for (const entry of values) {
       if (!isRecord(entry) || typeof entry.from !== "string") continue;
       if (asOf && entry.from > asOf) continue;
-      if (typeof entry.to === "string" && entry.to !== "" && asOf && asOf > entry.to) continue;
+      if (typeof entry.to === "string" && entry.to !== "") {
+        // Match the engine: an impossible sunset such as 2026-02-31 does
+        // not keep the newer value active, so an older open window can apply.
+        if (!isValidEligibilityDate(entry.to)) continue;
+        if (asOf && asOf > entry.to) continue;
+      }
       if (!found || entry.from > bestFrom) {
         chosen = entry.value;
         bestFrom = entry.from;
@@ -262,25 +267,130 @@ export function extractNumericThresholds(
   return [...candidates].sort((a, b) => a - b);
 }
 
-function shiftISODate(value: string, days: number): string | null {
-  if (!isValidEligibilityDate(value)) return null;
-  const [year, month, day] = value.split("-").map(Number);
-  const utc = Date.UTC(year, month - 1, day + days);
-  const shifted = new Date(utc);
-  const next = [
-    shifted.getUTCFullYear(),
-    shifted.getUTCMonth() + 1,
-    shifted.getUTCDate(),
+function utcDate(year: number, month: number, day: number): Date {
+  // Date.UTC remaps years 0-99 onto 1900-1999. setUTCFullYear keeps the
+  // four-digit year the eligibility validator already accepted.
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date;
+}
+
+function formatUTCDate(date: Date): string {
+  return [
+    date.getUTCFullYear(),
+    date.getUTCMonth() + 1,
+    date.getUTCDate(),
   ]
     .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, "0"))
     .join("-");
+}
+
+function shiftISODate(value: string, days: number): string | null {
+  if (!isValidEligibilityDate(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const shifted = utcDate(year, month, day + days);
+  const next = formatUTCDate(shifted);
   return isValidEligibilityDate(next) ? next : null;
 }
 
 function daysBetween(from: string, to: string): number {
   const [fy, fm, fd] = from.split("-").map(Number);
   const [ty, tm, td] = to.split("-").map(Number);
-  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
+  return Math.round((utcDate(ty, tm, td).getTime() - utcDate(fy, fm, fd).getTime()) / 86_400_000);
+}
+
+function daysInMonth(year: number, month: number): number {
+  return [
+    31,
+    isLeapYear(year) ? 29 : 28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+  ][month - 1];
+}
+
+function shiftISOYears(value: string, years: number): string | null {
+  if (!isValidEligibilityDate(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const nextYear = year + years;
+  if (nextYear < 0 || nextYear > 9999) return null;
+  const clampedDay = Math.min(day, daysInMonth(nextYear, month));
+  const next = [
+    nextYear,
+    month,
+    clampedDay,
+  ]
+    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, "0"))
+    .join("-");
+  return isValidEligibilityDate(next) ? next : null;
+}
+
+function shiftISOMonths(value: string, months: number): string | null {
+  if (!isValidEligibilityDate(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const total = year * 12 + (month - 1) + months;
+  if (total < 0 || total > 9999 * 12 + 11) return null;
+  const nextYear = Math.floor(total / 12);
+  const nextMonth = (total % 12) + 1;
+  const clampedDay = Math.min(day, daysInMonth(nextYear, nextMonth));
+  const next = [
+    nextYear,
+    nextMonth,
+    clampedDay,
+  ]
+    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, "0"))
+    .join("-");
+  return isValidEligibilityDate(next) ? next : null;
+}
+
+const YEARS_BETWEEN_RULE = /years_between\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*(>=|<=|>|<|==)\s*(-?\d+)/g;
+const MONTHS_BETWEEN_RULE = /months_between\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*(>=|<=|>|<|==)\s*(-?\d+)/g;
+
+function addAgeBoundaryDates(
+  when: string,
+  inputId: string,
+  asOf: string,
+  out: Set<string>,
+): void {
+  if (!isValidEligibilityDate(asOf)) return;
+
+  for (const match of when.matchAll(YEARS_BETWEEN_RULE)) {
+    const left = match[1];
+    const right = match[2];
+    const op = match[3];
+    const threshold = Number(match[4]);
+    if (!Number.isSafeInteger(threshold)) continue;
+    if (!((left === inputId && right === "as_of") || (left === "as_of" && right === inputId))) continue;
+
+    // years_between(dob, as_of) >= 18 is true on the 18th birthday, which
+    // is asOf minus 18 years using the engine's month/day comparison.
+    const offsets = op === ">" || op === "<" ? [threshold, threshold + 1] : [threshold];
+    for (const years of offsets) {
+      const boundary = shiftISOYears(asOf, -years);
+      if (boundary) out.add(boundary);
+    }
+  }
+
+  for (const match of when.matchAll(MONTHS_BETWEEN_RULE)) {
+    const left = match[1];
+    const right = match[2];
+    const op = match[3];
+    const threshold = Number(match[4]);
+    if (!Number.isSafeInteger(threshold)) continue;
+    if (!((left === inputId && right === "as_of") || (left === "as_of" && right === inputId))) continue;
+    const offsets = op === ">" || op === "<" ? [threshold, threshold + 1] : [threshold];
+    for (const months of offsets) {
+      const boundary = shiftISOMonths(asOf, -months);
+      if (boundary) out.add(boundary);
+    }
+  }
 }
 
 /**
@@ -314,10 +424,21 @@ export function extractDateThresholds(
       if (/\bas_of\b/.test(criterion.when) && isValidEligibilityDate(asOf)) {
         rawDates.add(asOf);
       }
+      addAgeBoundaryDates(criterion.when, inputId, asOf, rawDates);
     }
   }
 
   if (referenced) {
+    const resolved = resolveParameterMap(rulepack, asOf);
+    for (const criterion of criteria) {
+      if (!criterion || !isRecord(criterion) || typeof criterion.when !== "string") continue;
+      if (!whenReferencesInput(criterion.when, inputId)) continue;
+      for (const [name, value] of Object.entries(resolved)) {
+        if (!whenReferencesInput(criterion.when, name)) continue;
+        if (typeof value === "string" && isValidEligibilityDate(value)) rawDates.add(value);
+      }
+    }
+
     const parameters = Array.isArray(rulepack.parameters) ? rulepack.parameters : [];
     for (const raw of parameters) {
       if (!isRecord(raw) || !Array.isArray(raw.values)) continue;
@@ -325,6 +446,13 @@ export function extractDateThresholds(
         if (!isRecord(entry)) continue;
         if (typeof entry.from === "string" && isValidEligibilityDate(entry.from)) rawDates.add(entry.from);
         if (typeof entry.to === "string" && isValidEligibilityDate(entry.to)) rawDates.add(entry.to);
+        if (typeof entry.value === "string" && isValidEligibilityDate(entry.value)) rawDates.add(entry.value);
+      }
+    }
+
+    if (isRecord(rulepack.parameters)) {
+      for (const value of Object.values(rulepack.parameters)) {
+        if (typeof value === "string" && isValidEligibilityDate(value)) rawDates.add(value);
       }
     }
   }

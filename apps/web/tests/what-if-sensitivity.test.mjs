@@ -284,6 +284,119 @@ test("buildCliffEffectCurves records numeric and date outcome changes", () => {
   assert.ok(birthCurve.cliffs.some((cliff) => cliff.fromValue === "2009-06-01" && cliff.toValue === "2009-06-02"));
 });
 
+test("extractNumericThresholds ignores an invalid sunset and keeps the older cap", () => {
+  const rulepack = {
+    id: "invalid-sunset",
+    parameters: [
+      {
+        id: "income_cap",
+        values: [
+          { from: "2026-01-01", value: 10000 },
+          { from: "2026-02-01", to: "2026-02-31", value: 25000 },
+        ],
+      },
+    ],
+    inputs: [{ id: "annual_income", type: "money" }],
+    criteria: [{ id: "c_income", when: "annual_income <= income_cap" }],
+  };
+
+  assert.deepEqual(
+    extractNumericThresholds(rulepack, "annual_income", { min: 0 }, "2026-02-15"),
+    [9999, 10000, 10001],
+  );
+});
+
+test("date helpers preserve years below 100", () => {
+  const dates = extractDateThresholds(
+    {
+      id: "early-year",
+      inputs: [{ id: "birth_date", type: "date" }],
+      criteria: [{ id: "c_birth", when: 'birth_date <= "0099-12-31"' }],
+    },
+    "birth_date",
+    "0100-01-01",
+    "0099-12-31",
+  );
+  assert.ok(dates.includes("0099-12-31"));
+  assert.ok(dates.includes("0100-01-01"));
+  assert.equal(dates.includes("1999-12-31"), false);
+});
+
+test("extractDateThresholds derives the birthday boundary for age-style rules", () => {
+  const dates = extractDateThresholds(
+    {
+      id: "age-rule",
+      inputs: [{ id: "birth_date", type: "date" }],
+      criteria: [{ id: "c_age", when: "years_between(birth_date, as_of) >= 18" }],
+    },
+    "birth_date",
+    "2026-06-01",
+    "2010-06-01",
+  );
+  assert.ok(dates.includes("2008-06-01"));
+  assert.ok(dates.includes("2008-06-02"));
+});
+
+test("analyzeWhatIfSensitivity restores eligibility on the 18th birthday boundary", () => {
+  const rulepack = {
+    id: "age-rule",
+    inputs: [{ id: "birth_date", type: "date" }],
+    criteria: [{ id: "c_age", when: "years_between(birth_date, as_of) >= 18" }],
+  };
+  const evaluate = (_rulepackJson, inputsJson, asOf) => {
+    const answers = JSON.parse(inputsJson);
+    const outcome = typeof answers.birth_date === "string" && answers.birth_date <= "2008-06-01"
+      ? "eligible"
+      : "ineligible";
+    return JSON.stringify({
+      scheme_id: "age-rule",
+      version: "1.0.0",
+      status: "active",
+      as_of: asOf,
+      outcome,
+      missing_inputs: [],
+      criteria: [],
+      assurance: "local",
+      rulepack_digest: "d1",
+      decision_digest: "d2",
+    });
+  };
+  const answers = { birth_date: "2010-06-01" };
+  const baselineDecision = JSON.parse(evaluate(JSON.stringify(rulepack), JSON.stringify(answers), "2026-06-01"));
+  const items = analyzeWhatIfSensitivity({
+    rulepack,
+    questions: { birth_date: { label: "Date of birth" } },
+    answers,
+    baselineDecision,
+    asOf: "2026-06-01",
+    evaluate,
+  });
+  const birthItem = items.find((item) => item.inputId === "birth_date");
+  assert.ok(birthItem);
+  assert.equal(birthItem.suggestedValue, "2008-06-01");
+  assert.equal(birthItem.changesOutcome, true);
+});
+
+test("extractDateThresholds includes referenced date-valued parameter cutoffs", () => {
+  const dates = extractDateThresholds(
+    {
+      id: "cutoff-rule",
+      parameters: [
+        {
+          id: "cutoff",
+          values: [{ from: "2026-01-01", value: "2009-06-01" }],
+        },
+      ],
+      inputs: [{ id: "birth_date", type: "date" }],
+      criteria: [{ id: "c_birth", when: "birth_date <= cutoff" }],
+    },
+    "birth_date",
+    "2026-06-01",
+    "2010-06-02",
+  );
+  assert.ok(dates.includes("2009-06-01"));
+});
+
 test("extractNumericThresholds reads engine-shaped parameter arrays and when clauses", () => {
   const engineRulepack = {
     id: "engine-shaped",

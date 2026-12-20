@@ -599,10 +599,44 @@ func parameterValueActive(pv ParameterValue, asOf string) bool {
 	if pv.To == "" {
 		return true
 	}
-	if _, _, _, err := parseISODate(pv.To); err != nil {
+	// Compare parsed calendar values so an unpadded sunset such as
+	// 2026-6-30 cannot stay active after June merely because raw string
+	// order puts "2026-07-01" before "2026-6-30".
+	cmp, ok := compareISODates(asOf, pv.To)
+	if !ok {
 		return false
 	}
-	return asOf <= pv.To
+	return cmp <= 0
+}
+
+func compareISODates(a, b string) (int, bool) {
+	ay, am, ad, err := parseISODate(a)
+	if err != nil {
+		return 0, false
+	}
+	by, bm, bd, err := parseISODate(b)
+	if err != nil {
+		return 0, false
+	}
+	switch {
+	case ay != by:
+		if ay < by {
+			return -1, true
+		}
+		return 1, true
+	case am != bm:
+		if am < bm {
+			return -1, true
+		}
+		return 1, true
+	case ad != bd:
+		if ad < bd {
+			return -1, true
+		}
+		return 1, true
+	default:
+		return 0, true
+	}
 }
 
 func sortedKeys(m map[string]struct{}) []string {

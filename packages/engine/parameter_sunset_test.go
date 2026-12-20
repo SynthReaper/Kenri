@@ -145,3 +145,21 @@ func TestResolveParameterValueRejectsInvalidSunset(t *testing.T) {
 		t.Fatal("invalid sunset date must not keep the value active")
 	}
 }
+
+func TestResolveParameterValueComparesUnpaddedSunsetByCalendar(t *testing.T) {
+	p := ParameterSpec{
+		ID: "income_cap",
+		Values: []ParameterValue{
+			{From: "2026-01-01", Value: 1000},
+			{From: "2026-04-01", To: "2026-6-30", Value: 1500},
+		},
+	}
+	got, ok := resolveParameterValue(p, "2026-06-30")
+	if !ok || got != 1500 {
+		t.Fatalf("unpadded inclusive sunset should still apply on 30 June, got %v ok=%v", got, ok)
+	}
+	got, ok = resolveParameterValue(p, "2026-07-01")
+	if !ok || got != 1000 {
+		t.Fatalf("unpadded sunset must end after 30 June, got %v ok=%v", got, ok)
+	}
+}

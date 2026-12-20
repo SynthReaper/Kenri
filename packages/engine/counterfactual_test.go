@@ -1,6 +1,9 @@
 package engine
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestComputeHintsRanksNearestIntegerThreshold(t *testing.T) {
 	rp := sampleRulepack()
@@ -172,5 +175,75 @@ func TestComputeHintsPrefersCloserDecimalCandidate(t *testing.T) {
 	got, ok := numericAsDecimal(dec.Hints[0].Value)
 	if !ok || CompareDecimal(got, Decimal{Scaled: 25, Scale: 1}) != 0 {
 		t.Fatalf("closer restoring value is 2.5 rather than 1.0, got %#v", dec.Hints[0].Value)
+	}
+}
+
+func TestComputeHintsKeepsMaxInt64ThresholdWhenSuccessorOverflows(t *testing.T) {
+	rp := &Rulepack{
+		SchemaVersion: 1,
+		ID:            "in.example.max-floor",
+		Version:       "0.1.0",
+		Status:        "draft",
+		Jurisdiction:  "IN",
+		Authority:     "Example Board (synthetic)",
+		Effective:     EffectiveInterval{From: "2026-01-01"},
+		Inputs: []InputSpec{
+			{ID: "x", Type: "int", Mutable: true},
+		},
+		Parameters: []ParameterSpec{
+			{ID: "floor", Type: "int", Values: []ParameterValue{{From: "2026-01-01", Value: int64(math.MaxInt64)}}, Source: "notif", Clause: "1"},
+		},
+		Criteria: []Criterion{
+			{ID: "floor", Kind: "require", When: "x >= floor", Source: "notif", Clause: "1"},
+		},
+	}
+
+	dec, err := Evaluate(rp, Inputs{"x": int64(math.MaxInt64 - 1)}, "2026-06-01", Options{IncludeHints: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec.Outcome != OutcomeIneligible {
+		t.Fatalf("expected ineligible, got %s", dec.Outcome)
+	}
+	if len(dec.Hints) != 1 {
+		t.Fatalf("expected the MaxInt64 threshold to remain a hint, got %+v", dec.Hints)
+	}
+	n, ok := toInt64(dec.Hints[0].Value)
+	if !ok || n != math.MaxInt64 {
+		t.Fatalf("expected hint at MaxInt64, got %#v", dec.Hints[0].Value)
+	}
+}
+
+func TestComputeHintsDoesNotPreferOverflowedDistance(t *testing.T) {
+	rp := &Rulepack{
+		SchemaVersion: 1,
+		ID:            "in.example.overflow-distance",
+		Version:       "0.1.0",
+		Status:        "draft",
+		Jurisdiction:  "IN",
+		Authority:     "Example Board (synthetic)",
+		Effective:     EffectiveInterval{From: "2026-01-01"},
+		Inputs: []InputSpec{
+			{ID: "x", Type: "int", Mutable: true},
+		},
+		Parameters: []ParameterSpec{
+			{ID: "floor", Type: "int", Values: []ParameterValue{{From: "2026-01-01", Value: int64(3000000000)}}, Source: "notif", Clause: "1"},
+			{ID: "extra", Type: "int", Values: []ParameterValue{{From: "2026-01-01", Value: int64(9223372036854775806)}}, Source: "notif", Clause: "2"},
+		},
+		Criteria: []Criterion{
+			{ID: "floor", Kind: "require", When: "x >= floor", Source: "notif", Clause: "1"},
+		},
+	}
+
+	dec, err := Evaluate(rp, Inputs{"x": int64(-1)}, "2026-06-01", Options{IncludeHints: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dec.Hints) != 1 {
+		t.Fatalf("expected one ranked hint, got %+v", dec.Hints)
+	}
+	n, ok := toInt64(dec.Hints[0].Value)
+	if !ok || n != 3000000000 {
+		t.Fatalf("nearest restoring value should be the floor, got %#v", dec.Hints[0].Value)
 	}
 }
