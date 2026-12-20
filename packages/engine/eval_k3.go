@@ -575,13 +575,34 @@ func resolveParameterValue(p ParameterSpec, asOf string) (any, bool) {
 	var bestFrom string
 	found := false
 	for _, pv := range p.Values {
-		if pv.From <= asOf && (!found || pv.From > bestFrom) {
+		if !parameterValueActive(pv, asOf) {
+			continue
+		}
+		if !found || pv.From > bestFrom {
 			chosen = pv.Value
 			bestFrom = pv.From
 			found = true
 		}
 	}
 	return chosen, found
+}
+
+// parameterValueActive reports whether pv applies on asOf.
+// From is inclusive. An empty To stays in force after From. A set To is
+// inclusive, so the value drops out on the following day. A To that is
+// not a real calendar date is treated as inactive rather than compared
+// as a raw string.
+func parameterValueActive(pv ParameterValue, asOf string) bool {
+	if pv.From == "" || pv.From > asOf {
+		return false
+	}
+	if pv.To == "" {
+		return true
+	}
+	if _, _, _, err := parseISODate(pv.To); err != nil {
+		return false
+	}
+	return asOf <= pv.To
 }
 
 func sortedKeys(m map[string]struct{}) []string {
