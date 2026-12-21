@@ -2,20 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { fetchLivePrograms, programDetailHref } from "../lib/cloud-programs";
+import { fetchLivePrograms, programDetailHref, workspaceKey } from "../lib/cloud-programs";
 import {
   EMPTY_PROFILE,
   applyLifeEventPreset,
+  loadScreenablePrograms,
   localScreeningDate,
-  mergeScreenablePrograms,
+  programHasLiveChecker,
   regionsFromPrograms,
   screenProgramsLocally,
-  toScreenableFromBuiltin,
-  toScreenableFromLive,
   type IncomeBand,
   type LifeEventId,
   type LifeEventProfile,
-  type ScreenGroups,
+  type ScreeningResult,
   type ScreenableProgram,
   type ScreenedScheme,
   type TriAnswer,
@@ -42,7 +41,7 @@ const INCOME_BANDS: Array<{ id: IncomeBand; labelKey: string }> = [
 ];
 
 const GROUP_ORDER: Array<{
-  key: keyof ScreenGroups;
+  key: keyof ScreeningResult["groups"];
   headingKey: string;
 }> = [
   { key: "eligible", headingKey: "screener.group_eligible" },
@@ -93,38 +92,28 @@ function TriField({
   );
 }
 
-async function loadScreenablePrograms(signal: AbortSignal): Promise<ScreenableProgram[]> {
-  const livePrograms = await fetchLivePrograms(signal).catch(() => []);
-  const live = livePrograms
-    .map(toScreenableFromLive)
-    .filter((program): program is ScreenableProgram => program !== null);
-
-  let builtin: ScreenableProgram[] = [];
-  try {
-    const response = await fetch("/checks.json", { signal, cache: "no-store" });
-    if (response.ok) {
-      const payload: unknown = await response.json();
-      if (payload && typeof payload === "object" && !Array.isArray(payload)) {
-        builtin = Object.entries(payload as Record<string, unknown>)
-          .map(([slug, entry]) => toScreenableFromBuiltin(slug, entry))
-          .filter((program): program is ScreenableProgram => program !== null);
-      }
-    }
-  } catch {
-    builtin = [];
-  }
-
-  return mergeScreenablePrograms(live, builtin);
+async function loadPrograms(signal: AbortSignal): Promise<ScreenableProgram[]> {
+  return loadScreenablePrograms({
+    workspaceConfigured: Boolean(workspaceKey),
+    loadLive: () => fetchLivePrograms(signal),
+    loadChecks: async () => {
+      const response = await fetch("/checks.json", { signal, cache: "no-store" });
+      if (!response.ok) throw new Error("Built-in checks could not load.");
+      return response.json();
+    },
+  });
 }
 
 function SchemeCard({
   item,
   openLabel,
   missingHeading,
+  builtinNote,
 }: {
   item: ScreenedScheme;
   openLabel: string;
   missingHeading: string;
+  builtinNote: string;
 }) {
   return (
     <li className="panel screener-card" data-outcome={item.decision.outcome}>
@@ -149,13 +138,17 @@ function SchemeCard({
           </ul>
         </div>
       )}
-      <Link
-        className="button secondary"
-        href={programDetailHref(item.program.id, "/#screen")}
-        prefetch={false}
-      >
-        {openLabel} <Icon name="arrow" />
-      </Link>
+      {programHasLiveChecker(item.program) ? (
+        <Link
+          className="button secondary"
+          href={programDetailHref(item.program.id, "/#screen")}
+          prefetch={false}
+        >
+          {openLabel} <Icon name="arrow" />
+        </Link>
+      ) : (
+        <p className="muted">{builtinNote}</p>
+      )}
     </li>
   );
 }
@@ -167,7 +160,7 @@ export function LifeEventScreener() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [engineReady, setEngineReady] = useState(false);
-  const [groups, setGroups] = useState<ScreenGroups | null>(null);
+  const [result, setResult] = useState<ScreeningResult | null>(null);
   const [evalError, setEvalError] = useState("");
   const [retryTick, setRetryTick] = useState(0);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
@@ -178,7 +171,7 @@ export function LifeEventScreener() {
     setLoadError(false);
 
     Promise.all([
-      loadScreenablePrograms(controller.signal),
+      loadPrograms(controller.signal),
       ensureWasmEngine(),
     ])
       .then(([loaded, ready]) => {
@@ -198,21 +191,23 @@ export function LifeEventScreener() {
   }, [retryTick]);
 
   useEffect(() => {
-    if (groups) resultsHeading.current?.focus();
-  }, [groups]);
+    if (result) resultsHeading.current?.focus();
+  }, [result]);
 
   const regions = regionsFromPrograms(programs);
   const groupedRegions = groupRegions(regions);
-  const screenedCount = groups
-    ? groups.eligible.length +
-      groups.needs_info.length +
-      groups.ineligible.length +
-      groups.not_in_force.length
+  const screenedCount = result
+    ? result.groups.eligible.length +
+      result.groups.needs_info.length +
+      result.groups.ineligible.length +
+      result.groups.not_in_force.length +
+      result.errors.length +
+      result.stale.length
     : 0;
 
   function update<K extends keyof LifeEventProfile>(key: K, value: LifeEventProfile[K]) {
     setProfile((current) => ({ ...current, [key]: value, lifeEvent: key === "lifeEvent" ? current.lifeEvent : "" }));
-    setGroups(null);
+    setResult(null);
     setEvalError("");
   }
 
@@ -222,14 +217,14 @@ export function LifeEventScreener() {
         ? { ...current, lifeEvent: "" }
         : applyLifeEventPreset(current, lifeEvent),
     );
-    setGroups(null);
+    setResult(null);
     setEvalError("");
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setEvalError("");
-    setGroups(null);
+    setResult(null);
 
     if (!engineReady) {
       setEvalError(t("screener.eval_error"));
@@ -244,7 +239,7 @@ export function LifeEventScreener() {
         screenWithWasm,
         evaluateWithWasm,
       );
-      setGroups(next);
+      setResult(next);
     } catch (error) {
       setEvalError(error instanceof Error ? error.message : t("screener.eval_error"));
     }
@@ -252,7 +247,7 @@ export function LifeEventScreener() {
 
   function clearProfile() {
     setProfile(EMPTY_PROFILE);
-    setGroups(null);
+    setResult(null);
     setEvalError("");
   }
 
@@ -328,6 +323,19 @@ export function LifeEventScreener() {
             </select>
             <small>{t("screener.income_hint")}</small>
           </label>
+          <label>
+            {t("screener.income_exact_label")}
+            <input
+              type="number"
+              min={0}
+              step={1}
+              inputMode="numeric"
+              autoComplete="off"
+              value={profile.incomeAmount}
+              onChange={(event) => update("incomeAmount", event.target.value)}
+            />
+            <small>{t("screener.income_exact_hint")}</small>
+          </label>
         </div>
 
         <TriField
@@ -389,10 +397,10 @@ export function LifeEventScreener() {
       </form>
 
       <section className="screener-results" aria-live="polite" aria-atomic="false">
-        {!groups && (
+        {!result && (
           <p className="muted screener-placeholder">{t("screener.results_placeholder")}</p>
         )}
-        {groups && (
+        {result && (
           <>
             <h3 ref={resultsHeading} tabIndex={-1}>
               {t("screener.results_heading")}
@@ -400,37 +408,77 @@ export function LifeEventScreener() {
             <p className="result-count" role="status">
               {screenedCount} {t("screener.programs_screened")}
             </p>
+            {result.errors.length > 0 && (
+              <p className="checker-message" role="alert">
+                {t("screener.incomplete_warning")}
+              </p>
+            )}
             {screenedCount === 0 ? (
               <div className="panel empty">
                 <h4>{t("screener.empty")}</h4>
               </div>
             ) : (
-              GROUP_ORDER.map(({ key, headingKey }) => {
-                const items = groups[key];
-                if (items.length === 0) return null;
-                return (
-                  <section
-                    key={key}
-                    className="screener-group"
-                    data-outcome={key}
-                    aria-labelledby={`screener-${key}`}
-                  >
-                    <h4 id={`screener-${key}`}>
-                      {t(headingKey)} <span className="tag">{items.length}</span>
+              <>
+                {GROUP_ORDER.map(({ key, headingKey }) => {
+                  const items = result.groups[key];
+                  if (items.length === 0) return null;
+                  return (
+                    <section
+                      key={key}
+                      className="screener-group"
+                      data-outcome={key}
+                      aria-labelledby={`screener-${key}`}
+                    >
+                      <h4 id={`screener-${key}`}>
+                        {t(headingKey)} <span className="tag">{items.length}</span>
+                      </h4>
+                      <ul className="screener-grid">
+                        {items.map((item) => (
+                          <SchemeCard
+                            key={item.program.id}
+                            item={item}
+                            openLabel={t("screener.open_checker")}
+                            missingHeading={t("screener.missing_heading")}
+                            builtinNote={t("screener.builtin_checker_unavailable")}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  );
+                })}
+                {result.stale.length > 0 && (
+                  <section className="screener-group" data-outcome="stale" aria-labelledby="screener-stale">
+                    <h4 id="screener-stale">
+                      {t("screener.group_stale")} <span className="tag">{result.stale.length}</span>
                     </h4>
                     <ul className="screener-grid">
-                      {items.map((item) => (
-                        <SchemeCard
-                          key={item.program.id}
-                          item={item}
-                          openLabel={t("screener.open_checker")}
-                          missingHeading={t("screener.missing_heading")}
-                        />
+                      {result.stale.map((program) => (
+                        <li className="panel screener-card" data-outcome="stale" key={program.id}>
+                          <p className="card-meta">{program.region}</p>
+                          <h4>{program.title}</h4>
+                          <p className="muted">{t("screener.stale_note")}</p>
+                        </li>
                       ))}
                     </ul>
                   </section>
-                );
-              })
+                )}
+                {result.errors.length > 0 && (
+                  <section className="screener-group" data-outcome="error" aria-labelledby="screener-errors">
+                    <h4 id="screener-errors">
+                      {t("screener.group_errors")} <span className="tag">{result.errors.length}</span>
+                    </h4>
+                    <ul className="screener-grid">
+                      {result.errors.map((item) => (
+                        <li className="panel screener-card" data-outcome="error" key={item.program.id}>
+                          <p className="card-meta">{item.program.region}</p>
+                          <h4>{item.program.title}</h4>
+                          <p className="muted">{t("screener.eval_failed")}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
             )}
           </>
         )}

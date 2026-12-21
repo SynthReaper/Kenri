@@ -111,6 +111,8 @@ svg { width: 1.1em; height: 1.1em; flex: none; vertical-align: -.17em; }
 .screener-card[data-outcome="eligible"] { background: #eff5e9; border-color: #cddbc3; }
 .screener-card[data-outcome="needs_info"] { background: #fdf0e7; }
 .screener-card[data-outcome="ineligible"] { background: #f8ecee; border-color: #e4cdd2; }
+.screener-card[data-outcome="stale"], .screener-card[data-outcome="error"] { background: #f7f1ea; }
+.screener-group[data-outcome="stale"] h4, .screener-group[data-outcome="error"] h4 { color: #7a4a12; }
 .screener-callout { margin: 0 0 1rem; font-size: .86rem; }
 .screener-callout a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .section-heading { margin-bottom: 1.45rem; }
