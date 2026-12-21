@@ -247,6 +247,23 @@ func TestParseSignOptionsEphemeralMode(t *testing.T) {
 	}
 }
 
+func TestParseSignOptionsPreservesExplicitEphemeralFalse(t *testing.T) {
+	env := map[string]string{envBundleEphemeral: "true"}
+	opts, err := parseSignOptions(
+		[]string{"-ephemeral=false", "-key", "signing.pem", "-kid", "production"},
+		func(k string) string { return env[k] },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.Ephemeral {
+		t.Fatal("explicit -ephemeral=false was overridden by KENRI_BUNDLE_EPHEMERAL")
+	}
+	if opts.KeySource != "signing.pem" || opts.KID != "production" {
+		t.Fatalf("unexpected options: %#v", opts)
+	}
+}
+
 func TestParseSignOptionsRejectsKeyAndEphemeralTogether(t *testing.T) {
 	_, err := parseSignOptions([]string{"-key", "signing.pem", "-kid", "k", "-ephemeral"}, func(string) string { return "" })
 	if err == nil || !strings.Contains(err.Error(), "not both") {
@@ -442,6 +459,56 @@ func TestCheckManifestConsistencyRejectsAbsoluteAndTraversalPaths(t *testing.T) 
 		if !strings.Contains(err.Error(), "absolute") && !strings.Contains(err.Error(), "traversal") && !strings.Contains(err.Error(), "escapes") {
 			t.Fatalf("entry %q: unexpected error %v", entry, err)
 		}
+	}
+}
+
+func TestBuildSignedManifestRejectsEscapingSymlink(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	writeSampleRulepack(t, outside, "secret.yaml", "outside.example", "0.1.0")
+	if err := os.Mkdir(filepath.Join(dir, "rulepacks"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "rulepacks", "link.yaml")
+	if err := os.Symlink(filepath.Join(outside, "secret.yaml"), link); err != nil {
+		t.Skip("symlinks not supported")
+	}
+	keyPath, _ := writePKCS8Key(t, dir)
+	chdir(t, dir)
+
+	_, err := buildSignedManifest(signOptions{
+		KeySource: keyPath,
+		KID:       "test-kid",
+		Target:    "rulepacks",
+	})
+	if err == nil || !strings.Contains(err.Error(), "escapes") {
+		t.Fatalf("expected escaping symlink rejection before signing, got %v", err)
+	}
+}
+
+func TestBuildSignedManifestAcceptsInternalSymlink(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "rulepacks"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeSampleRulepack(t, filepath.Join(dir, "rulepacks"), "real.yaml", "in.example", "0.1.0")
+	link := filepath.Join(dir, "rulepacks", "link.yaml")
+	if err := os.Symlink("real.yaml", link); err != nil {
+		t.Skip("symlinks not supported")
+	}
+	keyPath, _ := writePKCS8Key(t, dir)
+	chdir(t, dir)
+
+	manifest, err := buildSignedManifest(signOptions{
+		KeySource: keyPath,
+		KID:       "test-kid",
+		Target:    "rulepacks",
+	})
+	if err != nil {
+		t.Fatalf("internal symlink rejected: %v", err)
+	}
+	if _, ok := manifest.Entries["rulepacks/link.yaml"]; !ok {
+		t.Fatalf("expected signed internal symlink entry, got %#v", manifest.Entries)
 	}
 }
 

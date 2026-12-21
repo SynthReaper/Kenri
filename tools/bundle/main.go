@@ -139,7 +139,13 @@ func parseSignOptions(args []string, getenv func(string) string) (signOptions, e
 	if opts.KID == "" {
 		opts.KID = strings.TrimSpace(getenv(envBundleKID))
 	}
-	if !opts.Ephemeral {
+	ephemeralSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "ephemeral" {
+			ephemeralSet = true
+		}
+	})
+	if !ephemeralSet {
 		opts.Ephemeral = truthy(getenv(envBundleEphemeral))
 	}
 	if opts.KeySource != "" && opts.Ephemeral {
@@ -304,6 +310,9 @@ func manifestEntryPath(file string) (string, error) {
 	}
 	entry := filepath.ToSlash(rel)
 	if err := validateEntryPath(entry); err != nil {
+		return "", fmt.Errorf("rulepack %s: %w", file, err)
+	}
+	if _, err := resolveContained(".", entry); err != nil {
 		return "", fmt.Errorf("rulepack %s: %w", file, err)
 	}
 	return entry, nil
