@@ -4,6 +4,8 @@ package main
 
 import (
 	"syscall/js"
+
+	"github.com/SynthReaper/Kenri/packages/engine/wasmbridge"
 )
 
 func optionalArgString(args []js.Value, index int) string {
@@ -16,9 +18,9 @@ func optionalArgString(args []js.Value, index int) string {
 func main() {
 	js.Global().Set("kenriEvaluate", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 3 {
-			return marshalError("expected (rulepackJson, inputsJson, asOf[, optionsJson])")
+			return wasmbridge.MarshalError("expected (rulepackJson, inputsJson, asOf[, optionsJson])")
 		}
-		return evalJSON(
+		return wasmbridge.EvalJSON(
 			args[0].String(),
 			args[1].String(),
 			args[2].String(),
@@ -28,9 +30,9 @@ func main() {
 
 	js.Global().Set("kenriScreen", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 4 {
-			return marshalError("expected (rulepacksJson, jurisdiction, inputsJson, asOf[, optionsJson])")
+			return wasmbridge.MarshalError("expected (rulepacksJson, jurisdiction, inputsJson, asOf[, optionsJson])")
 		}
-		return screenJSON(
+		return wasmbridge.ScreenJSON(
 			args[0].String(),
 			args[1].String(),
 			args[2].String(),
@@ -42,9 +44,9 @@ func main() {
 
 	js.Global().Set("kenriScreenExplicit", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 4 {
-			return marshalError("expected (rulepacksJson, jurisdiction, inputsJson, asOf[, optionsJson])")
+			return wasmbridge.MarshalError("expected (rulepacksJson, jurisdiction, inputsJson, asOf[, optionsJson])")
 		}
-		return screenJSON(
+		return wasmbridge.ScreenJSON(
 			args[0].String(),
 			args[1].String(),
 			args[2].String(),
@@ -56,9 +58,9 @@ func main() {
 
 	js.Global().Set("kenriSimulate", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 4 {
-			return marshalError("expected (rulepackJson, inputsJson, from, to[, step])")
+			return wasmbridge.MarshalError("expected (rulepackJson, inputsJson, from, to[, step])")
 		}
-		return simulateJSON(
+		return wasmbridge.SimulateJSON(
 			args[0].String(),
 			args[1].String(),
 			args[2].String(),
