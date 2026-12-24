@@ -353,7 +353,7 @@ func TestToDecimalFloatAndEvaluate(t *testing.T) {
 		Effective: EffectiveInterval{From: "2026-01-01"},
 		Inputs:    []InputSpec{{ID: "gpa", Type: "decimal"}},
 		Criteria: []Criterion{
-			{ID: "min-gpa", Kind: "require", When: "gpa >= 3 && min(gpa + 0.25, 4) >= 4", Source: "s", Clause: "1"},
+			{ID: "min-gpa", Kind: "require", When: "gpa >= 3 and min(gpa + 0.25, 4) >= 4", Source: "s", Clause: "1"},
 		},
 	}
 	compiled, err := Compile(rp)
@@ -372,7 +372,7 @@ func TestScreenExplicitListOrderAndInputPolicy(t *testing.T) {
 		Effective: EffectiveInterval{From: "2026-01-01"},
 		Inputs:    []InputSpec{{ID: "n", Type: "int"}},
 		Criteria: []Criterion{
-			{ID: "c1", Kind: "require", When: "enrolled == true && n > 0", Source: "s", Clause: "1"},
+			{ID: "c1", Kind: "require", When: "enrolled == true and n > 0", Source: "s", Clause: "1"},
 		},
 	}
 	rpIN := &Rulepack{
@@ -380,7 +380,7 @@ func TestScreenExplicitListOrderAndInputPolicy(t *testing.T) {
 		Effective: EffectiveInterval{From: "2026-01-01"},
 		Inputs:    []InputSpec{{ID: "n", Type: "int"}},
 		Criteria: []Criterion{
-			{ID: "c2", Kind: "require", When: "enrolled == true && n > 10", Source: "s", Clause: "2"},
+			{ID: "c2", Kind: "require", When: "enrolled == true and n > 10", Source: "s", Clause: "2"},
 		},
 	}
 
