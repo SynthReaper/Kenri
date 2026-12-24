@@ -19,7 +19,15 @@ rulepacks/<jurisdiction>/<category>/<slug>/
   0.1.0.yaml      versioned criteria and synthetic regression cases
 ```
 
-The command `go run ./tools/scheme-scaffold <jurisdiction> <slug>` generates catalog and ownership stubs in a draft directory. Use an unused path and replace generated placeholders with the official metadata and actual reviewer arrangements. The command leaves you to write the versioned YAML.
+The command `go run ./tools/scheme-scaffold <jurisdiction> <slug>` generates catalog and ownership stubs plus a starter `0.1.0.yaml` in a draft directory. Use an unused path and replace generated placeholders with the official metadata, actual reviewer arrangements and real rules.
+
+Pass `--authority`, `--official-url`, `--category`, `--language` or `--owner` to fill in that metadata up front:
+
+```sh
+go run ./tools/scheme-scaffold --authority "HM Revenue & Customs" --category savings --owner @your-handle uk help-to-save
+```
+
+The generated `effective.from` and `retrieved` dates are today's UTC date, and `review_due` is one year later. Replace `effective.from` with the policy's actual start date.
 
 Reuse the scheme ID across versions. Keep each published effective interval distinct. For an amendment, record whether the change corrects an earlier interpretation or reflects a different rule on a new date.
 
