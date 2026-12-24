@@ -248,6 +248,10 @@ test("draftSchemeWithAI rejects invalid or oversized questions_spec and rulepack
       expected: /questions_spec exceeds 16 KiB/i,
     },
     {
+      payload: { title: "Multibyte Big Q", questions_spec: { big: { label: "अ".repeat(6000) } } },
+      expected: /questions_spec exceeds 16 KiB/i,
+    },
+    {
       payload: { title: "Bad RP Id", rulepack_spec: { id: "" } },
       expected: /rulepack_spec\.id must be a non-empty string/i,
     },
@@ -278,6 +282,39 @@ test("draftSchemeWithAI rejects invalid or oversized questions_spec and rulepack
         expected,
       );
     }
+
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      slug: "Bad Slug!",
+                      title: "Example Scheme",
+                      region: "United Kingdom",
+                      category: "Housing",
+                      authority: "GOV.UK",
+                      description: "Monthly support payment for eligible low-income households.",
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+
+    const droppedSlug = await draftSchemeWithAI({
+      provider: "gemini",
+      apiKey: "secret-gemini-key",
+      sourceUrl: "https://www.gov.uk/example",
+      sourceNotes: "Official guidance",
+    });
+    assert.equal(droppedSlug.slug, undefined);
   } finally {
     globalThis.fetch = originalFetch;
   }

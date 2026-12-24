@@ -44,6 +44,12 @@ async function fetchWithTimeout<T>(
   }
 }
 
+const textEncoder = new TextEncoder();
+
+function utf8ByteLength(value: string): number {
+  return textEncoder.encode(value).byteLength;
+}
+
 function validateQuestionsSpec(
   raw: unknown,
   prefix = "",
@@ -56,7 +62,7 @@ function validateQuestionsSpec(
   if (Object.values(spec).some((value) => typeof value !== "object" || value === null || Array.isArray(value))) {
     return { error: `${prefix}questions_spec entries must be objects.` };
   }
-  if (JSON.stringify(spec).length > 16384) {
+  if (utf8ByteLength(JSON.stringify(spec)) > 16384) {
     return { error: `${prefix}questions_spec exceeds 16 KiB.` };
   }
   return { value: spec as BulkSchemeRow["questions_spec"] };
@@ -77,10 +83,14 @@ function validateRulepackSpec(
   if (spec.criteria !== undefined && !Array.isArray(spec.criteria)) {
     return { error: `${prefix}rulepack_spec.criteria must be an array.` };
   }
-  if (JSON.stringify(spec).length > 65536) {
+  if (utf8ByteLength(JSON.stringify(spec)) > 65536) {
     return { error: `${prefix}rulepack_spec exceeds 64 KiB.` };
   }
   return { value: spec as BulkSchemeRow["rulepack_spec"] };
+}
+
+function isValidSlug(slug: string): boolean {
+  return slug.length >= 1 && slug.length <= 80 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug);
 }
 
 export async function draftSchemeWithAI({
@@ -186,8 +196,11 @@ export async function draftSchemeWithAI({
   const rulepackCheck = validateRulepackSpec(parsed.rulepack_spec);
   if (rulepackCheck.error) throw new Error(rulepackCheck.error);
 
+  const trimmedSlug = typeof parsed.slug === "string" ? parsed.slug.trim() : undefined;
+  const validatedSlug = trimmedSlug !== undefined && isValidSlug(trimmedSlug) ? trimmedSlug : undefined;
+
   return {
-    slug: typeof parsed.slug === "string" ? parsed.slug.trim() : undefined,
+    slug: validatedSlug,
     title: String(parsed.title ?? "").slice(0, 150),
     region: String(parsed.region ?? "Global").slice(0, 60),
     category: String(parsed.category ?? "Income & savings").slice(0, 60),
@@ -382,7 +395,7 @@ export function parseBulkInput(raw: string): { valid: BulkSchemeRow[]; errors: s
       errors.push(`Row ${rowNumber}: field length exceeds the workspace limits.`);
       return;
     }
-    if (slug !== undefined && (slug.length < 1 || slug.length > 80 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug))) {
+    if (slug !== undefined && !isValidSlug(slug)) {
       errors.push(`Row ${rowNumber}: invalid slug (use lowercase kebab-case, 1-80 characters).`);
       return;
     }
