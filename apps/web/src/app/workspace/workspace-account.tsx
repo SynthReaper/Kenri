@@ -167,7 +167,7 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
                   className="secondary"
                   aria-pressed={isCompared}
                   onClick={() => toggleCompare(key)}
-                  aria-label={isCompared ? `${t("workspace.remove_button")} ${entry?.title ?? t("workspace.listing_unavailable")}` : `${t("workspace.compare_button")} ${entry?.title ?? t("workspace.listing_unavailable")}`}
+                  aria-label={isCompared ? `${t("workspace.remove_from_comparison_button")} ${entry?.title ?? t("workspace.listing_unavailable")}` : `${t("workspace.compare_button")} ${entry?.title ?? t("workspace.listing_unavailable")}`}
                 >
                   {isCompared ? t("workspace.in_comparison") : t("workspace.compare_button")}
                 </button>
@@ -203,7 +203,7 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
                         type="button"
                         className="secondary"
                         onClick={() => toggleCompare(program.key)}
-                        aria-label={`${t("workspace.remove_button")} ${program.title}`}
+                        aria-label={`${t("workspace.remove_from_comparison_button")} ${program.title}`}
                       >
                         {t("workspace.remove_button")}
                       </button>

@@ -371,5 +371,6 @@
   "workspace.builder_tab_ai": "BYOK AI सहायक",
   "workspace.builder_tab_bulk": "बल्क CSV / JSON",
   "workspace.builder_tab_url": "URL एक्सट्रैक्टर",
-  "workspace.builder_tab_rules": "पात्रता नियम"
+  "workspace.builder_tab_rules": "पात्रता नियम",
+  "workspace.remove_from_comparison_button": "तुलना से हटाएं"
 }

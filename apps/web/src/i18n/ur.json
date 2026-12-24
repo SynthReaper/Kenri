@@ -371,5 +371,6 @@
   "workspace.builder_tab_ai": "BYOK AI معاون",
   "workspace.builder_tab_bulk": "بلک CSV / JSON",
   "workspace.builder_tab_url": "URL ایکسٹریکٹر",
-  "workspace.builder_tab_rules": "اہلیت کے قواعد"
+  "workspace.builder_tab_rules": "اہلیت کے قواعد",
+  "workspace.remove_from_comparison_button": "موازنہ سے ہٹائیں"
 }

@@ -174,12 +174,17 @@ test("supports RTL direction detection for future RTL locales", () => {
 });
 
 test("formats ISO dates according to active locale and preserves invalid dates", () => {
+  const sampleDate = new Date("2026-01-15T00:00:00Z");
+  const fmt = (loc) => new Intl.DateTimeFormat(loc, {
+    day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+  }).format(sampleDate);
   const enDate = displayDate("2026-01-15", "en");
   const arDate = displayDate("2026-01-15", "ar");
   const urDate = displayDate("2026-01-15", "ur");
-  assert.ok(enDate.includes("2026"));
-  assert.notEqual(arDate, "2026-01-15");
-  assert.notEqual(urDate, "2026-01-15");
+  assert.equal(enDate, fmt("en"));
+  assert.equal(arDate, fmt("ar"));
+  assert.equal(urDate, fmt("ur"));
+  assert.notEqual(arDate, enDate);
   assert.equal(displayDate("not-a-date", "ar"), "not-a-date");
 });
 

@@ -371,5 +371,6 @@
   "workspace.builder_tab_ai": "BYOK AI உதவியாளர்",
   "workspace.builder_tab_bulk": "மொத்த CSV / JSON",
   "workspace.builder_tab_url": "URL பிரித்தெடுப்பான்",
-  "workspace.builder_tab_rules": "தகுதி விதிகள்"
+  "workspace.builder_tab_rules": "தகுதி விதிகள்",
+  "workspace.remove_from_comparison_button": "ஒப்பீட்டிலிருந்து அகற்று"
 }

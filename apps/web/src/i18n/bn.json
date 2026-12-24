@@ -371,5 +371,6 @@
   "workspace.builder_tab_ai": "BYOK AI সহায়ক",
   "workspace.builder_tab_bulk": "বাল্ক CSV / JSON",
   "workspace.builder_tab_url": "URL এক্সট্র্যাক্টর",
-  "workspace.builder_tab_rules": "যোগ্যতার নিয়ম"
+  "workspace.builder_tab_rules": "যোগ্যতার নিয়ম",
+  "workspace.remove_from_comparison_button": "তুলনা থেকে সরান"
 }

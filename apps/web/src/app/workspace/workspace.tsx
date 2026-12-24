@@ -146,7 +146,7 @@ export function Workspace() {
 function Dashboard({ client, pendingProgram, onClearProgram }: {
   client: SupabaseClient; pendingProgram?: string; onClearProgram: () => void;
 }) {
-  const { t } = useI18n();
+  const { dir, t } = useI18n();
   const [member, setMember] = useState<Member>();
   const [members, setMembers] = useState<Member[]>([]);
   const [memberView, setMemberView] = useState<MemberView<Role>>({ search: "", role: "", page: 0 });
@@ -434,8 +434,9 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               const currentIndex = tabs.findIndex((tabItem) => tabItem.id === workspaceTab);
               if (currentIndex === -1) return;
               let nextIndex = -1;
-              if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
-              else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+              const step = dir === "rtl" ? -1 : 1;
+              if (event.key === "ArrowRight") nextIndex = (currentIndex + step + tabs.length) % tabs.length;
+              else if (event.key === "ArrowLeft") nextIndex = (currentIndex - step + tabs.length) % tabs.length;
               else if (event.key === "Home") nextIndex = 0;
               else if (event.key === "End") nextIndex = tabs.length - 1;
               if (nextIndex === -1) return;

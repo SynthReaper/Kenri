@@ -371,5 +371,6 @@
   "workspace.builder_tab_ai": "مساعد BYOK AI",
   "workspace.builder_tab_bulk": "دفعة CSV / JSON",
   "workspace.builder_tab_url": "مستخرج URL",
-  "workspace.builder_tab_rules": "قواعد الأهلية"
+  "workspace.builder_tab_rules": "قواعد الأهلية",
+  "workspace.remove_from_comparison_button": "إزالة من المقارنة"
 }

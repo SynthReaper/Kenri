@@ -371,5 +371,6 @@
   "workspace.builder_tab_ai": "Asistente IA BYOK",
   "workspace.builder_tab_bulk": "CSV / JSON en lote",
   "workspace.builder_tab_url": "Extractor de URL",
-  "workspace.builder_tab_rules": "Reglas de elegibilidad"
+  "workspace.builder_tab_rules": "Reglas de elegibilidad",
+  "workspace.remove_from_comparison_button": "Quitar de la comparación"
 }
