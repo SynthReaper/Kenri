@@ -138,5 +138,96 @@ class KenriClientQueryTests(unittest.TestCase):
         asyncio.run(_run())
 
 
+class KenriClientRetryTests(unittest.TestCase):
+    def _serve_sequence(self, responses):
+        state = {"calls": 0}
+
+        class SeqHandler(BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                self._respond()
+
+            def do_POST(self):  # noqa: N802
+                self._respond()
+
+            def _respond(self):
+                idx = min(state["calls"], len(responses) - 1)
+                state["calls"] += 1
+                status, headers, payload = responses[idx]
+                self.send_response(status)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Type", "application/json")
+                body = json.dumps(payload).encode("utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), SeqHandler)
+        threading.Thread(
+            target=lambda: [server.handle_request() for _ in responses],
+            daemon=True,
+        ).start()
+        self.addCleanup(server.server_close)
+        return f"http://127.0.0.1:{server.server_address[1]}", state
+
+    def test_retries_on_429_and_503_with_retry_after(self):
+        base_url, state = self._serve_sequence([
+            (429, {"Retry-After": "0"}, {"error": {"code": "rate_limited", "message": "slow down"}}),
+            (503, {}, {"error": {"code": "unavailable", "message": "retry me"}}),
+            (200, {}, {"data": {"outcome": "eligible"}}),
+        ])
+        client = KenriClient(base_url, max_retries=2, retry_base_delay=0.001, max_retry_delay=0.005)
+        res = client.evaluate({"id": "s1"}, {}, "2026-12-20")
+        self.assertEqual(res["data"]["outcome"], "eligible")
+        self.assertEqual(state["calls"], 3)
+
+    def test_does_not_retry_non_retryable_status_and_raises_after_exhaustion(self):
+        base_url, state = self._serve_sequence([
+            (400, {}, {"error": {"code": "bad_request", "message": "nope"}}),
+        ])
+        client = KenriClient(base_url, max_retries=2, retry_base_delay=0.001)
+        with self.assertRaises(KenriApiError) as caught:
+            client.list_schemes()
+        self.assertEqual(caught.exception.status, 400)
+        self.assertEqual(state["calls"], 1)
+
+        exhaust_url, exhaust_state = self._serve_sequence([
+            (503, {}, {"error": {"code": "unavailable", "message": "down"}}),
+            (503, {}, {"error": {"code": "unavailable", "message": "still down"}}),
+        ])
+        exhaust_client = KenriClient(exhaust_url, max_retries=1, retry_base_delay=0.001, max_retry_delay=0.002)
+        with self.assertRaises(KenriApiError) as caught2:
+            exhaust_client.list_schemes()
+        self.assertEqual(caught2.exception.status, 503)
+        self.assertEqual(exhaust_state["calls"], 2)
+
+    def test_validates_max_retries_in_init_and_request(self):
+        for bad in (-1, True, "2", 1.5):
+            with self.assertRaises(ValueError):
+                KenriClient("http://localhost", max_retries=bad)  # type: ignore[arg-type]
+        client = KenriClient("http://localhost")
+        with self.assertRaises(ValueError):
+            client._request("/v1/schemes", max_retries=-1)
+
+    def test_async_client_forwards_retry_configuration(self):
+        import asyncio
+
+        base_url, state = self._serve_sequence([
+            (429, {"Retry-After": "0"}, {"error": {"code": "rate_limited", "message": "slow down"}}),
+            (200, {}, {"data": [{"scheme_id": "s1", "outcome": "eligible"}]}),
+        ])
+
+        async def _run():
+            async with AsyncClient(base_url, max_retries=1, retry_base_delay=0.001) as client:
+                return await client.screen([{"id": "s1"}], {}, "2026-12-20")
+
+        res = asyncio.run(_run())
+        self.assertEqual(res["data"][0]["outcome"], "eligible")
+        self.assertEqual(state["calls"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()
