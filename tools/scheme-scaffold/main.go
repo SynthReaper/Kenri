@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 const usage = "usage: scheme-scaffold [flags] <jurisdiction> <slug>"
@@ -87,13 +88,22 @@ func (m metadata) validate() error {
 // loader does not process escape sequences, so a value containing both quote
 // styles has no form that the loader and a full YAML parser read the same way.
 func validateScalar(name, value string) error {
-	if strings.IndexFunc(value, unicode.IsControl) >= 0 {
-		return fmt.Errorf("%s must be a single line without control characters", name)
+	if !utf8.ValidString(value) {
+		return fmt.Errorf("%s must be valid UTF-8", name)
+	}
+	if strings.IndexFunc(value, disallowedInYAML) >= 0 {
+		return fmt.Errorf("%s must be a single line without control characters or noncharacters", name)
 	}
 	if strings.ContainsAny(value, `"\`) && strings.Contains(value, "'") {
 		return fmt.Errorf("%s must not combine a single quote with a double quote or backslash", name)
 	}
 	return nil
+}
+
+// disallowedInYAML reports runes that YAML forbids in a stream (controls,
+// U+FFFE, U+FFFF) or that some parsers treat as line breaks (U+2028, U+2029).
+func disallowedInYAML(r rune) bool {
+	return unicode.IsControl(r) || r == 0xFFFE || r == 0xFFFF || r == 0x2028 || r == 0x2029
 }
 
 // yamlQuote quotes a value accepted by validateScalar so that YAML syntax

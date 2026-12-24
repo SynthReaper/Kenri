@@ -183,7 +183,7 @@ func TestScaffoldDates(t *testing.T) {
 }
 
 func TestScaffoldMetadata(t *testing.T) {
-	for _, authority := range []string{"HM Treasury: Savings #1", `The "Savings" Office`, "Citizen's Office"} {
+	for _, authority := range []string{"HM Treasury: Savings #1", `The "Savings" Office`, "Citizen's Office", "Ministère de la Santé", "शिक्षा मंत्रालय"} {
 		meta := metadata{
 			Authority:   authority,
 			OfficialURL: "https://www.gov.uk/help-to-save?a=1#apply",
@@ -235,6 +235,10 @@ func TestScaffoldRejectsInvalidMetadata(t *testing.T) {
 		"empty authority":     func(m *metadata) { m.Authority = " " },
 		"multiline authority": func(m *metadata) { m.Authority = "A\nstatus: published" },
 		"mixed quotes":        func(m *metadata) { m.Authority = `Citizen's "Office"` },
+		"invalid utf-8":       func(m *metadata) { m.Authority = "Minist\xe8re" },
+		"noncharacter":        func(m *metadata) { m.Authority = "A\uFFFEB" },
+		"line separator":      func(m *metadata) { m.Authority = "A\u2028B" },
+		"invalid utf-8 url":   func(m *metadata) { m.OfficialURL = "https://example.org/\xe8" },
 		"relative url":        func(m *metadata) { m.OfficialURL = "www.gov.uk" },
 		"non-http url":        func(m *metadata) { m.OfficialURL = "javascript:alert(1)" },
 		"category":            func(m *metadata) { m.Category = "Not A Slug" },

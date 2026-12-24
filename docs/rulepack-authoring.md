@@ -27,7 +27,12 @@ Pass `--authority`, `--official-url`, `--category`, `--language` or `--owner` to
 go run ./tools/scheme-scaffold --authority "HM Revenue & Customs" --category savings --owner @your-handle uk help-to-save
 ```
 
-The generated `effective.from` and `retrieved` dates are today's UTC date, and `review_due` is one year later. Replace `effective.from` with the policy's actual start date.
+The generated `effective.from` and `retrieved` dates are today's UTC date, and `review_due` is one year later. When you replace `effective.from` with the policy's actual start date, move the dates that depend on it too:
+
+- Set the starter parameter's `from` and the `as_of` of the `eligible` and `ineligible` tests to the new start date.
+- Set the `as_of` of the `not_in_force` test to the day before it.
+
+Then rerun `go run ./tools/rulepack-test --mutate ./rulepacks`; `rulepack-lint` does not catch mismatched test dates.
 
 Reuse the scheme ID across versions. Keep each published effective interval distinct. For an amendment, record whether the change corrects an earlier interpretation or reflects a different rule on a new date.
 
