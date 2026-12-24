@@ -355,6 +355,7 @@ test('KenriClient validates baseUrl scheme and hostname parity with Python SDK',
   }
   assert.equal(new KenriClient('http://localhost:8080/').baseUrl, 'http://localhost:8080');
   assert.equal(new KenriClient('https://api.example.com').baseUrl, 'https://api.example.com');
+  assert.equal(new KenriClient('HTTPS://api.example.com/').baseUrl, 'HTTPS://api.example.com');
 });
 
 test('KenriClient evaluate and screen forward includeHints without leaking into fetch init', async () => {
@@ -422,4 +423,55 @@ test('KenriLocalClient.screen calls kenriScreen once instead of looping evaluate
     () => failing.screen([{ id: 's1' }], {}, '2026-12-20'),
     (err) => err instanceof KenriWasmError && err.message === 'screen failed',
   );
+});
+
+test('KenriLocalClient isolates custom engines from global kenriScreen and initializes explicit screener lazily', async () => {
+  const prevScreen = globalThis.kenriScreen;
+  const prevScreenExplicit = globalThis.kenriScreenExplicit;
+  globalThis.kenriScreen = () => {
+    assert.fail('globalThis.kenriScreen must not hijack custom evaluator clients');
+  };
+  globalThis.kenriScreenExplicit = () => {
+    assert.fail('globalThis.kenriScreenExplicit must not hijack custom evaluator clients');
+  };
+
+  try {
+    let seen = [];
+    const customLocal = new KenriLocalClient({
+      evaluator: (rpJson) => {
+        const rp = JSON.parse(rpJson);
+        seen.push(rp.id);
+        return JSON.stringify({ scheme_id: rp.id, outcome: 'eligible' });
+      },
+    });
+    const res = await customLocal.screen(
+      [
+        { id: 'in-1', jurisdiction: 'in' },
+        { id: 'us-1', jurisdiction: 'US' },
+      ],
+      {},
+      '2026-12-20',
+      { jurisdiction: ' IN ' },
+    );
+    assert.deepEqual(seen, ['in-1']);
+    assert.equal(res.data.length, 1);
+    assert.equal(res.data[0].scheme_id, 'in-1');
+
+    let loadCalls = 0;
+    const explicitOnly = new KenriLocalClient({
+      loadEngine: async () => {
+        loadCalls++;
+        throw new Error('evaluator loader must not run when screener is provided');
+      },
+      screener: () => JSON.stringify([{ scheme_id: 's1', outcome: 'eligible' }]),
+    });
+    const explicitRes = await explicitOnly.screen([{ id: 's1' }], {}, '2026-12-20');
+    assert.equal(loadCalls, 0);
+    assert.equal(explicitRes.data[0].scheme_id, 's1');
+  } finally {
+    if (prevScreen === undefined) delete globalThis.kenriScreen;
+    else globalThis.kenriScreen = prevScreen;
+    if (prevScreenExplicit === undefined) delete globalThis.kenriScreenExplicit;
+    else globalThis.kenriScreenExplicit = prevScreenExplicit;
+  }
 });

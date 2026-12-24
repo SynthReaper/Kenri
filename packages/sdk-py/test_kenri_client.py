@@ -228,6 +228,37 @@ class KenriClientRetryTests(unittest.TestCase):
         self.assertEqual(res["data"][0]["outcome"], "eligible")
         self.assertEqual(state["calls"], 2)
 
+    def test_retries_support_http_date_retry_after_with_controlled_clock(self):
+        from datetime import datetime, timezone
+        from email.utils import format_datetime
+        from unittest.mock import patch
+
+        from kenri_client import _parse_retry_after_seconds
+
+        fixed_now = 1_700_000_000.0
+        with patch("kenri_client.time.time", return_value=fixed_now):
+            future_5s = format_datetime(datetime.fromtimestamp(fixed_now + 5, tz=timezone.utc), usegmt=True)
+            future_30s = format_datetime(datetime.fromtimestamp(fixed_now + 30, tz=timezone.utc), usegmt=True)
+            past_5s = format_datetime(datetime.fromtimestamp(fixed_now - 5, tz=timezone.utc), usegmt=True)
+
+            self.assertAlmostEqual(_parse_retry_after_seconds(future_5s), 5.0, places=2)
+            self.assertEqual(_parse_retry_after_seconds(future_30s), 10.0)
+            self.assertEqual(_parse_retry_after_seconds(past_5s), 0.0)
+            self.assertIsNone(_parse_retry_after_seconds("not-a-valid-http-date"))
+
+            sleep_calls: list[float] = []
+            base_url, state = self._serve_sequence([
+                (503, {"Retry-After": future_5s}, {"error": {"code": "unavailable", "message": "wait"}}),
+                (200, {}, {"data": {"outcome": "eligible"}}),
+            ])
+            with patch("kenri_client.time.sleep", side_effect=sleep_calls.append):
+                client = KenriClient(base_url, max_retries=1, retry_base_delay=0.1)
+                res = client.list_schemes()
+            self.assertEqual(res["data"]["outcome"], "eligible")
+            self.assertEqual(state["calls"], 2)
+            self.assertEqual(len(sleep_calls), 1)
+            self.assertAlmostEqual(sleep_calls[0], 5.0, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 import json
 import math
 import time
@@ -73,10 +75,22 @@ def _validate_base_url(base_url: str) -> str:
 def _parse_retry_after_seconds(header: str | None) -> float | None:
     if not header:
         return None
-    try:
-        seconds = float(header.strip())
-    except ValueError:
+    trimmed = header.strip()
+    if not trimmed:
         return None
+    try:
+        seconds = float(trimmed)
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(trimmed)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if retry_at is None:
+            return None
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        remaining = retry_at.timestamp() - time.time()
+        return max(0.0, min(remaining, MAX_RETRY_AFTER_SECONDS))
     if not math.isfinite(seconds) or seconds < 0:
         return None
     return min(seconds, MAX_RETRY_AFTER_SECONDS)

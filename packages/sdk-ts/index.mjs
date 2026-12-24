@@ -57,7 +57,7 @@ function validateBaseUrl(baseUrl) {
     throw new TypeError('baseUrl must be a non-empty http or https URL');
   }
   const trimmed = baseUrl.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\/[^/?#\s]/.test(trimmed)) {
+  if (!/^https?:\/\/[^/?#\s]/i.test(trimmed)) {
     throw new TypeError('baseUrl must be a valid http or https URL with a hostname');
   }
   let parsed;
@@ -201,6 +201,8 @@ export class KenriLocalClient {
       typeof options.evaluator === 'function' ? options.evaluator : null;
     this._screener =
       typeof options.screener === 'function' ? options.screener : null;
+    this._hasCustomEngine =
+      typeof options.evaluator === 'function' || typeof options.loadEngine === 'function';
     this._initPromise = null;
   }
 
@@ -257,6 +259,11 @@ export class KenriLocalClient {
     if (!Array.isArray(rulepacks)) {
       throw new TypeError('rulepacks must be an array.');
     }
+    for (const rulepack of rulepacks) {
+      if (!rulepack || typeof rulepack !== 'object' || Array.isArray(rulepack)) {
+        throw new TypeError('Each rulepack must be a non-null object.');
+      }
+    }
     if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) {
       throw new TypeError('inputs must be a non-null object.');
     }
@@ -264,22 +271,26 @@ export class KenriLocalClient {
       throw new TypeError('asOf must be a non-empty ISO date string.');
     }
 
-    const evaluator = await this._ensureEvaluator();
     const wasmOpts =
       options.includeHints !== undefined
         ? JSON.stringify({ include_hints: Boolean(options.includeHints) })
         : undefined;
-    const screener =
-      this._screener ??
-      (typeof globalThis.kenriScreen === 'function' ? globalThis.kenriScreen : null);
+    const jurisdiction = typeof options.jurisdiction === 'string' ? options.jurisdiction : '';
 
-    if (screener) {
-      for (const rulepack of rulepacks) {
-        if (!rulepack || typeof rulepack !== 'object' || Array.isArray(rulepack)) {
-          throw new TypeError('Each rulepack must be a non-null object.');
+    let screener = this._screener;
+    let evaluator = null;
+    if (!screener) {
+      evaluator = await this._ensureEvaluator();
+      if (!this._hasCustomEngine) {
+        if (typeof globalThis.kenriScreenExplicit === 'function') {
+          screener = globalThis.kenriScreenExplicit;
+        } else if (typeof globalThis.kenriScreen === 'function') {
+          screener = globalThis.kenriScreen;
         }
       }
-      const jurisdiction = typeof options.jurisdiction === 'string' ? options.jurisdiction : '';
+    }
+
+    if (screener) {
       const raw =
         wasmOpts !== undefined
           ? screener(
@@ -297,11 +308,15 @@ export class KenriLocalClient {
       return { data: parsed };
     }
 
+    const normalizedJurisdiction = jurisdiction.trim().toUpperCase();
+    const targetRulepacks = normalizedJurisdiction
+      ? rulepacks.filter(
+          (rp) => String(rp.jurisdiction ?? '').trim().toUpperCase() === normalizedJurisdiction,
+        )
+      : rulepacks;
+
     const inputsJson = JSON.stringify(inputs);
-    const data = rulepacks.map((rulepack) => {
-      if (!rulepack || typeof rulepack !== 'object' || Array.isArray(rulepack)) {
-        throw new TypeError('Each rulepack must be a non-null object.');
-      }
+    const data = targetRulepacks.map((rulepack) => {
       const raw =
         wasmOpts !== undefined
           ? evaluator(JSON.stringify(rulepack), inputsJson, asOf, wasmOpts)

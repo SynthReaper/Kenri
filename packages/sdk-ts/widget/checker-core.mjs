@@ -129,10 +129,11 @@ export function validateConfig(config) {
     }
 
     for (const bound of ["min", "max"]) {
-      if (
-        question[bound] !== undefined &&
-        !Number.isSafeInteger(question[bound])
-      ) {
+      const validBound =
+        input.type === "decimal"
+          ? typeof question[bound] === "number" && Number.isFinite(question[bound])
+          : Number.isSafeInteger(question[bound]);
+      if (question[bound] !== undefined && !validBound) {
         throw new Error("Invalid numeric question bound.");
       }
     }

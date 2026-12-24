@@ -685,7 +685,7 @@ test("validateConfig and collectAnswers support enum, decimal, string, text, and
     },
     questions_spec: {
       tier: { label: "Plan tier" },
-      gpa: { label: "GPA", min: 0, max: 4 },
+      gpa: { label: "GPA", min: 0.5, max: 4.5 },
       city: { label: "City" },
       notes: { label: "Notes" },
       tags: { label: "Tags" },
@@ -718,6 +718,6 @@ test("validateConfig and collectAnswers support enum, decimal, string, text, and
   assert.throws(() => collectAnswers(config, badEnum), /valid option/i);
 
   const badDecimal = new FormData();
-  badDecimal.set("gpa", "4.5");
+  badDecimal.set("gpa", "4.6");
   assert.throws(() => collectAnswers(config, badDecimal), /above the permitted range/i);
 });
