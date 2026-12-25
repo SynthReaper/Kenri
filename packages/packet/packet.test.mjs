@@ -107,6 +107,25 @@ test('buildDeadlineICS adds an optional VALARM reminder (#297)', () => {
   }
 });
 
+test('buildDeadlineICS handles edge years and reminder magnitudes (#297)', () => {
+  const base = { uid: 'kenri-123@local', summary: 'Deadline', description: 'ok' };
+  // Years below 0100 stay put and are zero-padded to four digits.
+  assert.match(buildDeadlineICS({ ...base, dateISO: '0099-01-02' }), /DTSTART;VALUE=DATE:00990102/);
+  assert.match(buildDeadlineICS({ ...base, dateISO: '0099-01-02' }), /DTEND;VALUE=DATE:00990103/);
+  // Mixed separators are neither contracted form.
+  for (const dateISO of ['2026-1031', '202610-31']) {
+    assert.throws(() => buildDeadlineICS({ ...base, dateISO }), /Invalid ISO date/);
+  }
+  // 9999-12-30 still works; 9999-12-31 has no representable DTEND.
+  assert.match(buildDeadlineICS({ ...base, dateISO: '9999-12-30' }), /DTEND;VALUE=DATE:99991231/);
+  assert.throws(() => buildDeadlineICS({ ...base, dateISO: '9999-12-31' }), /Invalid ISO date/);
+  // Huge reminders must not render in exponent notation.
+  assert.throws(
+    () => buildDeadlineICS({ ...base, dateISO: '2026-10-31', reminderDaysBefore: 1e21 }),
+    /Invalid reminderDaysBefore/,
+  );
+});
+
 test('mapProfileToForm maps declarative form-template fields', () => {
   const tpl = JSON.parse(fs.readFileSync('packages/form-templates/in.example.merit-scholarship.json', 'utf8'));
   const out = mapProfileToForm(tpl, { dob: '2007-01-01', annual_family_income: 500000, enrolled: true }, { decision_digest: 'abc' });

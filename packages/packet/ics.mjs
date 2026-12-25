@@ -36,14 +36,17 @@ function foldLine(line) {
 // on the Gregorian calendar, e.g. 2026-02-31 or 2026-13-45. Date.UTC silently
 // rolls overflow days into the next month, so round-trip the components.
 function parseCalendarDate(dateISO) {
-  const match = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(String(dateISO));
+  const text = String(dateISO);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text) || /^(\d{4})(\d{2})(\d{2})$/.exec(text);
   if (!match) {
     throw new Error(`Invalid ISO date: ${dateISO}`);
   }
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
+  // Date.UTC maps years 0-99 to 1900-1999, so set the year explicitly.
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
   if (
     date.getUTCFullYear() !== year ||
     date.getUTCMonth() !== month - 1 ||
@@ -56,7 +59,7 @@ function parseCalendarDate(dateISO) {
 
 function formatDate(date) {
   const pad = (value) => String(value).padStart(2, '0');
-  return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}`;
+  return `${String(date.getUTCFullYear()).padStart(4, '0')}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}`;
 }
 
 export function buildDeadlineICS({ uid, summary, description, dateISO, reminderDaysBefore }) {
@@ -64,9 +67,12 @@ export function buildDeadlineICS({ uid, summary, description, dateISO, reminderD
   const dt = formatDate(start);
   // RFC 5545 all-day events end at the start of the following day.
   const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  if (end.getUTCFullYear() > 9999) {
+    throw new Error(`Invalid ISO date: ${dateISO} (next day is not a four-digit year)`);
+  }
   if (
     reminderDaysBefore !== undefined &&
-    (!Number.isInteger(reminderDaysBefore) || reminderDaysBefore < 0)
+    (!Number.isSafeInteger(reminderDaysBefore) || reminderDaysBefore < 0)
   ) {
     throw new Error(`Invalid reminderDaysBefore: ${reminderDaysBefore}`);
   }
