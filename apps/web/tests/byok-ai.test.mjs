@@ -369,4 +369,15 @@ test("validateOfficialHttpsUrl and strict extractMetadataFromText support multi-
   );
   assert.equal(euPortal.region, "European Union");
   assert.equal(euPortal.authority, "data.europa.eu");
+
+  const emptyDescFallback = extractMetadataFromText(
+    "https://www.gov.uk/housing-support",
+    JSON.stringify({
+      title: "Housing Support",
+      description: "   ",
+      summary: "Monthly support for qualifying residents.",
+    }),
+    { strictHttps: true },
+  );
+  assert.equal(emptyDescFallback.description, "Monthly support for qualifying residents.");
 });

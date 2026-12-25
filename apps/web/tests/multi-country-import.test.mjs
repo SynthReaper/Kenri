@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   inferAuthorityAndJurisdiction,
@@ -8,6 +11,7 @@ import {
   parseRssOrAtomFeed,
   runImport,
   validateOfficialHttpsUrl,
+  writeImportSnapshot,
 } from "../../../scripts/import-official-programs.mjs";
 
 test("validateOfficialHttpsUrl enforces strict public HTTPS rules matching SQL constraints", () => {
@@ -41,7 +45,7 @@ test("validateOfficialHttpsUrl enforces strict public HTTPS rules matching SQL c
   }
 });
 
-test("inferAuthorityAndJurisdiction identifies US, Canada, India NSP, EU, and UK portals", () => {
+test("inferAuthorityAndJurisdiction identifies US, Canada, India NSP, EU, UK, and global portals", () => {
   assert.deepEqual(inferAuthorityAndJurisdiction("https://catalog.data.gov/dataset/wic"), {
     authority: "Data.gov",
     region: "United States",
@@ -66,6 +70,16 @@ test("inferAuthorityAndJurisdiction identifies US, Canada, India NSP, EU, and UK
     authority: "GOV.UK",
     region: "United Kingdom",
     jurisdiction: "United Kingdom",
+  });
+  assert.deepEqual(inferAuthorityAndJurisdiction("https://www.servicesaustralia.gov.au/feed"), {
+    authority: "Australian Government",
+    region: "Australia",
+    jurisdiction: "Australia",
+  });
+  assert.deepEqual(inferAuthorityAndJurisdiction("https://www.service-public.gouv.fr/aides"), {
+    authority: "Gouvernement français",
+    region: "France",
+    jurisdiction: "France",
   });
 });
 
@@ -110,6 +124,22 @@ test("parseRssOrAtomFeed extracts HTTPS items from RSS 2.0 and Atom feeds cleanl
   assert.equal(atomItems[0].source, "https://europa.eu/programmes/erasmus-plus");
   assert.equal(atomItems[0].jurisdiction, "European Union");
   assert.equal(atomItems[0].category, "Education");
+
+  const prefixedAtom = `<?xml version="1.0" encoding="UTF-8"?>
+  <atom:feed xmlns:atom="http://www.w3.org/2005/Atom">
+    <atom:entry>
+      <atom:title>Australian Child Care Subsidy</atom:title>
+      <atom:link rel="self" href="https://www.gov.au/api/self" />
+      <atom:link rel="alternate" href="https://www.servicesaustralia.gov.au/child-care-subsidy/" />
+      <atom:summary>Fee assistance for families using approved childcare providers.</atom:summary>
+      <atom:category term="Families" />
+    </atom:entry>
+  </atom:feed>`;
+  const prefixedItems = parseRssOrAtomFeed(prefixedAtom, { slugPrefix: "au" }, "2026-12-26");
+  assert.equal(prefixedItems.length, 1);
+  assert.equal(prefixedItems[0].source, "https://www.servicesaustralia.gov.au/child-care-subsidy");
+  assert.equal(prefixedItems[0].region, "Australia");
+  assert.equal(prefixedItems[0].category, "Families");
 });
 
 test("parseJsonApiFeed normalizes Data.gov CKAN, EU localized objects, and filters insecure links", () => {
@@ -168,12 +198,36 @@ test("parseJsonApiFeed normalizes Data.gov CKAN, EU localized objects, and filte
   assert.equal(euItems[0].source, "https://ec.europa.eu/european-social-fund-plus");
   assert.equal(euItems[0].authority, "European Commission");
   assert.equal(euItems[0].category, "Work & skills");
+
+  const jsonApiSpecPayload = {
+    data: [
+      {
+        id: "1",
+        type: "program",
+        title: null,
+        attributes: {
+          title: "Canada Dental Care Plan",
+          description: "Covers essential dental care services for uninsured qualifying residents.",
+          url: "https://www.canada.ca/en/services/benefits/dental/dental-care-plan.html",
+          category: "Health",
+        },
+      },
+    ],
+  };
+  const jsonApiItems = parseJsonApiFeed(jsonApiSpecPayload, { slugPrefix: "ca" }, "2026-12-26");
+  assert.equal(jsonApiItems.length, 1);
+  assert.equal(jsonApiItems[0].title, "Canada Dental Care Plan");
+  assert.equal(jsonApiItems[0].region, "Canada");
+  assert.equal(jsonApiItems[0].category, "Health");
 });
 
-test("runImport orchestrates multi-country adapters, merges duplicates, and honors continueOnError", async () => {
+test("runImport orchestrates multi-country adapters, preserves fetch trailing slashes, and honors continueOnError", async () => {
+  const seenUrls = [];
   const mockFetch = async (url, init) => {
+    seenUrls.push(url);
     assert.equal(init.redirect, "error");
-    if (url.includes("data.gov")) {
+    const host = new URL(url).hostname;
+    if (host === "catalog.data.gov") {
       return new Response(
         JSON.stringify({
           result: {
@@ -190,7 +244,7 @@ test("runImport orchestrates multi-country adapters, merges duplicates, and hono
         { status: 200 },
       );
     }
-    if (url.includes("open.canada.ca")) {
+    if (host === "open.canada.ca") {
       return new Response(
         JSON.stringify({
           result: {
@@ -207,6 +261,12 @@ test("runImport orchestrates multi-country adapters, merges duplicates, and hono
         { status: 200 },
       );
     }
+    if (host === "insidegovuk.blog.gov.uk") {
+      return new Response(
+        `<?xml version="1.0"?><rss version="2.0"><channel><item><title>Carer Support Update</title><link>https://www.gov.uk/carers-allowance</link><description>Updated guidance for eligible full-time carers in the UK.</description></item></channel></rss>`,
+        { status: 200 },
+      );
+    }
     return new Response("upstream error", { status: 503 });
   };
 
@@ -220,6 +280,11 @@ test("runImport orchestrates multi-country adapters, merges duplicates, and hono
     result.programs.map((p) => p.jurisdiction).sort(),
     ["Canada", "United States"],
   );
+
+  const slashFeed = parseCliArgs(["--source", "rss", "--feed-url", "https://insidegovuk.blog.gov.uk/feed/"]);
+  const slashRes = await runImport(slashFeed, { fetchImpl: mockFetch, checkedOn: "2026-12-26" });
+  assert.ok(seenUrls.includes("https://insidegovuk.blog.gov.uk/feed/"));
+  assert.equal(slashRes.programs.length, 1);
 });
 
 test("mergeImportedPrograms deduplicates URLs while keeping distinct multi-topic categories", () => {
@@ -257,10 +322,21 @@ test("mergeImportedPrograms deduplicates URLs while keeping distinct multi-topic
   assert.deepEqual(merged[0].categories, ["Housing", "Income & savings"]);
 });
 
-test("parseCliArgs rejects unknown adapters or non-HTTPS feed URLs", () => {
+test("parseCliArgs rejects unknown adapters or non-HTTPS feed URLs and writeImportSnapshot honors --out", async () => {
   assert.throws(() => parseCliArgs(["--source", "unknown-feed"]), /Unknown source adapter/);
   assert.throws(
     () => parseCliArgs(["--source", "rss", "--feed-url", "http://example.gov/feed.xml"]),
     /https:\/\//,
   );
+
+  const dir = mkdtempSync(join(tmpdir(), "kenri-out-"));
+  try {
+    const outPath = join(dir, "snapshot.json");
+    const parsed = parseCliArgs(["--out", outPath]);
+    await writeImportSnapshot(parsed, [{ slug: "sample", title: "Sample Aid" }], new URL("file:///unused/"));
+    const written = JSON.parse(readFileSync(outPath, "utf8"));
+    assert.deepEqual(written, [{ slug: "sample", title: "Sample Aid" }]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
