@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"html"
 	"io"
 	"os"
 	"strings"
@@ -86,7 +87,9 @@ func writeReport(w io.Writer, r Report, oldPath, newPath, format string, diffErr
 		return writeMarkdown(w, r, oldPath, newPath, diffErr)
 	}
 	for _, line := range r.Lines {
-		fmt.Fprintln(w, line)
+		if _, err := fmt.Fprintln(w, line); err != nil {
+			return err
+		}
 	}
 	if diffErr != nil {
 		// Partial text output is printed, but no summary, as before.
@@ -156,13 +159,36 @@ func writeJSON(w io.Writer, r Report, oldPath, newPath string, diffErr error) er
 	return enc.Encode(out)
 }
 
-var mdEscaper = strings.NewReplacer("|", `\|`, "`", "'")
+// mdPlainEscaper rewrites Markdown syntax in plain-text cells. Backslash
+// is listed first so later replacements cannot be re-escaped.
+var mdPlainEscaper = strings.NewReplacer(
+	`\`, `\\`,
+	"|", `\|`,
+	"`", "\\`",
+	"*", `\*`,
+	"_", `\_`,
+	"[", `\[`,
+	"]", `\]`,
+)
 
-func mdEscape(s string) string { return mdEscaper.Replace(s) }
+// mdCodeEscaper keeps code-span contents readable. HTML is left intact
+// because Markdown renders code spans as literal text; only characters
+// that would end the span or split a table cell are rewritten.
+var mdCodeEscaper = strings.NewReplacer("|", `\|`, "`", "'")
+
+// mdEscape sanitizes plain-text Markdown (table cells, list items, errors)
+// by escaping HTML and Markdown syntax so values such as <senior> stay
+// visible when the report is rendered.
+func mdEscape(s string) string {
+	return mdPlainEscaper.Replace(html.EscapeString(s))
+}
+
+// mdCode sanitizes a value inserted inside a Markdown code span.
+func mdCode(s string) string { return mdCodeEscaper.Replace(s) }
 
 func writeMarkdown(w io.Writer, r Report, oldPath, newPath string, diffErr error) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "## Rulepack diff: `%s` -> `%s`\n\n", mdEscape(oldPath), mdEscape(newPath))
+	fmt.Fprintf(&b, "## Rulepack diff: `%s` -> `%s`\n\n", mdCode(oldPath), mdCode(newPath))
 	structural := structuralOf(r)
 	b.WriteString("### Structure\n\n")
 	if len(structural) == 0 {
@@ -188,10 +214,10 @@ func writeMarkdown(w io.Writer, r Report, oldPath, newPath string, diffErr error
 			details = append(details, "outcome unchanged")
 		}
 		for _, c := range t.Criteria {
-			details = append(details, fmt.Sprintf("criterion `%s`: %s -> %s", mdEscape(c.ID), c.Old, c.New))
+			details = append(details, fmt.Sprintf("criterion `%s`: %s -> %s", mdCode(c.ID), c.Old, c.New))
 		}
 		if m := t.MissingInputs; m != nil {
-			details = append(details, fmt.Sprintf("missing_inputs %s -> %s", formatSet(m.Old), formatSet(m.New)))
+			details = append(details, fmt.Sprintf("missing_inputs %s -> %s", mdEscape(formatSet(m.Old)), mdEscape(formatSet(m.New))))
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", name, t.Status, t.OldOutcome, t.NewOutcome, strings.Join(details, "; "))
 	}

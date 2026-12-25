@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -150,7 +151,7 @@ func TestCLIMarkdown(t *testing.T) {
 	}
 	for _, want := range []string{
 		"## Rulepack diff: `" + oldP + "`",
-		"- CHANGED PARAMETER income_cap",
+		"- CHANGED PARAMETER income\\_cap",
 		"| Test | Status | Old outcome | New outcome | Details |",
 		"| mid income enrolled | changed | ineligible | ineligible | outcome unchanged; criterion `income-cap`: true -> false |",
 		"**Summary:** +0 gained, -0 lost, 1 changed, 0 tests added, 0 removed, 0 renamed",
@@ -164,7 +165,7 @@ func TestCLIMarkdown(t *testing.T) {
 	oldP2 := writePack(t, "old2.yaml", "200", "true")
 	newP2 := writePack(t, "new2.yaml", "100", "true")
 	_, out2, _ := run("--format", "markdown", oldP2, newP2)
-	if !strings.Contains(out2, "- CHANGED PARAMETER income_cap") ||
+	if !strings.Contains(out2, "- CHANGED PARAMETER income\\_cap") ||
 		!strings.Contains(out2, "| mid income enrolled | changed | eligible | ineligible | criterion `income-cap`: false -> true |") ||
 		!strings.Contains(out2, "-1 lost") {
 		t.Errorf("unexpected markdown:\n%s", out2)
@@ -233,7 +234,91 @@ func TestStructuralOfStopsAtTestLines(t *testing.T) {
 	if got := structuralOf(r); len(got) != 0 {
 		t.Errorf("structuralOf = %v", got)
 	}
-	if got := mdEscape("a|b`c"); got != `a\|b'c` {
+	if got := mdEscape("a|b`c"); got != "a\\|b\\`c" {
 		t.Errorf("mdEscape = %q", got)
+	}
+}
+
+// failOnNthWriter succeeds until the nth Write, then fails. Later writes
+// succeed again so a swallowed body error cannot hide behind a successful
+// summary write.
+type failOnNthWriter struct {
+	n, failOn int
+	buf       bytes.Buffer
+}
+
+func (w *failOnNthWriter) Write(p []byte) (int, error) {
+	w.n++
+	if w.n == w.failOn {
+		return 0, errors.New("write failed")
+	}
+	return w.buf.Write(p)
+}
+
+func TestWriteReportPropagatesTextBodyWriteError(t *testing.T) {
+	r := Report{Lines: []string{"CHANGED [t]: eligible -> ineligible", "  CRITERION [t] income-cap: false -> true"}}
+	w := &failOnNthWriter{failOn: 1}
+	err := writeReport(w, r, "old.yaml", "new.yaml", "text", nil)
+	if err == nil {
+		t.Fatal("expected text body write error to be returned")
+	}
+	if w.n != 1 {
+		t.Errorf("writes = %d, want 1 (return immediately on body failure)", w.n)
+	}
+	if strings.Contains(w.buf.String(), "rulepack-diff summary:") {
+		t.Errorf("summary should not be written after a body error:\n%s", w.buf.String())
+	}
+}
+
+func TestCLITextWriteErrorExitsNonZero(t *testing.T) {
+	oldP := writePack(t, "old.yaml", "200", "true")
+	newP := writePack(t, "new.yaml", "100", "true")
+	var errb bytes.Buffer
+	code := runDiff([]string{oldP, newP}, &failOnNthWriter{failOn: 1}, &errb)
+	if code != 1 {
+		t.Fatalf("code=%d, want 1", code)
+	}
+	if !strings.Contains(errb.String(), "rulepack-diff: write output:") {
+		t.Errorf("stderr=%q", errb.String())
+	}
+}
+
+func TestMarkdownEscapesAngleBracketsInPlainTextNotCodeSpans(t *testing.T) {
+	if got := mdEscape("<senior>"); got != "&lt;senior&gt;" {
+		t.Errorf("mdEscape(<senior>) = %q", got)
+	}
+	if got := mdCode("<senior>"); got != "<senior>" {
+		t.Errorf("mdCode(<senior>) = %q", got)
+	}
+	if got := mdCode("a|b`c"); got != "a\\|b'c" {
+		t.Errorf("mdCode = %q", got)
+	}
+
+	r := Report{
+		Changed: 1,
+		Tests: []TestDiff{{
+			Name:       "<senior>",
+			Status:     "changed",
+			OldOutcome: "ineligible",
+			NewOutcome: "ineligible",
+			Criteria:   []CriterionChange{{ID: "<tag>", Old: "true", New: "false"}},
+		}},
+	}
+	var buf bytes.Buffer
+	if err := writeMarkdown(&buf, r, "old.yaml", "new.yaml", nil); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "| &lt;senior&gt; | changed |") {
+		t.Errorf("plain-text table cell should escape <senior>:\n%s", out)
+	}
+	if strings.Contains(out, "| <senior> |") {
+		t.Errorf("raw <senior> leaked into a Markdown table cell:\n%s", out)
+	}
+	if !strings.Contains(out, "criterion `<tag>`: true -> false") {
+		t.Errorf("code span should keep <tag> unescaped:\n%s", out)
+	}
+	if strings.Contains(out, "criterion `&lt;tag&gt;`:") {
+		t.Errorf("code span should not HTML-escape <tag>:\n%s", out)
 	}
 }
