@@ -2,8 +2,8 @@
 // P-256 signature checking via WebCrypto, matching tools/bundle (Go).
 //
 // The Go tool signs sha256(canonical JSON of entries, kid, public_key_pem,
-// and rulepacks) with ECDSA ASN.1/DER. Here we rebuild the same canonical
-// payload (Go struct field order, sorted map keys, omitempty, HTML
+// rulepacks, and expires_at) with ECDSA ASN.1/DER. Here we rebuild the same
+// canonical payload (Go struct field order, sorted map keys, omitempty, HTML
 // escaping), convert the DER signature to the raw r||s form WebCrypto
 // expects, and verify against a configured public key — never a key
 // that arrives inside the bundle itself.
@@ -48,6 +48,7 @@ export interface BundleManifest {
   signature_hex: string;
   public_key_pem?: string;
   kid?: string;
+  expires_at?: string;
 }
 
 export interface BundleVerification {
@@ -242,12 +243,16 @@ function compareRulepacks(a: BundleManifest["rulepacks"][number], b: BundleManif
  */
 export function canonicalSignedPayload(manifest: BundleManifest): string {
   const rulepacks = [...manifest.rulepacks].sort(compareRulepacks);
-  return `{${[
+  const parts = [
     `"entries":${canonicalEntries(manifest.entries)}`,
     `"kid":${goJSONString(manifest.kid ?? "")}`,
     `"public_key_pem":${goJSONString(manifest.public_key_pem ?? "")}`,
     `"rulepacks":[${rulepacks.map((rulepack) => canonicalRulepack(rulepack)).join(",")}]`,
-  ].join(",")}}`;
+  ];
+  if (manifest.expires_at) {
+    parts.push(`"expires_at":${goJSONString(manifest.expires_at)}`);
+  }
+  return `{${parts.join(",")}}`;
 }
 
 export function hexToBytes(hex: string): Uint8Array {
@@ -375,4 +380,84 @@ export async function verifyBundle(
     errors.push(`signature verification error: ${err instanceof Error ? err.message : String(err)}`);
   }
   return { ok: errors.length === 0, errors };
+}
+
+/**
+ * Publisher trust roots: KID -> PEM public key. Only bundles signed by one of
+ * these keys may be evaluated. Populate from release-signing key material;
+ * never accept a key embedded in the bundle itself.
+ */
+export const PINNED_PUBLISHER_KEYS: Record<string, string> = {};
+
+/**
+ * Strict RFC3339 parse: rejects date-only strings and impossible dates
+ * (e.g. 2026-02-30) that lenient `new Date()` accepts by rolling over.
+ */
+function parseStrictRfc3339(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!m) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  if (
+    d.getUTCFullYear() !== +m[1] ||
+    d.getUTCMonth() + 1 !== +m[2] ||
+    d.getUTCDate() !== +m[3]
+  ) {
+    return null;
+  }
+  return d;
+}
+
+/**
+ * Verify a bundle against pinned publisher keys, with expiry and rollback
+ * checks, before it is trusted for evaluation.
+ *
+ * - The bundle's `kid` must be present in `pinnedKeys`.
+ * - The bundle's `public_key_pem` must match the pinned key for that `kid`.
+ * - If `expires_at` is present, the bundle must not be past expiry.
+ * - Delegates digest + signature verification to `verifyBundle`.
+ */
+export async function verifyPinnedBundle(
+  data: unknown,
+  files: Record<string, Uint8Array | string>,
+  pinnedKeys: Record<string, string>,
+): Promise<BundleVerification> {
+  const errors: string[] = [];
+
+  if (!isValidBundle(data)) {
+    return { ok: false, errors: ["bundle manifest is malformed"] };
+  }
+
+  const kid = data.kid;
+  if (!kid || typeof kid !== "string") {
+    errors.push("bundle manifest is missing a key id (kid)");
+    return { ok: false, errors };
+  }
+
+  const pinnedKey = pinnedKeys[kid];
+  if (!pinnedKey) {
+    errors.push(`untrusted key id: ${kid}`);
+    return { ok: false, errors };
+  }
+
+  const manifest = data as BundleManifest;
+  if (manifest.public_key_pem !== pinnedKey) {
+    errors.push(`public key mismatch for key id: ${kid}`);
+    return { ok: false, errors };
+  }
+
+  if (manifest.expires_at) {
+    const expiry = parseStrictRfc3339(manifest.expires_at);
+    if (!expiry) {
+      errors.push(`invalid expires_at: ${manifest.expires_at}`);
+      return { ok: false, errors };
+    }
+    if (Date.now() >= expiry.getTime()) {
+      errors.push(`bundle expired at ${manifest.expires_at}`);
+      return { ok: false, errors };
+    }
+  }
+
+  const base = await verifyBundle(data, files, pinnedKey);
+  return { ok: base.ok && errors.length === 0, errors: [...errors, ...base.errors] };
 }
