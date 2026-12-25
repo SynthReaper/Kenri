@@ -76,6 +76,9 @@ jobs:
           PGSSLMODE: verify-full
         run: |
           node scripts/configure-workspace-host.mjs --check
-          psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 \
-            --set=payload="$(base64 -w0 "$RUNNER_TEMP/official-imports.json")" \
-            --file=supabase/import-govuk.sql >> "$GITHUB_STEP_SUMMARY"
+          # Stream SQL via stdin so large multi-country feeds never exceed OS argv limits.
+          {
+            printf "select public.workspace_import_batch(convert_from(decode('"
+            base64 -w0 "$RUNNER_TEMP/official-imports.json"
+            printf "', 'base64'), 'UTF8')::jsonb) as changed_listings;\n"
+          } | psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 >> "$GITHUB_STEP_SUMMARY"
