@@ -190,14 +190,34 @@ func CompareDecimal(a, b Decimal) int {
 	return a.scaledAt(scale).Cmp(b.scaledAt(scale))
 }
 
-// AddDecimal / SubDecimal / MulDecimal are exact; results that would
-// overflow the int64 scaled representation return an error instead of wrapping.
+// checkScale rejects a Decimal whose Scale is outside [0, MaxDecimalScale].
+// ParseDecimal never produces such a value, but the helpers below are
+// exported and a huge Scale would make pow10 allocate without bound.
+func checkScale(ds ...Decimal) error {
+	for _, d := range ds {
+		if d.Scale < 0 || d.Scale > MaxDecimalScale {
+			return fmt.Errorf("decimal scale %d out of range [0, %d]", d.Scale, MaxDecimalScale)
+		}
+	}
+	return nil
+}
+
+// AddDecimal / SubDecimal are exact; results that would overflow the int64
+// scaled representation return an error instead of wrapping. Every helper
+// here returns an error for an operand whose Scale is outside
+// [0, MaxDecimalScale].
 func AddDecimal(a, b Decimal) (Decimal, error) {
+	if err := checkScale(a, b); err != nil {
+		return Decimal{}, err
+	}
 	scale := max(a.Scale, b.Scale)
 	return decimalFromBig(new(big.Int).Add(a.scaledAt(scale), b.scaledAt(scale)), scale)
 }
 
 func SubDecimal(a, b Decimal) (Decimal, error) {
+	if err := checkScale(a, b); err != nil {
+		return Decimal{}, err
+	}
 	neg, err := b.Neg()
 	if err != nil {
 		return Decimal{}, err
@@ -205,15 +225,29 @@ func SubDecimal(a, b Decimal) (Decimal, error) {
 	return AddDecimal(a, neg)
 }
 
+// MulDecimal is exact when the product has at most MaxDecimalScale
+// fractional digits; otherwise it rounds half-to-even at MaxDecimalScale
+// digits, like DivDecimal, so its result is always a valid operand again.
 func MulDecimal(a, b Decimal) (Decimal, error) {
+	if err := checkScale(a, b); err != nil {
+		return Decimal{}, err
+	}
 	prod := new(big.Int).Mul(big.NewInt(a.Scaled), big.NewInt(b.Scaled))
-	return decimalFromBig(prod, a.Scale+b.Scale)
+	scale := a.Scale + b.Scale
+	if scale > MaxDecimalScale {
+		prod = quoHalfEven(prod, pow10(scale-MaxDecimalScale))
+		scale = MaxDecimalScale
+	}
+	return decimalFromBig(prod, scale)
 }
 
 // DivDecimal divides exactly when the quotient terminates within
 // MaxDecimalScale fractional digits; otherwise it rounds half-to-even
 // at MaxDecimalScale digits rather than using float64.
 func DivDecimal(a, b Decimal) (Decimal, error) {
+	if err := checkScale(a, b); err != nil {
+		return Decimal{}, err
+	}
 	if b.Scaled == 0 {
 		return Decimal{}, fmt.Errorf("division by zero")
 	}
@@ -221,6 +255,11 @@ func DivDecimal(a, b Decimal) (Decimal, error) {
 	target := MaxDecimalScale
 	num := new(big.Int).Mul(big.NewInt(a.Scaled), pow10(b.Scale+target))
 	den := new(big.Int).Mul(big.NewInt(b.Scaled), pow10(a.Scale))
+	return decimalFromBig(quoHalfEven(num, den), target)
+}
+
+// quoHalfEven returns num/den rounded half-to-even (den must be non-zero).
+func quoHalfEven(num, den *big.Int) *big.Int {
 	q, r := new(big.Int).QuoRem(num, den, new(big.Int))
 	// Round half-to-even on the remainder (sign-aware via absolute values).
 	twice := new(big.Int).Mul(new(big.Int).Abs(r), big.NewInt(2))
@@ -232,7 +271,7 @@ func DivDecimal(a, b Decimal) (Decimal, error) {
 			q.Add(q, big.NewInt(1))
 		}
 	}
-	return decimalFromBig(q, target)
+	return q
 }
 
 // decimalArith applies + - * / to two expression values. Whole-number
