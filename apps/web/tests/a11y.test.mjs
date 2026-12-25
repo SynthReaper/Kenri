@@ -136,6 +136,7 @@ test('workspace creation tabs support WAI-ARIA tablist/tabpanel keyboard navigat
   assert.match(tools, /aria-labelledby="workspace-tab-ai"/);
   assert.match(tools, /aria-labelledby="workspace-tab-rules"/);
   assert.match(tools, /tabIndex=\{tab === "ai" \? 0 : -1\}/);
+  assert.match(tools, /const step = dir === "rtl" \? -1 : 1;/);
   assert.match(tools, /event\.key === "ArrowRight"/);
   assert.match(tools, /event\.key === "ArrowLeft"/);
   assert.match(tools, /event\.key === "Home"/);

@@ -116,15 +116,16 @@ export function WorkspaceTools({
 }) {
   const TAB_ORDER = ["ai", "bulk", "url", "rules"] as const;
   type BuilderTab = (typeof TAB_ORDER)[number];
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const [tab, setTab] = useState<BuilderTab>("ai");
   const tabRefs = useRef<Partial<Record<BuilderTab, HTMLButtonElement | null>>>({});
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, current: BuilderTab) {
     const idx = TAB_ORDER.indexOf(current);
+    const step = dir === "rtl" ? -1 : 1;
     let nextIdx = -1;
-    if (event.key === "ArrowRight") nextIdx = (idx + 1) % TAB_ORDER.length;
-    else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+    if (event.key === "ArrowRight") nextIdx = (idx + step + TAB_ORDER.length) % TAB_ORDER.length;
+    else if (event.key === "ArrowLeft") nextIdx = (idx - step + TAB_ORDER.length) % TAB_ORDER.length;
     else if (event.key === "Home") nextIdx = 0;
     else if (event.key === "End") nextIdx = TAB_ORDER.length - 1;
     else return;
