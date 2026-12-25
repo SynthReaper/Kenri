@@ -3,6 +3,7 @@
 import { VaultPanel } from "./vault-panel";
 import { EligibilityReceiptPanel } from "./eligibility-receipt-panel";
 import { CliffEffectCurve } from "./cliff-effect-curve";
+import { ResultExplanation } from "./result-explanation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { displayDate, type Check } from "../../../lib/programs";
 import { ensureWasmEngine, evaluateWithWasm, type WasmDecision } from "../../../lib/wasm-engine";
@@ -13,6 +14,7 @@ import {
   type SensitivityItem,
   type SensitivityRulepack,
 } from "../../../lib/what-if-sensitivity";
+import { explainDecision } from "../../../lib/result-explanation";
 import { Icon } from "../../ui-icon";
 import { useI18n } from "../../locale-provider";
 
@@ -293,10 +295,10 @@ export function EligibilityCheck({ vaultId, program, programTitle, check, inline
             <button className="secondary" type="reset">{t("checker.clear")}</button>
           </div>
         </fieldset>
-        {loadError && <div className="checker-message" role="alert"><p>{t("checker.load_error")}</p><button type="button" className="secondary" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>{t("checker.retry")}</button></div>}
-        {expired && <p className="checker-message" role="status">{t("checker.expired")}</p>}
-        {!published && !loadError && <p className="checker-message" role="status">{t("checker.loading")}</p>}
-        {evaluationError && <p className="checker-message" role="alert">{t("checker.eval_error")}</p>}
+        {loadError && <div className="checker-message" role="alert" aria-atomic="true"><p>{t("checker.load_error")}</p><button type="button" className="secondary" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>{t("checker.retry")}</button></div>}
+        {expired && <p className="checker-message" role="status" aria-live="polite">{t("checker.expired")}</p>}
+        {!published && !loadError && <p className="checker-message" role="status" aria-live="polite">{t("checker.loading")}</p>}
+        {evaluationError && <p className="checker-message" role="alert" aria-atomic="true">{t("checker.eval_error")}</p>}
       </form>
 
       <VaultPanel
@@ -334,10 +336,17 @@ export function EligibilityCheck({ vaultId, program, programTitle, check, inline
         )}
       </section>
       {decision && (
-        <section className="panel" aria-label={t("what_if.heading")}>
+        <ResultExplanation
+          intro={`${hypotheticalActive ? t("checker.hypothetical_eyebrow") : t("checker.result_eyebrow")}. ${t(outcomeKeys[decision.outcome])}.`}
+          reasons={explainDecision(decision, check, t)}
+          closing={t("checker.final_decision_note")}
+        />
+      )}
+      {decision && (
+        <section className="panel" aria-labelledby="what-if-heading">
           <header className="checker-header">
             <div>
-              <h3>{t("what_if.heading")}</h3>
+              <h3 id="what-if-heading">{t("what_if.heading")}</h3>
               <p className="muted">{t("what_if.subtitle")}</p>
             </div>
             <div className="actions">
