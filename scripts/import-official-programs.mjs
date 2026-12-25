@@ -19,10 +19,10 @@ export function isDisallowedHost(hostname) {
 }
 
 /**
- * Validate and normalize an official HTTPS URL to match `workspace_imports_source_check`.
- * Rejects non-HTTPS schemes, embedded credentials, local/private hosts, trailing slashes, and >800 chars.
+ * Validate an official HTTPS URL for outbound fetches while preserving the original
+ * pathname (including any trailing slash so redirect: "error" does not fail on 301s).
  */
-export function validateOfficialHttpsUrl(rawUrl) {
+export function validateOfficialFetchUrl(rawUrl) {
   if (typeof rawUrl !== "string") {
     throw new Error("Official URL must be a string.");
   }
@@ -57,6 +57,20 @@ export function validateOfficialHttpsUrl(rawUrl) {
     throw new Error(`Official URL host is invalid: ${host}`);
   }
 
+  if (url.href.length > MAX_SOURCE_LENGTH) {
+    throw new Error("Official URL exceeds length limit.");
+  }
+  return url.href;
+}
+
+/**
+ * Validate and normalize an official HTTPS URL to match `workspace_imports_source_check`.
+ * Rejects non-HTTPS schemes, embedded credentials, local/private hosts, trailing slashes, and >800 chars.
+ */
+export function validateOfficialHttpsUrl(rawUrl) {
+  const fetchUrl = validateOfficialFetchUrl(rawUrl);
+  const url = new URL(fetchUrl);
+  const host = url.hostname.toLowerCase();
   const cleanPath = url.pathname === "/" ? "" : url.pathname.replace(/\/+$/, "");
   const normalized = `https://${host}${cleanPath}${url.search}${url.hash}`;
   if (normalized.length > MAX_SOURCE_LENGTH || /\/([?#]|$)/.test(normalized)) {
@@ -65,42 +79,42 @@ export function validateOfficialHttpsUrl(rawUrl) {
   return normalized;
 }
 
+const PORTAL_METADATA_RULES = [
+  [(host) => host === "gov.uk" || host.endsWith(".gov.uk"), { authority: "GOV.UK", region: "United Kingdom" }],
+  [(host) => host === "data.gov" || host.endsWith(".data.gov"), { authority: "Data.gov", region: "United States" }],
+  [(host) => host === "benefits.gov" || host.endsWith(".benefits.gov"), { authority: "Benefits.gov", region: "United States" }],
+  [(host) => host.endsWith(".gov"), { authority: null, region: "United States" }],
+  [(host) => host === "canada.ca" || host.endsWith(".canada.ca") || host.endsWith(".gc.ca"), { authority: "Government of Canada", region: "Canada" }],
+  [(host) => host === "scholarships.gov.in" || host.endsWith(".scholarships.gov.in"), { authority: "National Scholarship Portal (India)", region: "India" }],
+  [(host) => host === "myscheme.gov.in" || host.endsWith(".myscheme.gov.in"), { authority: "MyScheme (Government of India)", region: "India" }],
+  [(host) => host === "gov.in" || host.endsWith(".gov.in") || host.endsWith(".nic.in"), { authority: "Government of India", region: "India" }],
+  [(host) => host === "data.europa.eu", { authority: "data.europa.eu", region: "European Union" }],
+  [(host) => host === "europa.eu" || host.endsWith(".europa.eu"), { authority: "European Union", region: "European Union" }],
+  [(host) => host.endsWith(".gov.au"), { authority: "Australian Government", region: "Australia" }],
+  [(host) => host.endsWith(".gov.sg"), { authority: "Singapore Government", region: "Singapore" }],
+  [(host) => host === "gov.za" || host.endsWith(".gov.za"), { authority: "South African Government", region: "South Africa" }],
+  [(host) => host.endsWith(".gov.br"), { authority: "Governo Federal do Brasil", region: "Brazil" }],
+  [(host) => host.endsWith(".gob.mx"), { authority: "Gobierno de México", region: "Mexico" }],
+  [(host) => host.endsWith(".go.ke"), { authority: "Government of Kenya", region: "Kenya" }],
+  [(host) => host.endsWith(".gov.ph"), { authority: "Philippine Government", region: "Philippines" }],
+  [(host) => host.endsWith(".go.jp"), { authority: "Government of Japan", region: "Japan" }],
+  [(host) => host.endsWith(".govt.nz"), { authority: "New Zealand Government", region: "New Zealand" }],
+  [(host) => host.endsWith(".gov.ng"), { authority: "Federal Government of Nigeria", region: "Nigeria" }],
+  [(host) => host.endsWith(".gouv.fr"), { authority: "Gouvernement français", region: "France" }],
+  [(host) => host.endsWith(".bund.de"), { authority: "Bundesregierung", region: "Germany" }],
+];
+
 export function inferAuthorityAndJurisdiction(sourceUrl) {
   try {
     const host = new URL(sourceUrl).hostname.toLowerCase();
-    if (host === "gov.uk" || host.endsWith(".gov.uk")) {
-      return { authority: "GOV.UK", region: "United Kingdom", jurisdiction: "United Kingdom" };
-    }
-    if (host === "data.gov" || host.endsWith(".data.gov")) {
-      return { authority: "Data.gov", region: "United States", jurisdiction: "United States" };
-    }
-    if (host === "benefits.gov" || host.endsWith(".benefits.gov")) {
-      return { authority: "Benefits.gov", region: "United States", jurisdiction: "United States" };
-    }
-    if (host.endsWith(".gov")) {
-      return { authority: host, region: "United States", jurisdiction: "United States" };
-    }
-    if (host === "canada.ca" || host.endsWith(".canada.ca") || host.endsWith(".gc.ca")) {
-      return { authority: "Government of Canada", region: "Canada", jurisdiction: "Canada" };
-    }
-    if (host === "scholarships.gov.in" || host.endsWith(".scholarships.gov.in")) {
-      return {
-        authority: "National Scholarship Portal (India)",
-        region: "India",
-        jurisdiction: "India",
-      };
-    }
-    if (host === "myscheme.gov.in" || host.endsWith(".myscheme.gov.in")) {
-      return { authority: "MyScheme (Government of India)", region: "India", jurisdiction: "India" };
-    }
-    if (host === "gov.in" || host.endsWith(".gov.in") || host.endsWith(".nic.in")) {
-      return { authority: "Government of India", region: "India", jurisdiction: "India" };
-    }
-    if (host === "data.europa.eu") {
-      return { authority: "data.europa.eu", region: "European Union", jurisdiction: "European Union" };
-    }
-    if (host === "europa.eu" || host.endsWith(".europa.eu")) {
-      return { authority: "European Union", region: "European Union", jurisdiction: "European Union" };
+    for (const [matches, meta] of PORTAL_METADATA_RULES) {
+      if (matches(host)) {
+        return {
+          authority: meta.authority || host,
+          region: meta.region,
+          jurisdiction: meta.region,
+        };
+      }
     }
   } catch {
     // Fall back cleanly below.
@@ -135,9 +149,11 @@ function stripMarkup(text) {
     .trim();
 }
 
+const XML_NS = "(?:[a-z_][\\w.-]*:)?";
+
 function firstTagText(block, tagNames) {
   for (const tag of tagNames) {
-    const match = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, "i"));
+    const match = block.match(new RegExp(`<${XML_NS}${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${XML_NS}${tag}>`, "i"));
     if (match && match[1].trim()) return stripMarkup(match[1]);
   }
   return "";
@@ -145,7 +161,9 @@ function firstTagText(block, tagNames) {
 
 function extractCategories(block) {
   const categories = [];
-  const matches = block.matchAll(/<category\b([^>]*)>([\s\S]*?)<\/category>|<category\b([^/>]*)\/>/gi);
+  const matches = block.matchAll(
+    new RegExp(`<${XML_NS}category\\b([^>]*)>([\\s\\S]*?)<\\/${XML_NS}category>|<${XML_NS}category\\b([^/>]*)\\/>`, "gi"),
+  );
   for (const match of matches) {
     const attrs = match[1] || match[3] || "";
     const termMatch = attrs.match(/\bterm=["']([^"']+)["']/i);
@@ -156,7 +174,7 @@ function extractCategories(block) {
 }
 
 function extractAtomOrRssLink(block) {
-  const linkTags = [...block.matchAll(/<link\b([^>]*)?(?:\/>|>([\s\S]*?)<\/link>)/gi)];
+  const linkTags = [...block.matchAll(new RegExp(`<${XML_NS}link\\b([^>]*)?(?:\\/>|>([\\s\\S]*?)<\\/${XML_NS}link>)`, "gi"))];
   let fallbackHref = "";
   for (const [, attrs = "", inner = ""] of linkTags) {
     const trimmedInner = decodeXmlEntities(inner).trim();
@@ -165,13 +183,15 @@ function extractAtomOrRssLink(block) {
     }
     const hrefMatch = attrs.match(/\bhref=["']([^"']+)["']/i);
     if (!hrefMatch) continue;
+    const href = decodeXmlEntities(hrefMatch[1]).trim();
     const relMatch = attrs.match(/\brel=["']([^"']+)["']/i);
-    if (!relMatch || relMatch[1].toLowerCase() === "alternate") {
-      return decodeXmlEntities(hrefMatch[1]).trim();
+    const rel = relMatch ? relMatch[1].toLowerCase() : "";
+    if (!rel || rel === "alternate") {
+      return href;
     }
-    if (!fallbackHref) fallbackHref = decodeXmlEntities(hrefMatch[1]).trim();
+    if (rel !== "self" && !fallbackHref) fallbackHref = href;
   }
-  return "";
+  return fallbackHref;
 }
 
 function toSafeSlug(prefix, source, fallbackTitle) {
@@ -282,8 +302,10 @@ export function mergeImportedPrograms(records, curated, checkedOn) {
 
 export function parseRssOrAtomFeed(xmlText, defaults = {}, checkedOn = new Date().toISOString().slice(0, 10)) {
   const text = String(xmlText || "");
-  const isAtom = /<feed\b/i.test(text) && /<entry\b/i.test(text);
-  const itemPattern = isAtom ? /<entry\b[\s\S]*?<\/entry>/gi : /<item\b[\s\S]*?<\/item>/gi;
+  const isAtom = new RegExp(`<${XML_NS}feed\\b`, "i").test(text) && new RegExp(`<${XML_NS}entry\\b`, "i").test(text);
+  const itemPattern = isAtom
+    ? new RegExp(`<${XML_NS}entry\\b[\\s\\S]*?<\\/${XML_NS}entry>`, "gi")
+    : new RegExp(`<${XML_NS}item\\b[\\s\\S]*?<\\/${XML_NS}item>`, "gi");
   const entries = [];
 
   for (const [block] of text.matchAll(itemPattern)) {
@@ -370,27 +392,41 @@ function pickHttpsCandidateUrl(item, datasetBaseUrl) {
   return "";
 }
 
+function unwrapJsonApiFields(item) {
+  const attrs = item.attributes && typeof item.attributes === "object" && !Array.isArray(item.attributes)
+    ? item.attributes
+    : {};
+  const merged = { ...attrs };
+  for (const [key, value] of Object.entries(item)) {
+    if (value !== null && value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
 export function parseJsonApiFeed(payload, defaults = {}, checkedOn = new Date().toISOString().slice(0, 10)) {
   const items = extractJsonItems(payload);
   const entries = [];
 
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
-    const source = pickHttpsCandidateUrl(item, defaults.datasetBaseUrl);
+    const fields = unwrapJsonApiFields(item);
+    const source = pickHttpsCandidateUrl(fields, defaults.datasetBaseUrl);
     if (!source) continue;
 
-    const title = localizedText(item.title || item.name || item.schemeName || item.label);
-    const description = localizedText(item.description || item.notes || item.summary || item.details);
+    const title = localizedText(fields.title || fields.name || fields.schemeName || fields.label);
+    const description = localizedText(fields.description || fields.notes || fields.summary || fields.details);
 
-    let category = localizedText(item.category || item.topic);
+    let category = localizedText(fields.category || fields.topic);
     const categories = [];
-    if (Array.isArray(item.categories)) {
-      for (const c of item.categories) {
+    if (Array.isArray(fields.categories)) {
+      for (const c of fields.categories) {
         const text = typeof c === "string" ? c : localizedText(c?.label || c?.title || c?.id);
         if (text && !categories.includes(text)) categories.push(text);
       }
-    } else if (Array.isArray(item.groups)) {
-      for (const g of item.groups) {
+    } else if (Array.isArray(fields.groups)) {
+      for (const g of fields.groups) {
         const text = localizedText(g?.title || g?.display_name || g?.name);
         if (text && !categories.includes(text)) categories.push(text);
       }
@@ -398,11 +434,11 @@ export function parseJsonApiFeed(payload, defaults = {}, checkedOn = new Date().
     if (!category && categories.length > 0) category = categories[0];
 
     const authority = localizedText(
-      item.authority ||
-      item.ministry ||
-      item.publisher?.name ||
-      item.organization?.title ||
-      item.organization?.name,
+      fields.authority ||
+      fields.ministry ||
+      fields.publisher?.name ||
+      fields.organization?.title ||
+      fields.organization?.name,
     ) || defaults.authority;
 
     const normalized = normalizeProgramRecord(
@@ -412,9 +448,9 @@ export function parseJsonApiFeed(payload, defaults = {}, checkedOn = new Date().
         source,
         category: category || defaults.category || "Public support",
         categories,
-        region: localizedText(item.region) || defaults.region,
+        region: localizedText(fields.region) || defaults.region,
         authority,
-        jurisdiction: localizedText(item.jurisdiction) || defaults.jurisdiction,
+        jurisdiction: localizedText(fields.jurisdiction) || defaults.jurisdiction,
       },
       defaults,
       checkedOn,
@@ -425,7 +461,7 @@ export function parseJsonApiFeed(payload, defaults = {}, checkedOn = new Date().
 }
 
 export async function fetchOfficialText(url, { accept = "application/json", fetchImpl = globalThis.fetch } = {}) {
-  const safeUrl = validateOfficialHttpsUrl(url);
+  const safeUrl = validateOfficialFetchUrl(url);
   const response = await fetchImpl(safeUrl, {
     headers: { Accept: accept },
     signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
@@ -753,7 +789,7 @@ export function parseCliArgs(args) {
     }
   }
   if (options.feedUrl) {
-    validateOfficialHttpsUrl(options.feedUrl);
+    validateOfficialFetchUrl(options.feedUrl);
   }
   return options;
 }
@@ -786,18 +822,7 @@ export async function runImport(options, { curated = [], fetchImpl = globalThis.
   return { programs, errors };
 }
 
-async function main(args) {
-  const options = parseCliArgs(args);
-  const catalogDir = new URL("../apps/web/src/lib/", import.meta.url);
-  const { programs: curated } = JSON.parse(await readFile(new URL("programs.json", catalogDir), "utf8"));
-  const { programs, errors } = await runImport(options, { curated });
-  for (const failure of errors) {
-    console.error(`[warn] adapter ${failure.source} failed: ${failure.error}`);
-  }
-  if (!programs.length) {
-    throw new Error("No official programs matched the import");
-  }
-
+export async function writeImportSnapshot(options, programs, catalogDir) {
   const snapshot = JSON.stringify(programs, null, 2) + "\n";
   if (options.outFile) {
     await writeFile(options.outFile, snapshot, "utf8");
@@ -813,10 +838,24 @@ async function main(args) {
     } finally {
       await rm(staged, { force: true });
     }
-    console.log(`Saved ${programs.length} official guides to ${targetName}. Review the catalog diff before publishing.`);
+    console.log(`Saved ${programs.length} official guides to ${targetName} (${options.sources.join(", ")}). Review the catalog diff before publishing.`);
   } else {
     process.stdout.write(snapshot);
   }
+}
+
+async function main(args) {
+  const options = parseCliArgs(args);
+  const catalogDir = new URL("../apps/web/src/lib/", import.meta.url);
+  const { programs: curated } = JSON.parse(await readFile(new URL("programs.json", catalogDir), "utf8"));
+  const { programs, errors } = await runImport(options, { curated });
+  for (const failure of errors) {
+    console.error(`[warn] adapter ${failure.source} failed: ${failure.error}`);
+  }
+  if (!programs.length) {
+    throw new Error("No official programs matched the import");
+  }
+  await writeImportSnapshot(options, programs, catalogDir);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

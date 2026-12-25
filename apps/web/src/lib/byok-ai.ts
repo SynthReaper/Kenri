@@ -326,9 +326,9 @@ export function extractMetadataFromText(
       const json = JSON.parse(trimmedNotes) as Record<string, unknown>;
       if (json && typeof json === "object" && !Array.isArray(json)) {
         const jsonTitle = typeof json.title === "string" ? json.title.trim() : "";
-        const jsonDesc = typeof (json.description ?? json.summary ?? json.notes) === "string"
-          ? String(json.description ?? json.summary ?? json.notes).trim()
-          : "";
+        const jsonDesc = [json.description, json.summary, json.notes]
+          .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+          ?.trim() ?? "";
         if (jsonTitle) {
           if (typeof json.region === "string" && json.region.trim()) region = json.region.trim().slice(0, 60);
           if (typeof json.authority === "string" && json.authority.trim()) authority = json.authority.trim().slice(0, 100);
