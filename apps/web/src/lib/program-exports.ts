@@ -10,6 +10,36 @@ function trimmed(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+// buildDeadlineICS ends an all-day event on the next day, which must still have
+// a four-digit year.
+const LAST_REMINDER_DATE = "9999-12-30";
+
+/** The device's calendar date, which is what an all-day event is shown in. */
+export function localToday(now: Date = new Date()): string {
+  return [
+    String(now.getFullYear()).padStart(4, "0"),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+/**
+ * Alarms for a review date that are still ahead of today. An alarm fires at the
+ * start of its day, so one due today has already passed. When only the review
+ * day itself is left, the alarm moves to that day. An empty list means no
+ * useful reminder can be offered.
+ */
+export function upcomingReminderDays(reviewDate: string | null, today: string): number[] {
+  if (!reviewDate || !/^\d{4}-\d{2}-\d{2}$/.test(reviewDate) || reviewDate > LAST_REMINDER_DATE) return [];
+  const review = new Date(`${reviewDate}T00:00:00Z`);
+  // Reject dates that do not exist, such as 2026-02-31.
+  if (Number.isNaN(review.getTime()) || review.toISOString().slice(0, 10) !== reviewDate) return [];
+  const daysUntil = (review.getTime() - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
+  if (!(daysUntil > 0)) return [];
+  const days = REMINDER_DAYS_BEFORE.filter((before) => before < daysUntil);
+  return days.length > 0 ? days : [0];
+}
+
 /** Documents the authority verifies, from the listing's published rulepack. */
 export function verificationDocuments(program: Pick<LiveProgram, "rulepack_spec">): { id: string; label: string }[] {
   const criteria = program.rulepack_spec?.criteria;
@@ -67,14 +97,14 @@ export function buildProgramSummaryHtml(
 export function buildReviewReminderIcs(
   program: LiveProgram,
   reviewDate: string,
-  { t, now = new Date() }: { t: Translate; now?: Date },
+  { t, reminderDaysBefore, now = new Date() }: { t: Translate; reminderDaysBefore: readonly number[]; now?: Date },
 ): string {
   return buildDeadlineICS({
     uid: `review-${program.id}@kenri`,
     summary: `${t("exports.reminder_title")}: ${program.title}`,
     description: `${t("exports.reminder_body")}\n${program.authority}`,
     dateISO: reviewDate,
-    reminderDaysBefore: REMINDER_DAYS_BEFORE,
+    reminderDaysBefore,
     dtStamp: now,
     url: program.source,
   });

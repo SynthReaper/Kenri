@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { pickLocalVoice } from "../../../lib/result-explanation";
 import { useI18n } from "../../locale-provider";
 
@@ -13,6 +13,9 @@ export function ResultExplanation({ intro, reasons, closing }: {
   const [supported, setSupported] = useState(false);
   const [voice, setVoice] = useState<SpeechSynthesisVoice>();
   const [speaking, setSpeaking] = useState(false);
+  // A cancelled utterance reports its end late, so only the current one may
+  // change the button.
+  const active = useRef<SpeechSynthesisUtterance | null>(null);
   const speech = [intro, ...reasons, closing].join("\n");
 
   useEffect(() => {
@@ -28,12 +31,14 @@ export function ResultExplanation({ intro, reasons, closing }: {
 
   // Never keep reading a result that has changed or left the page.
   useEffect(() => () => {
+    active.current = null;
     window.speechSynthesis?.cancel();
     setSpeaking(false);
   }, [speech, locale]);
 
   function toggle() {
     const synth = window.speechSynthesis;
+    active.current = null;
     synth.cancel();
     if (speaking || !voice) {
       setSpeaking(false);
@@ -42,8 +47,14 @@ export function ResultExplanation({ intro, reasons, closing }: {
     const utterance = new SpeechSynthesisUtterance(speech);
     utterance.voice = voice;
     utterance.lang = voice.lang;
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
+    const finish = () => {
+      if (active.current !== utterance) return;
+      active.current = null;
+      setSpeaking(false);
+    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    active.current = utterance;
     setSpeaking(true);
     synth.speak(utterance);
   }

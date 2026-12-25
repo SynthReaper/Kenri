@@ -17,7 +17,7 @@ import { CategoryIcon, Icon } from "../../ui-icon";
 import { useI18n } from "../../locale-provider";
 import { classifyFreshness, resolveReviewDate } from "../../../lib/freshness";
 import { verificationDocuments } from "../../../lib/program-exports";
-import { ProgramExportButtons, upcomingReviewDate } from "../../program-export-buttons";
+import { ProgramExportButtons, ReminderUnavailableNotice } from "../../program-export-buttons";
 import { EligibilityCheck } from "./eligibility-check";
 
 export default function ProgramDetailPage() {
@@ -227,9 +227,7 @@ export default function ProgramDetailPage() {
             <ProgramExportButtons program={program} />
           </div>
         </div>
-        {!upcomingReviewDate(program) && (
-          <p className="muted no-print">{t("exports.no_review_date")}</p>
-        )}
+        <ReminderUnavailableNotice program={program} />
 
         <p className="print-privacy-note">
           {t("detail.print_privacy_note")}

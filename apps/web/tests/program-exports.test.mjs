@@ -6,6 +6,8 @@ import {
   buildProgramSummaryHtml,
   buildReviewReminderIcs,
   exportFilename,
+  localToday,
+  upcomingReminderDays,
   verificationDocuments,
 } from "../src/lib/program-exports.ts";
 
@@ -60,12 +62,34 @@ test("summary is localized and works for guidance-only listings", () => {
 });
 
 test("review reminder has 7-day and 1-day alarms and a real creation stamp", () => {
-  const ics = buildReviewReminderIcs(program, "2027-03-01", { t, now: new Date("2026-12-25T10:20:30Z") });
+  const ics = buildReviewReminderIcs(program, "2027-03-01", { t, reminderDaysBefore: [7, 1], now: new Date("2026-12-25T10:20:30Z") });
   assert.match(ics, /DTSTART;VALUE=DATE:20270301/);
   assert.match(ics, /DTSTAMP:20261225T102030Z/);
   assert.deepEqual(ics.match(/TRIGGER:\S+/g), ["TRIGGER:-P7D", "TRIGGER:-P1D"]);
   assert.match(ics, /URL:https:\/\/example\.gov\/save/);
   assert.match(ics, /UID:review-0b7e@kenri/);
+});
+
+test("reminders are offered only while an alarm is still ahead", () => {
+  const today = "2026-12-25";
+  for (const [date, expected] of [
+    ["2027-03-01", [7, 1]],
+    ["2027-01-02", [7, 1]],
+    ["2027-01-01", [1]], // the 7-day alarm was at the start of today
+    ["2026-12-27", [1]],
+    ["2026-12-26", [0]],
+    ["2026-12-25", []],
+    ["2026-12-24", []],
+    ["9999-12-30", [7, 1]],
+    ["9999-12-31", []], // no representable end date
+    ["2027-02-31", []],
+    ["soon", []],
+    [null, []],
+  ]) {
+    assert.deepEqual(upcomingReminderDays(date, today), expected, String(date));
+  }
+  assert.doesNotThrow(() => buildReviewReminderIcs(program, "9999-12-30", { t, reminderDaysBefore: [7, 1] }));
+  assert.equal(localToday(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
 });
 
 test("export filenames are safe", () => {
