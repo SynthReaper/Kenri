@@ -169,7 +169,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   const [editorialSummary, setEditorialSummary] = useState<EditorialSummary | null>(null);
   const [summaryError, setSummaryError] = useState("");
   const [selected, setSelected] = useState<string>();
-  const [bulkSelected, setBulkSelected] = useState<string[]>([]);
+  const [bulkSelected, setBulkSelected] = useState<Record<string, number>>({});
   const [bulkNote, setBulkNote] = useState("");
   const [creating, setCreating] = useState(false);
   const [edits, setEdits] = useState<DraftEdits>();
@@ -329,7 +329,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   function changeQueue(nextFilter: Status | "", nextPage = 0) {
     if (!leaveEditor()) return;
     setSelected(undefined);
-    setBulkSelected([]);
+    setBulkSelected({});
     setBulkNote("");
     setCreating(false);
     setEvents([]);
@@ -641,7 +641,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                   isEditorialReviewer(member?.role) &&
                   proposal.status === "submitted" &&
                   (proposal.author_id !== member?.id || member?.role === "master_admin");
-                const isChecked = bulkSelected.includes(proposal.id);
+                const isChecked = Object.hasOwn(bulkSelected, proposal.id);
                 return (
                   <li key={proposal.id}>
                     {canBulkSelect && (
@@ -652,11 +652,14 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                           disabled={busy}
                           aria-label={`Select ${proposal.title} for bulk triage`}
                           onChange={(event) => {
-                            setBulkSelected((prev) =>
-                              event.currentTarget.checked
-                                ? (prev.includes(proposal.id) ? prev : [...prev, proposal.id])
-                                : prev.filter((id) => id !== proposal.id),
-                            );
+                            const checked = event.currentTarget.checked;
+                            const { id, version } = proposal;
+                            setBulkSelected((prev) => {
+                              if (checked) return { ...prev, [id]: version };
+                              const next = { ...prev };
+                              delete next[id];
+                              return next;
+                            });
                           }}
                         />
                       </label>
@@ -674,7 +677,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                 );
               })}
             </ul> : <p>There are no submissions in this queue yet.</p>}
-            {isEditorialReviewer(member?.role) && bulkSelected.length > 0 && (
+            {isEditorialReviewer(member?.role) && Object.keys(bulkSelected).length > 0 && (
               <form
                 className="workspace-actions"
                 aria-label="Bulk triage actions"
@@ -688,11 +691,12 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                     setError("Add a review note of at least 10 characters for bulk triage.");
                     return;
                   }
-                  const payload = proposals
-                    .filter((p) => bulkSelected.includes(p.id) && p.status === "submitted")
-                    .map((p) => ({ id: p.id, expected_version: p.version }));
+                  const payload = Object.entries(bulkSelected).map(([id, expected_version]) => ({
+                    id,
+                    expected_version,
+                  }));
                   if (payload.length === 0) {
-                    setBulkSelected([]);
+                    setBulkSelected({});
                     return;
                   }
                   void (async () => {
@@ -707,11 +711,13 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                       });
                       if (res.error) throw new Error(res.error.message);
                       const summary = res.data as { updated_count?: number; skipped_count?: number } | null;
-                      setBulkSelected([]);
-                      setBulkNote("");
                       const verb = action === "approve" ? "approved" : "returned";
                       const updated = summary?.updated_count ?? 0;
                       const skipped = summary?.skipped_count ?? 0;
+                      if (updated > 0) {
+                        setBulkSelected({});
+                        setBulkNote("");
+                      }
                       setMessage(
                         skipped > 0
                           ? `Bulk ${verb} ${updated} proposal(s); skipped ${skipped}.`
@@ -727,7 +733,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                 }}
               >
                 <label>
-                  Shared review note ({bulkSelected.length} selected, min 10 chars)
+                  Shared review note ({Object.keys(bulkSelected).length} selected, min 10 chars)
                   <textarea
                     value={bulkNote}
                     onChange={(event) => setBulkNote(event.currentTarget.value)}
@@ -740,12 +746,12 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                 </label>
                 <div className="actions">
                   <button type="submit" value="approve" className="primary" disabled={busy}>
-                    Approve selected ({bulkSelected.length})
+                    Approve selected ({Object.keys(bulkSelected).length})
                   </button>
                   <button type="submit" value="request_changes" className="secondary" disabled={busy}>
-                    Request changes ({bulkSelected.length})
+                    Request changes ({Object.keys(bulkSelected).length})
                   </button>
-                  <button type="button" className="secondary" disabled={busy} onClick={() => setBulkSelected([])}>
+                  <button type="button" className="secondary" disabled={busy} onClick={() => setBulkSelected({})}>
                     Clear
                   </button>
                 </div>

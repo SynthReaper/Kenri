@@ -1134,7 +1134,8 @@ begin
 end $$;
 
 -- Bulk triage RPC tests (#128)
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+-- .002 = contributor, .004 = reviewer
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
 do $$
 declare
   b1 public.workspace_proposals;
@@ -1167,7 +1168,7 @@ begin
 end $$;
 
 -- Reviewer submits own proposal and verifies short-note check + self-approve guard in bulk triage.
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000004',true);
 do $$
 declare
   own_rev public.workspace_proposals;

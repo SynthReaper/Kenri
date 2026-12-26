@@ -30,7 +30,7 @@ begin
   select case when role = 'master_admin' then 'admin' else role end
     into actor_role
     from public.workspace_members
-    where id = actor and active;
+    where id = actor;
   if actor_role is null or actor_role not in ('moderator', 'reviewer', 'admin') then
     raise exception 'Only a reviewer, moderator, or admin can bulk-triage submissions';
   end if;
@@ -62,13 +62,14 @@ begin
         'id', proposal_id,
         'status', 'updated'
       );
-    exception when others then
-      skipped_count := skipped_count + 1;
-      results := results || jsonb_build_object(
-        'id', coalesce(entry ->> 'id', ''),
-        'status', 'skipped',
-        'error', sqlerrm
-      );
+    exception
+      when raise_exception or invalid_text_representation or numeric_value_out_of_range then
+        skipped_count := skipped_count + 1;
+        results := results || jsonb_build_object(
+          'id', coalesce(entry ->> 'id', ''),
+          'status', 'skipped',
+          'error', sqlerrm
+        );
     end;
   end loop;
 
