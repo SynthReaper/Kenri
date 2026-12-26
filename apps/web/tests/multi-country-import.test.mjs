@@ -283,7 +283,7 @@ test("runImport orchestrates multi-country adapters, preserves fetch trailing sl
 
   const slashFeed = parseCliArgs(["--source", "rss", "--feed-url", "https://insidegovuk.blog.gov.uk/feed/"]);
   const slashRes = await runImport(slashFeed, { fetchImpl: mockFetch, checkedOn: "2026-12-26" });
-  assert.ok(seenUrls.includes("https://insidegovuk.blog.gov.uk/feed/"));
+  assert.ok(seenUrls.some((entry) => entry === "https://insidegovuk.blog.gov.uk/feed/"));
   assert.equal(slashRes.programs.length, 1);
 });
 
