@@ -1,8 +1,9 @@
 // #55: IndexedDB persistence wrapper for encrypted vault envelopes.
 // Only ciphertext envelopes are stored here; keys and passphrases never touch IndexedDB.
 const DB_NAME = 'kenri-vault';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = 'envelopes';
+const BUNDLE_STORE = 'regional-bundles';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -17,8 +18,8 @@ function getDB(): Promise<IDBDatabase> {
     let settled = false;
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(STORE)) {
-        req.result.createObjectStore(STORE);
+      for (const store of [STORE, BUNDLE_STORE]) {
+        if (!req.result.objectStoreNames.contains(store)) req.result.createObjectStore(store);
       }
     };
     req.onsuccess = () => {
@@ -58,7 +59,7 @@ function getDB(): Promise<IDBDatabase> {
 }
 
 // Runs one operation in its own transaction and resolves when the transaction completes.
-function run<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function run<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>, storeName = STORE): Promise<T> {
   const connection = getDB();
   return connection.then(
     (db) =>
@@ -66,8 +67,8 @@ function run<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequ
         let tx: IDBTransaction;
         let req: IDBRequest<T>;
         try {
-          tx = db.transaction(STORE, mode);
-          req = op(tx.objectStore(STORE));
+          tx = db.transaction(storeName, mode);
+          req = op(tx.objectStore(storeName));
         } catch (err) {
           // The browser may have closed this connection before onclose ran (InvalidStateError).
           // Drop the cached handle so the next call reopens cleanly.
@@ -120,4 +121,15 @@ export async function closeVaultDB(): Promise<void> {
   } catch {
     // The open already failed; nothing to close.
   }
+}
+
+// Regional bundles live apart from encrypted envelopes, so clearVault() cannot wipe offline rulepacks.
+export async function saveRegionalBundle<T extends { id: string }>(bundle: T): Promise<void> {
+  await run('readwrite', (store) => store.put(bundle, bundle.id), BUNDLE_STORE);
+}
+export async function listRegionalBundles<T = unknown>(): Promise<T[]> {
+  return run<T[]>('readonly', (store) => store.getAll(), BUNDLE_STORE);
+}
+export async function deleteRegionalBundle(id: string): Promise<void> {
+  await run('readwrite', (store) => store.delete(id), BUNDLE_STORE);
 }

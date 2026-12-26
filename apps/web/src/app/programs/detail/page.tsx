@@ -19,6 +19,20 @@ import { classifyFreshness, resolveReviewDate } from "../../../lib/freshness";
 import { verificationDocuments } from "../../../lib/program-exports";
 import { ProgramExportButtons, ReminderUnavailableNotice } from "../../program-export-buttons";
 import { EligibilityCheck } from "./eligibility-check";
+import {
+  BUNDLE_PROGRAM_ID_PREFIX,
+  findBundleProgram,
+  type CachedRegionalBundle,
+} from "../../../lib/regional-bundle";
+import { listRegionalBundles } from "../../../lib/vault-idb";
+
+async function loadBundleProgram(id: string): Promise<LiveProgram | null> {
+  try {
+    return findBundleProgram(await listRegionalBundles<CachedRegionalBundle>(), id);
+  } catch {
+    return null;
+  }
+}
 
 export default function ProgramDetailPage() {
   const { locale, t } = useI18n();
@@ -62,7 +76,21 @@ export default function ProgramDetailPage() {
 
     let active = true;
 
-    void fetchLiveProgramById(id)
+    // Offline regional bundle programs resolve from IndexedDB with no
+    // network or cached API response. Other ids keep Supabase as the
+    // directory source and fall back to a verified bundle when the
+    // directory is unreachable or has no such listing.
+    const load = id.startsWith(BUNDLE_PROGRAM_ID_PREFIX)
+      ? loadBundleProgram(id)
+      : fetchLiveProgramById(id)
+          .then(async (row) => row ?? (await loadBundleProgram(id)))
+          .catch(async (err: Error) => {
+            const offline = await loadBundleProgram(id);
+            if (offline) return offline;
+            throw err;
+          });
+
+    void load
       .then((row) => {
         if (active) setProgram(row);
       })
@@ -184,14 +212,18 @@ export default function ProgramDetailPage() {
               `${t("detail.guidance_fallback_prefix")} ${program.authority} ${t("detail.guidance_fallback_suffix")}`}
           </p>
 
-          <a
-            className="official-link"
-            href={program.source}
-            rel="noreferrer"
-          >
-            {t("detail.read_guidance_from")} {program.authority}{" "}
-            <Icon name="external" />
-          </a>
+          {program.source ? (
+            <a
+              className="official-link"
+              href={program.source}
+              rel="noreferrer"
+            >
+              {t("detail.read_guidance_from")} {program.authority}{" "}
+              <Icon name="external" />
+            </a>
+          ) : (
+            <p className="source-date">Offline regional bundle program. No official guidance link is stored in the signed bundle.</p>
+          )}
 
           <p className="source-date">
             {t("detail.published")}{" "}
@@ -237,9 +269,13 @@ export default function ProgramDetailPage() {
           <div>
             <dt>{t("detail.source_url_label")}</dt>
             <dd>
-              <a className="print-source-url" href={program.source} rel="noreferrer">
-                {program.source}
-              </a>
+              {program.source ? (
+                <a className="print-source-url" href={program.source} rel="noreferrer">
+                  {program.source}
+                </a>
+              ) : (
+                "Offline regional bundle"
+              )}
             </dd>
           </div>
           <div>

@@ -1,3 +1,6 @@
+import { trustedBundleWasm, type CachedRegionalBundle } from "./regional-bundle.ts";
+import { listRegionalBundles } from "./vault-idb.ts";
+
 export interface WasmHint {
   field: string;
   change: string;
@@ -141,43 +144,59 @@ export async function loadWasmEngine(options?: WasmLoadOptions): Promise<WasmLoa
       };
     }
 
-    const fetchFn = options?.fetchImpl ?? fetch;
-    let resp: Response;
-    try {
-      resp = await fetchFn("/kenri.wasm");
-    } catch (err) {
-      return {
-        ok: false,
-        reason: "network",
-        detail: err instanceof Error ? err.message : "Failed to fetch /kenri.wasm.",
-      };
-    }
-    if (!resp.ok) {
-      return {
-        ok: false,
-        reason: "network",
-        detail: `/kenri.wasm returned HTTP ${resp.status}.`,
-      };
+    // Air-gapped mode: a verified regional bundle may carry trusted
+    // WASM bytes in IndexedDB (digest-verified or same-origin at
+    // import). Use them before any network fetch so the checker works
+    // with no connection and no earlier HTTP response. Unauthenticated
+    // envelope payloads are never stored, so they never reach here.
+    let bytes: ArrayBuffer | undefined;
+    if (!options?.fetchImpl) {
+      try {
+        const stored = trustedBundleWasm(await listRegionalBundles<CachedRegionalBundle>());
+        if (stored) bytes = stored.buffer.slice(stored.byteOffset, stored.byteOffset + stored.byteLength) as ArrayBuffer;
+      } catch {
+        // IndexedDB unavailable; fall through to the network fetch.
+      }
     }
 
-    const contentType = resp.headers?.get("content-type")?.trim().toLowerCase() ?? "";
-    if (contentType && !contentType.includes("application/wasm")) {
-      return {
-        ok: false,
-        reason: "mime",
-        detail: `Unexpected Content-Type for /kenri.wasm: ${contentType}.`,
-      };
-    }
+    if (!bytes) {
+      const fetchFn = options?.fetchImpl ?? fetch;
+      let resp: Response;
+      try {
+        resp = await fetchFn("/kenri.wasm");
+      } catch (err) {
+        return {
+          ok: false,
+          reason: "network",
+          detail: err instanceof Error ? err.message : "Failed to fetch /kenri.wasm.",
+        };
+      }
+      if (!resp.ok) {
+        return {
+          ok: false,
+          reason: "network",
+          detail: `/kenri.wasm returned HTTP ${resp.status}.`,
+        };
+      }
 
-    let bytes: ArrayBuffer;
-    try {
-      bytes = await resp.arrayBuffer();
-    } catch (err) {
-      return {
-        ok: false,
-        reason: "network",
-        detail: err instanceof Error ? err.message : "Failed to read /kenri.wasm body.",
-      };
+      const contentType = resp.headers?.get("content-type")?.trim().toLowerCase() ?? "";
+      if (contentType && !contentType.includes("application/wasm")) {
+        return {
+          ok: false,
+          reason: "mime",
+          detail: `Unexpected Content-Type for /kenri.wasm: ${contentType}.`,
+        };
+      }
+
+      try {
+        bytes = await resp.arrayBuffer();
+      } catch (err) {
+        return {
+          ok: false,
+          reason: "network",
+          detail: err instanceof Error ? err.message : "Failed to read /kenri.wasm body.",
+        };
+      }
     }
 
     const expectedSha256 = readConfiguredWasmSha256(options);
