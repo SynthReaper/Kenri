@@ -82,6 +82,22 @@ test("unsigned envelope region and WASM are never trusted", async () => {
   assert.equal(trustedBundleWasm([{ ...cached, wasm_base64: bundle.wasm_base64 }]), undefined);
 });
 
+test("undeclared files and envelope labels do not propagate", () => {
+  const { bundle } = fixture();
+  bundle.region = "XX-attacker-label";
+  bundle.files["undeclared.txt"] = "not signed";
+  const cached = cacheRegionalBundle(bundle, "2026-12-26T01:00:00.000Z");
+  assert.deepEqual(Object.keys(cached.files), ["rulepacks/in/example/0.1.0.yaml"]);
+  const exported = JSON.parse(serializeRegionalBundle(cached));
+  assert.equal(exported.region, "IN");
+  assert.deepEqual(Object.keys(exported.files), ["rulepacks/in/example/0.1.0.yaml"]);
+  const relabelled = cacheRegionalBundle(
+    { ...bundle, region: "YY", exported_at: "2027-01-01T00:00:00.000Z" },
+    "2026-12-26T02:00:00.000Z",
+  );
+  assert.equal(relabelled.id, cached.id);
+});
+
 test("signed rulepacks become offline catalog and checker programs", () => {
   const { bundle } = fixture();
   const cached = cacheRegionalBundle(bundle, "2026-12-26T01:00:00.000Z");

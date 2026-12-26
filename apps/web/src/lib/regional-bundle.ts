@@ -64,27 +64,45 @@ export function signedBundleRegion(bundle: RegionalBundle): string {
   return jurisdictions.length ? jurisdictions.join(", ") : "Regional bundle";
 }
 
+/** Only files declared in the signed manifest entries are authenticated. */
+function declaredFiles(bundle: RegionalBundle): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const path of Object.keys(bundle.manifest.entries ?? {})) {
+    if (typeof bundle.files[path] === "string") files[path] = bundle.files[path];
+  }
+  return files;
+}
+
 export function cacheRegionalBundle(
   bundle: RegionalBundle,
   lastSyncedAt = new Date().toISOString(),
   wasm?: { base64: string; source: WasmSource },
 ): CachedRegionalBundle {
   const { wasm_base64: _unauthenticated, ...rest } = bundle;
+  // Identity comes from the signed entries, never the unauthenticated
+  // envelope region or export time, and undeclared files are dropped.
+  const identity = Object.entries(bundle.manifest.entries ?? {})
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([path, digest]) => `${path}=${digest}`)
+    .join(",");
   return {
     ...rest,
+    files: declaredFiles(bundle),
     ...(wasm ? { wasm_base64: wasm.base64, wasm_source: wasm.source } : {}),
-    id: `${signedBundleRegion(bundle)}:${bundle.manifest.kid ?? "bundle"}:${bundle.exported_at}`,
+    id: `${bundle.manifest.kid ?? "bundle"}:${identity}`,
     last_synced_at: lastSyncedAt,
     verification_status: "manifest-verified",
   };
 }
 
 export function serializeRegionalBundle(bundle: RegionalBundle & { wasm_source?: WasmSource }): string {
-  const { format, region, exported_at, manifest, files, wasm_base64, wasm_source } = bundle;
+  const { format, exported_at, manifest, wasm_base64, wasm_source } = bundle;
+  // Export the signed region and declared files only, so an edited
+  // envelope label or undeclared payload cannot propagate as verified.
   // Only export WASM that earned trust here; the receiver re-verifies
   // it against its own configured digest before storing or running it.
   const trustedWasm = wasm_base64 && wasm_source ? wasm_base64 : undefined;
-  return JSON.stringify({ format, region, exported_at, manifest, files, ...(trustedWasm ? { wasm_base64: trustedWasm } : {}) }, null, 2);
+  return JSON.stringify({ format, region: signedBundleRegion(bundle), exported_at, manifest, files: declaredFiles(bundle), ...(trustedWasm ? { wasm_base64: trustedWasm } : {}) }, null, 2);
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
