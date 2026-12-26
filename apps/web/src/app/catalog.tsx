@@ -18,6 +18,7 @@ import { CategoryIcon, Icon } from "./ui-icon";
 import { useI18n } from "./locale-provider";
 import { classifyFreshness, resolveReviewDate } from "../lib/freshness";
 import { groupRegions } from "../lib/region-search";
+import { RegionalBundlePanel } from "./regional-bundle-panel";
 
 const popular = ["Income & savings", "Health", "Housing", "Education", "Families"];
 const pageSize = 9;
@@ -322,6 +323,7 @@ setFacets(page.facets);
           {(query || region || category || checksOnly) && <button className="text-button" type="button" onClick={() => change(defaults)}>{t("catalog.clear_filters")}</button>}
         </div>
       </div>
+      <RegionalBundlePanel />
       <div className="catalog-results">
         {cloudError && (
           <div className="checker-message" role="alert">
