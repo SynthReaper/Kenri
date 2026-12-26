@@ -19,6 +19,13 @@ import { useI18n } from "./locale-provider";
 import { classifyFreshness, resolveReviewDate } from "../lib/freshness";
 import { groupRegions } from "../lib/region-search";
 import { RegionalBundlePanel } from "./regional-bundle-panel";
+import {
+  mergeBundlePrograms,
+  searchBundlePrograms,
+  REGIONAL_BUNDLES_CHANGED_EVENT,
+  type CachedRegionalBundle,
+} from "../lib/regional-bundle";
+import { listRegionalBundles } from "../lib/vault-idb";
 
 const popular = ["Income & savings", "Health", "Housing", "Education", "Families"];
 const pageSize = 9;
@@ -60,6 +67,20 @@ const [facets, setFacets] =
   const [usingCachedFallback, setUsingCachedFallback] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const [moreError, setMoreError] = useState(false);
+  const [bundles, setBundles] = useState<CachedRegionalBundle[]>([]);
+
+  // Verified regional bundles feed the offline catalog; Supabase
+  // remains the directory source when it is reachable.
+  useEffect(() => {
+    const load = () => {
+      listRegionalBundles<CachedRegionalBundle>()
+        .then(setBundles)
+        .catch(() => setBundles([]));
+    };
+    load();
+    window.addEventListener(REGIONAL_BUNDLES_CHANGED_EVENT, load);
+    return () => window.removeEventListener(REGIONAL_BUNDLES_CHANGED_EVENT, load);
+  }, []);
 
   const grid = useRef<HTMLUListElement>(null);
   const nextFocus = useRef<number | null>(null);
@@ -276,22 +297,31 @@ setFacets(page.facets);
 
   const { query, region, category, checksOnly } = filters;
 
-  const results = (result?.programs ?? []).map((program) => ({
+  const bundleParams = { query, region, category, hasCheck: checksOnly };
+  const displayResult = result
+    ? mergeBundlePrograms(result, bundles, bundleParams)
+    : cloudError
+      ? searchBundlePrograms(bundles, bundleParams)
+      : null;
+  const bundleOnly = Boolean(cloudError && displayResult && displayResult.programs.length > 0);
+  const displayFacets = displayResult?.facets ?? facets;
+
+  const results = (displayResult?.programs ?? []).map((program) => ({
     ...program,
     hasCheck: Boolean(toCheckFromLive(program)),
   }));
 
   const regions = [
-    ...new Set(facets.regions.concat(region || [])),
+    ...new Set(displayFacets.regions.concat(region || [])),
   ].sort();
 
   const groupedRegions = groupRegions(regions);
 
   const categories = [
-    ...new Set(facets.categories.concat(category || [])),
+    ...new Set(displayFacets.categories.concat(category || [])),
   ].sort();
-  const totalCount = result?.total_count ?? 0;
-  const catalogCount = result?.catalog_count ?? 0;
+  const totalCount = displayResult?.total_count ?? 0;
+  const catalogCount = displayResult?.catalog_count ?? 0;
 
 
   return (
@@ -325,7 +355,19 @@ setFacets(page.facets);
       </div>
       <RegionalBundlePanel />
       <div className="catalog-results">
-        {cloudError && (
+        {bundleOnly && (
+          <div className="checker-message" role="status">
+            <span>Offline: showing verified regional bundle programs. The online directory is unreachable.</span>{" "}
+            <button
+              type="button"
+              className="secondary"
+              onClick={retrySearch}
+            >
+              {t("catalog.retry")}
+            </button>
+          </div>
+        )}
+        {cloudError && !bundleOnly && (
           <div className="checker-message" role="alert">
             <span>{t("catalog.cloud_error")}</span>{" "}
             <button
@@ -357,11 +399,11 @@ setFacets(page.facets);
         <p className="result-count" role="status">
           {loading
   ? t("catalog.loading")
-  : cloudError
+  : cloudError && !bundleOnly
     ? t("catalog.unavailable")
     : `${totalCount} ${totalCount === 1 ? t("catalog.program_singular") : t("catalog.program_plural")}`}
         </p>
-       {!loading && !cloudError && results.length === 0 ? (
+       {!loading && (!cloudError || bundleOnly) && results.length === 0 ? (
           <div className="panel empty">
             <CategoryIcon category="" />
             <h3>{catalogCount === 0 ? t("catalog.empty_title") : t("catalog.empty_filtered_title")}</h3>
