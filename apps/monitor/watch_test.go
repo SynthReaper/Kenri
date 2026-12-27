@@ -463,3 +463,98 @@ func TestWatchStateSaveLeavesNoTempFiles(t *testing.T) {
 		t.Fatalf("dir holds %v; want only state.json", names)
 	}
 }
+
+func TestDiffWatchClearsRemovedValidatorsAndPreservesNewOr304(t *testing.T) {
+	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	digest := strings.Repeat("a", 64)
+	statePath := filepath.Join(t.TempDir(), "state.json")
+
+	t.Run("fresh 200 without validators clears previous values across save", func(t *testing.T) {
+		state := &WatchState{Version: 1, Entries: map[string]WatchEntry{
+			"https://example.gov.in/page": {
+				Digest:       digest,
+				ETag:         `"old-etag"`,
+				LastModified: "Wed, 01 Jan 2025 00:00:00 GMT",
+			},
+		}}
+		alerts := DiffWatch(state, []Observation{
+			{URL: "https://example.gov.in/page", Digest: digest, Status: "ok"},
+		}, now)
+		if len(alerts) != 0 {
+			t.Fatalf("expected no alerts for unchanged digest, got %+v", alerts)
+		}
+		entry := state.Entries["https://example.gov.in/page"]
+		if entry.ETag != "" || entry.LastModified != "" {
+			t.Fatalf("expected cleared validators, got etag=%q last_modified=%q", entry.ETag, entry.LastModified)
+		}
+
+		if err := state.Save(statePath); err != nil {
+			t.Fatal(err)
+		}
+		reloaded, err := LoadWatchState(statePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reloadedEntry := reloaded.Entries["https://example.gov.in/page"]
+		if reloadedEntry.ETag != "" || reloadedEntry.LastModified != "" {
+			t.Fatalf("stale validators reappeared after reload: %+v", reloadedEntry)
+		}
+	})
+
+	t.Run("fresh 200 with new ETag and Last-Modified retains new values", func(t *testing.T) {
+		state := &WatchState{Version: 1, Entries: map[string]WatchEntry{
+			"https://example.gov.in/page": {
+				Digest:       digest,
+				ETag:         `"old-etag"`,
+				LastModified: "Wed, 01 Jan 2025 00:00:00 GMT",
+			},
+		}}
+		DiffWatch(state, []Observation{
+			{
+				URL:     "https://example.gov.in/page",
+				Digest:  digest,
+				ETag:    `"new-etag"`,
+				LastMod: "Thu, 02 Jan 2025 00:00:00 GMT",
+				Status:  "ok",
+			},
+		}, now)
+		entry := state.Entries["https://example.gov.in/page"]
+		if entry.ETag != `"new-etag"` || entry.LastModified != "Thu, 02 Jan 2025 00:00:00 GMT" {
+			t.Fatalf("expected new validators retained, got etag=%q last_modified=%q", entry.ETag, entry.LastModified)
+		}
+	})
+
+	t.Run("304 preserves cached digest and validators through CheckURLs", func(t *testing.T) {
+		f := NewFetcher([]string{"example.gov.in"})
+		f.Client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path == "/robots.txt" {
+				return response(404, "", nil), nil
+			}
+			if req.Header.Get("If-None-Match") == `"v1"` {
+				return response(http.StatusNotModified, "", nil), nil
+			}
+			h := http.Header{}
+			h.Set("Content-Type", "text/plain")
+			h.Set("ETag", `"v1"`)
+			h.Set("Last-Modified", "Wed, 01 Jan 2025 00:00:00 GMT")
+			return response(200, "stable content", h), nil
+		})
+		state := &WatchState{Version: 1, Entries: map[string]WatchEntry{}}
+		obs1 := CheckURLs(context.Background(), f, []string{"https://example.gov.in/p"}, 1, 0)
+		DiffWatch(state, obs1, now)
+		first := state.Entries["https://example.gov.in/p"]
+		if first.ETag != `"v1"` || first.LastModified != "Wed, 01 Jan 2025 00:00:00 GMT" {
+			t.Fatalf("unexpected initial entry: %+v", first)
+		}
+
+		obs2 := CheckURLs(context.Background(), f, []string{"https://example.gov.in/p"}, 1, 0)
+		alerts := DiffWatch(state, obs2, now)
+		if len(alerts) != 0 {
+			t.Fatalf("expected no alerts on 304, got %+v", alerts)
+		}
+		second := state.Entries["https://example.gov.in/p"]
+		if second.Digest != first.Digest || second.ETag != `"v1"` || second.LastModified != "Wed, 01 Jan 2025 00:00:00 GMT" {
+			t.Fatalf("304 did not preserve digest/validators: %+v", second)
+		}
+	})
+}
