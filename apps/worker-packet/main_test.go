@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -467,5 +469,239 @@ func TestBuildTemplateIndexAcceptsShippedTemplates(t *testing.T) {
 	}
 	if idx.Count() == 0 {
 		t.Fatal("expected shipped templates to be indexed")
+	}
+}
+
+func TestTemplateIndexReloadFailSafeAndUpdate(t *testing.T) {
+	root := t.TempDir()
+	tplPath := filepath.Join(root, "sample.json")
+	writeFile(t, tplPath, `{"scheme_id":"s1","version":"1.0.0","fields":{"a":{"from":"a","required":true}}}`)
+
+	idx, err := BuildTemplateIndex(root)
+	if err != nil {
+		t.Fatalf("BuildTemplateIndex: %v", err)
+	}
+
+	// Mutating the map returned by Lookup must not affect cached entries.
+	gotV1, err := idx.Lookup("sample.json")
+	if err != nil || gotV1.Version != "1.0.0" {
+		t.Fatalf("initial Lookup: got %+v err=%v", gotV1, err)
+	}
+	gotV1.Fields["injected"] = TemplateField{From: "evil", Required: true}
+	gotV1Again, err := idx.Lookup("sample.json")
+	if err != nil {
+		t.Fatalf("second Lookup: %v", err)
+	}
+	if _, leaked := gotV1Again.Fields["injected"]; leaked {
+		t.Fatal("Lookup exposed mutable internal Fields map")
+	}
+
+	// Corrupt template on disk -> Reload must fail and keep previous valid index.
+	writeFile(t, tplPath, `{invalid json`)
+	if err := idx.Reload(); err == nil {
+		t.Fatal("expected Reload to fail on corrupt template")
+	}
+	afterCorrupt, err := idx.Lookup("sample.json")
+	if err != nil {
+		t.Fatalf("expected previous valid template after failed Reload, got %v", err)
+	}
+	if afterCorrupt.Version != "1.0.0" || afterCorrupt.SchemeID != "s1" {
+		t.Fatalf("unexpected template after failed Reload: %+v", afterCorrupt)
+	}
+
+	// Fix and update template -> Reload must atomically serve the new version.
+	writeFile(t, tplPath, `{"scheme_id":"s1","version":"2.0.0","fields":{"b":{"from":"b","required":true}}}`)
+	if err := idx.Reload(); err != nil {
+		t.Fatalf("expected Reload to succeed on updated template, got %v", err)
+	}
+	gotV2, err := idx.Lookup("sample.json")
+	if err != nil {
+		t.Fatalf("Lookup after successful Reload: %v", err)
+	}
+	if gotV2.Version != "2.0.0" || gotV2.Fields["b"].From != "b" {
+		t.Fatalf("expected reloaded v2 template, got %+v", gotV2)
+	}
+	if _, oldPresent := gotV2.Fields["a"]; oldPresent {
+		t.Fatalf("expected old fields to be replaced, got %+v", gotV2.Fields)
+	}
+
+	// Nil receiver must fail cleanly without panicking.
+	var nilIdx *TemplateIndex
+	if err := nilIdx.Reload(); err != errIndexNotReady {
+		t.Fatalf("expected errIndexNotReady for nil Reload, got %v", err)
+	}
+}
+
+func TestTemplateIndexConcurrentLookupAndReload(t *testing.T) {
+	root := t.TempDir()
+	tplPath := filepath.Join(root, "sample.json")
+	v1 := `{"scheme_id":"s1","version":"1.0.0","fields":{"a":{"from":"a","required":true}}}`
+	v2 := `{"scheme_id":"s1","version":"2.0.0","fields":{"a":{"from":"a","required":true},"b":{"from":"b","required":false}}}`
+	writeFile(t, tplPath, v1)
+
+	idx, err := BuildTemplateIndex(root)
+	if err != nil {
+		t.Fatalf("BuildTemplateIndex: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var readerWG sync.WaitGroup
+	for range 8 {
+		readerWG.Add(1)
+		go func() {
+			defer readerWG.Done()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				default:
+				}
+				tpl, err := idx.Lookup("sample.json")
+				if err != nil {
+					t.Errorf("concurrent Lookup failed: %v", err)
+					return
+				}
+				switch tpl.Version {
+				case "1.0.0":
+					if len(tpl.Fields) != 1 || tpl.Fields["a"].From != "a" {
+						t.Errorf("corrupt v1 template read: %+v", tpl)
+						return
+					}
+				case "2.0.0":
+					if len(tpl.Fields) != 2 || tpl.Fields["b"].From != "b" {
+						t.Errorf("corrupt v2 template read: %+v", tpl)
+						return
+					}
+				default:
+					t.Errorf("unexpected template version: %q", tpl.Version)
+					return
+				}
+				// Mutate returned copy to ensure no race against cached state.
+				tpl.Fields["caller_local"] = TemplateField{From: "tmp"}
+				_ = idx.Count()
+			}
+		}()
+	}
+
+	// Atomically swap template files via rename while interleaving failing reloads.
+	var reloadWG sync.WaitGroup
+	reloadWG.Add(1)
+	go func() {
+		defer reloadWG.Done()
+		tmpPath := filepath.Join(root, "sample.tmp")
+		for i := range 25 {
+			var content string
+			expectErr := false
+			switch i % 3 {
+			case 0:
+				content = v2
+			case 1:
+				content = `{corrupt`
+				expectErr = true
+			default:
+				content = v1
+			}
+			if err := os.WriteFile(tmpPath, []byte(content), 0o600); err != nil {
+				t.Errorf("write tmp: %v", err)
+				return
+			}
+			if err := os.Rename(tmpPath, tplPath); err != nil {
+				t.Errorf("rename tmp: %v", err)
+				return
+			}
+			err := idx.Reload()
+			if expectErr && err == nil {
+				t.Errorf("iteration %d: expected Reload error on corrupt template", i)
+				return
+			}
+			if !expectErr && err != nil {
+				t.Errorf("iteration %d: unexpected Reload error: %v", i, err)
+				return
+			}
+		}
+	}()
+
+	reloadWG.Wait()
+
+	// Also exercise concurrent Reload() vs Reload() while readers remain active.
+	writeFile(t, tplPath, v2)
+	var multiReloadWG sync.WaitGroup
+	for range 4 {
+		multiReloadWG.Add(1)
+		go func() {
+			defer multiReloadWG.Done()
+			for range 10 {
+				if err := idx.Reload(); err != nil {
+					t.Errorf("parallel Reload failed: %v", err)
+					return
+				}
+			}
+		}()
+	}
+	multiReloadWG.Wait()
+
+	cancel()
+	readerWG.Wait()
+}
+
+func TestStartReloadWatcherHandlesSignalAndShutdown(t *testing.T) {
+	root := t.TempDir()
+	tplPath := filepath.Join(root, "sample.json")
+	writeFile(t, tplPath, `{"scheme_id":"s1","version":"1.0.0","fields":{"a":{"from":"a","required":true}}}`)
+
+	idx, err := BuildTemplateIndex(root)
+	if err != nil {
+		t.Fatalf("BuildTemplateIndex: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	sigCh := make(chan os.Signal, 1)
+	logCh := make(chan string, 4)
+
+	done := startReloadWatcher(ctx, sigCh, idx, func(format string, args ...any) {
+		logCh <- fmt.Sprintf(format, args...)
+	})
+
+	// Valid reload on SIGHUP.
+	writeFile(t, tplPath, `{"scheme_id":"s1","version":"2.0.0","fields":{"a":{"from":"a","required":true}}}`)
+	sigCh <- syscall.SIGHUP
+	select {
+	case msg := <-logCh:
+		if !strings.Contains(msg, "reload succeeded") {
+			t.Fatalf("unexpected reload success log: %s", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for reload success log")
+	}
+
+	got, err := idx.Lookup("sample.json")
+	if err != nil || got.Version != "2.0.0" {
+		t.Fatalf("expected v2 after SIGHUP reload, got %+v err=%v", got, err)
+	}
+
+	// Failed reload on SIGHUP keeps v2 active.
+	writeFile(t, tplPath, `{bad`)
+	sigCh <- syscall.SIGHUP
+	select {
+	case msg := <-logCh:
+		if !strings.Contains(msg, "reload failed") {
+			t.Fatalf("unexpected reload failure log: %s", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for reload failure log")
+	}
+
+	stillV2, err := idx.Lookup("sample.json")
+	if err != nil || stillV2.Version != "2.0.0" {
+		t.Fatalf("expected v2 to remain active after failed SIGHUP reload, got %+v err=%v", stillV2, err)
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("reload watcher did not exit on context cancellation")
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"mime"
 	"net/http"
 	"os"
@@ -96,32 +97,33 @@ func (m *WorkerMetrics) Render() string {
 	)
 }
 
-// TemplateIndex caches validated templates discovered once at startup under rootReal.
+// TemplateIndex caches validated templates discovered under root and supports
+// atomic, fail-safe hot reloading via Reload.
 type TemplateIndex struct {
 	mu       sync.RWMutex
+	root     string
 	rootReal string
 	entries  map[string]FormTemplate
 }
 
-// BuildTemplateIndex walks templateRoot once and caches all valid JSON templates.
-func BuildTemplateIndex(templateRoot string) (*TemplateIndex, error) {
+func loadTemplateEntries(templateRoot string) (string, map[string]FormTemplate, error) {
 	if strings.TrimSpace(templateRoot) == "" {
-		return nil, errInvalidTemplatePath
+		return "", nil, errInvalidTemplatePath
 	}
 	rootAbs, err := filepath.Abs(templateRoot)
 	if err != nil {
-		return nil, errInvalidTemplatePath
+		return "", nil, errInvalidTemplatePath
 	}
 	rootReal, err := filepath.EvalSymlinks(rootAbs)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, errTemplateNotFound
+			return "", nil, errTemplateNotFound
 		}
-		return nil, errInvalidTemplatePath
+		return "", nil, errInvalidTemplatePath
 	}
 	rootInfo, err := os.Stat(rootReal)
 	if err != nil || !rootInfo.IsDir() {
-		return nil, errInvalidTemplatePath
+		return "", nil, errInvalidTemplatePath
 	}
 
 	entries := make(map[string]FormTemplate)
@@ -148,13 +150,49 @@ func BuildTemplateIndex(templateRoot string) (*TemplateIndex, error) {
 		return nil
 	})
 	if err != nil {
+		return "", nil, err
+	}
+	return rootReal, entries, nil
+}
+
+// BuildTemplateIndex walks templateRoot once and caches all valid JSON templates.
+func BuildTemplateIndex(templateRoot string) (*TemplateIndex, error) {
+	rootReal, entries, err := loadTemplateEntries(templateRoot)
+	if err != nil {
 		return nil, err
 	}
 
 	return &TemplateIndex{
+		root:     templateRoot,
 		rootReal: rootReal,
 		entries:  entries,
 	}, nil
+}
+
+// Reload rebuilds the template index from disk off-lock and atomically swaps
+// the cached entries on success. If loading or validation fails, the previous
+// valid index remains active and the error is returned.
+func (idx *TemplateIndex) Reload() error {
+	if idx == nil {
+		return errIndexNotReady
+	}
+	idx.mu.RLock()
+	root := idx.root
+	if root == "" {
+		root = idx.rootReal
+	}
+	idx.mu.RUnlock()
+
+	rootReal, entries, err := loadTemplateEntries(root)
+	if err != nil {
+		return err
+	}
+
+	idx.mu.Lock()
+	idx.rootReal = rootReal
+	idx.entries = entries
+	idx.mu.Unlock()
+	return nil
 }
 
 // indexableTemplatePath applies the same jail as ResolveTemplatePath to an entry
@@ -188,21 +226,55 @@ func (idx *TemplateIndex) Count() int {
 	return len(idx.entries)
 }
 
-// Lookup resolves rel through the symlink jail and returns the cached template.
+// Lookup resolves rel through the symlink jail and returns a safe copy of the cached template.
 func (idx *TemplateIndex) Lookup(rel string) (FormTemplate, error) {
 	if idx == nil {
 		return FormTemplate{}, errIndexNotReady
 	}
-	resolved, err := ResolveTemplatePath(idx.rootReal, rel)
-	if err != nil {
-		return FormTemplate{}, err
+	if strings.TrimSpace(rel) == "" || strings.ContainsRune(rel, '\x00') || filepath.IsAbs(rel) {
+		return FormTemplate{}, errInvalidTemplatePath
 	}
+
 	idx.mu.RLock()
-	tpl, ok := idx.entries[resolved]
+	rootReal := idx.rootReal
+	idx.mu.RUnlock()
+
+	resolved, resolveErr := ResolveTemplatePath(rootReal, rel)
+	if resolveErr != nil && !errors.Is(resolveErr, errTemplateNotFound) {
+		return FormTemplate{}, resolveErr
+	}
+
+	idx.mu.RLock()
+	if idx.rootReal != rootReal {
+		rootReal = idx.rootReal
+		idx.mu.RUnlock()
+		resolved, resolveErr = ResolveTemplatePath(rootReal, rel)
+		if resolveErr != nil && !errors.Is(resolveErr, errTemplateNotFound) {
+			return FormTemplate{}, resolveErr
+		}
+		idx.mu.RLock()
+	}
+
+	var tpl FormTemplate
+	var ok bool
+	if resolveErr == nil {
+		tpl, ok = idx.entries[resolved]
+	} else {
+		// If the file or directory vanished on disk (for example during a failed reload),
+		// fall back to the already-jailed cached entry for clean relative paths.
+		cleaned := filepath.Clean(rel)
+		if cleaned != "." && cleaned != ".." && !strings.HasPrefix(cleaned, ".."+string(filepath.Separator)) {
+			candidate := filepath.Join(rootReal, cleaned)
+			if isWithinRoot(rootReal, candidate) {
+				tpl, ok = idx.entries[candidate]
+			}
+		}
+	}
 	idx.mu.RUnlock()
 	if !ok {
 		return FormTemplate{}, errTemplateNotFound
 	}
+	tpl.Fields = maps.Clone(tpl.Fields)
 	return tpl, nil
 }
 
@@ -608,6 +680,35 @@ func serve(ctx context.Context, srv *http.Server, shutdownWait time.Duration) er
 	}
 }
 
+// startReloadWatcher listens on sigCh until ctx is cancelled, reloading idx on
+// each signal and logging success or failure via logf. The returned channel
+// closes when the goroutine exits.
+func startReloadWatcher(ctx context.Context, sigCh <-chan os.Signal, idx *TemplateIndex, logf func(string, ...any)) <-chan struct{} {
+	if logf == nil {
+		logf = log.Printf
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case _, ok := <-sigCh:
+				if !ok {
+					return
+				}
+				if err := idx.Reload(); err != nil {
+					logf("worker-packet: template reload failed; keeping previous index (%d templates): %v", idx.Count(), err)
+					continue
+				}
+				logf("worker-packet: template reload succeeded (%d templates)", idx.Count())
+			}
+		}
+	}()
+	return done
+}
+
 func main() {
 	templateRoot := flag.String("templates", envOrDefault("TEMPLATE_ROOT", defaultTemplateRoot), "root directory for form templates")
 	addr := flag.String("addr", envOrDefault("ADDR", defaultListenAddr), "HTTP listen address")
@@ -642,9 +743,18 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	reloadCh := make(chan os.Signal, 1)
+	signal.Notify(reloadCh, syscall.SIGHUP)
+	defer signal.Stop(reloadCh)
+	reloadDone := startReloadWatcher(ctx, reloadCh, idx, log.Printf)
+
 	srv := newServer(*addr, mux)
 	log.Printf("worker-packet listening on %s", srv.Addr)
-	if err := serve(ctx, srv, defaultShutdownWait); err != nil {
+	err := serve(ctx, srv, defaultShutdownWait)
+	stop()
+	signal.Stop(reloadCh)
+	<-reloadDone
+	if err != nil {
 		log.Fatalf("server failed: %v", err)
 	}
 }
