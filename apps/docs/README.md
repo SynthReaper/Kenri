@@ -37,6 +37,17 @@ Host the contents of `apps/web/out` at the site root. Serve `.wasm` as `applicat
 
 The [Vercel workflow](../../.github/workflows/deploy-vercel.yml) runs from `main` when `VERCEL_ENABLED` is `true`. It uses `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `VERCEL_TOKEN` repository secrets. It builds the export and tests the shipped engine and rulepack before the deploy step.
 
+### Regional bundle verification key
+
+Signed regional bundle import (air-gapped field-worker mode) verifies bundles against `NEXT_PUBLIC_BUNDLE_PUBLIC_KEY_PEM`. `NEXT_PUBLIC_` values are embedded at static build time, and the workflow uploads the already-built `apps/web/out`, so Vercel project variables cannot supply the key afterwards. Provision these repository or production-environment variables before building, and pass them into the build job environment:
+
+```yaml
+NEXT_PUBLIC_BUNDLE_PUBLIC_KEY_PEM: ${{ vars.BUNDLE_PUBLIC_KEY_PEM }}
+NEXT_PUBLIC_KENRI_WASM_SHA256: ${{ vars.KENRI_WASM_SHA256 }}
+```
+
+The PEM public key is not secret. `KENRI_WASM_SHA256` is the hex SHA-256 of the shipped `kenri.wasm`; it lets an imported bundle WASM payload be trusted only when it matches that digest. Safe fallback when the key is unset: bundle import is disabled in the panel with maintainer guidance, and unverified bundles are never cached. The rest of the catalog and checker keep working.
+
 ## Smoke-test the deployed site
 
 1. Open the homepage and verify that live programs load dynamically from `workspace_live_programs` with text, region, and support-type filters. Open any program's `/programs/detail?id=...` page and confirm that attached Go WASM checks load blank and evaluate locally with zero network requests on submit.

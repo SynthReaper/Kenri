@@ -7,6 +7,9 @@ import {
   listVaultKeys,
   clearVault,
   closeVaultDB,
+  saveRegionalBundle,
+  listRegionalBundles,
+  deleteRegionalBundle,
 } from '../src/lib/vault-idb.ts';
 
 // Minimal in-memory IndexedDB: enough for open, put/get/delete/clear/getAllKeys, blocked and versionchange.
@@ -56,13 +59,14 @@ function installFakeIndexedDB() {
               delete: (key) => run(() => void store.delete(key)),
               clear: () => run(() => void store.clear()),
               getAllKeys: () => run(() => [...store.keys()]),
+              getAll: () => run(() => [...store.values()]),
             });
             return tx;
           },
         };
         state.dbs.push(db);
         req.result = db;
-        if (stores.size === 0) req.onupgradeneeded?.();
+        if (stores.size < 2) req.onupgradeneeded?.();
         req.onsuccess?.();
       });
       return req;
@@ -136,4 +140,15 @@ test('a synchronous transaction failure drops the cached connection so the next 
   assert.equal(state.closes, 1);
   assert.deepEqual(await loadVaultEnvelope('a'), { n: 1 });
   assert.equal(state.opens, 2);
+});
+
+test('regional bundles survive clearVault and can be removed separately', async () => {
+  await fresh();
+  await saveVaultEnvelope('profile', { ciphertext: 'x' });
+  await saveRegionalBundle({ id: 'IN:bundle:1', region: 'IN', last_synced_at: '2026-12-26T00:00:00.000Z' });
+  await clearVault();
+  assert.deepEqual(await listVaultKeys(), []);
+  assert.equal((await listRegionalBundles()).length, 1);
+  await deleteRegionalBundle('IN:bundle:1');
+  assert.deepEqual(await listRegionalBundles(), []);
 });
