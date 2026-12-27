@@ -77,3 +77,50 @@ func TestMiddlewareRecordsRouteMetricsAndMethodLog(t *testing.T) {
 		t.Fatalf("LogLine missing method=POST: %q", line)
 	}
 }
+
+func TestMetricsBoundsUnsupportedMethods(t *testing.T) {
+	m := &Metrics{}
+	m.RecordRequest("CUSTOM1", "/healthz", http.StatusMethodNotAllowed)
+	m.RecordRequest("CUSTOM2", "/healthz", http.StatusMethodNotAllowed)
+	m.RecordRequest("GET|injected", "/healthz", http.StatusMethodNotAllowed)
+	m.RecordRequest("", "/healthz", http.StatusMethodNotAllowed)
+
+	out := m.Render()
+	if !strings.Contains(out, `kenri_http_requests_by_route_total{method="OTHER",route="/healthz",status_class="4xx"} 4`) {
+		t.Fatalf("expected unsupported methods to collapse into OTHER=4, got:\n%s", out)
+	}
+	for _, forbidden := range []string{"CUSTOM1", "CUSTOM2", "injected"} {
+		if strings.Contains(out, forbidden) {
+			t.Fatalf("unbounded method %q leaked into /metrics:\n%s", forbidden, out)
+		}
+	}
+}
+
+func TestMiddlewareAttributesRateLimitedRequestToMatchedRoute(t *testing.T) {
+	var logs bytes.Buffer
+	m := &Metrics{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/evaluate", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	rl := NewRateLimiter(1)
+	handler := WrapWithMiddleware(mux, rl, m, &logs)
+
+	req1 := httptest.NewRequest(http.MethodPost, "/v1/evaluate", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), req1)
+
+	req2 := httptest.NewRequest(http.MethodPost, "/v1/evaluate", nil)
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429, got %d", rec2.Code)
+	}
+
+	out := m.Render()
+	if !strings.Contains(out, `kenri_http_requests_by_route_total{method="POST",route="/v1/evaluate",status_class="4xx"} 1`) {
+		t.Fatalf("expected 429 attributed to /v1/evaluate, got:\n%s", out)
+	}
+	if strings.Contains(out, `route="unknown"`) {
+		t.Fatalf("expected no unknown route for matched 429, got:\n%s", out)
+	}
+}
