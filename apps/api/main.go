@@ -688,7 +688,11 @@ func NewMuxWithConfig(cfg APIConfig) http.Handler {
 
 		rawBody, err := io.ReadAll(io.LimitReader(upResp.Body, maxBodyBytes+1))
 		if err != nil || len(rawBody) > maxBodyBytes {
-			metrics.RecordPacketOutcome("error")
+			if err != nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(reqCtx.Err(), context.DeadlineExceeded)) {
+				metrics.RecordPacketOutcome("timeout")
+			} else {
+				metrics.RecordPacketOutcome("error")
+			}
 			writeError(w, http.StatusBadGateway, "packet_worker_error", "invalid response from packet service")
 			return
 		}
