@@ -47,7 +47,7 @@ test("stripHopByHopHeaders removes RFC hop-by-hop and Connection-listed headers 
     "Proxy-Authenticate": "Basic",
     "Proxy-Authorization": "Basic secret",
     TE: "trailers",
-    Trailers: "Expires",
+    Trailer: "Expires",
     "Transfer-Encoding": "chunked",
     Upgrade: "h2c",
     "x-custom-hop": "drop-1",

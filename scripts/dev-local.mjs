@@ -17,7 +17,7 @@ const HOP_BY_HOP_HEADERS = new Set([
   "proxy-authenticate",
   "proxy-authorization",
   "te",
-  "trailers",
+  "trailer",
   "transfer-encoding",
   "upgrade",
 ]);
