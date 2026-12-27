@@ -102,13 +102,14 @@ func writeWebRulepack(rulepackPath string, stdout io.Writer) error {
 	if problems := rpfile.Lint(doc); len(problems) != 0 {
 		return fmt.Errorf("%s: %v", rulepackPath, problems)
 	}
-	if _, dateErr := time.Parse(time.DateOnly, doc.ReviewDue); dateErr != nil {
+	reviewDue := doc.ReviewDeadline()
+	if _, dateErr := time.Parse(time.DateOnly, reviewDue); dateErr != nil {
 		return fmt.Errorf("%s: web rulepack needs a valid review_due date", rulepackPath)
 	}
 	return json.NewEncoder(stdout).Encode(struct {
 		Rulepack  engine.Rulepack `json:"rulepack"`
 		ReviewDue string          `json:"review_due"`
-	}{Rulepack: doc.Rulepack, ReviewDue: doc.ReviewDue})
+	}{Rulepack: doc.Rulepack, ReviewDue: reviewDue})
 }
 
 func parseSignOptions(args []string, getenv func(string) string) (signOptions, error) {

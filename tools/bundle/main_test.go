@@ -690,6 +690,46 @@ func TestReadManifestEntryRejectsEscapeViaSymlink(t *testing.T) {
 	}
 }
 
+func TestWriteWebRulepackUsesProvenanceReviewBy(t *testing.T) {
+	dir := t.TempDir()
+	body := strings.Join([]string{
+		"schema_version: 1",
+		"id: in.example",
+		"version: 0.1.0",
+		"status: draft",
+		"jurisdiction: IN",
+		"authority: Example",
+		"effective:",
+		"  from: 2026-04-01",
+		"  to: null",
+		"provenance:",
+		"  review_by: 2027-04-01",
+		"inputs:",
+		"  - id: enrolled",
+		"    type: bool",
+		"    ask: q.enrolled",
+		"criteria:",
+		"  - id: enrolled",
+		"    kind: require",
+		"    when: enrolled",
+		"tests:",
+		"  - name: enrolled",
+		"    expect: true",
+		"",
+	}, "\n")
+	path := filepath.Join(dir, "pack.yaml")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := writeWebRulepack(path, &out); err != nil {
+		t.Fatalf("review_by rulepack rejected: %v", err)
+	}
+	if !strings.Contains(out.String(), `"review_due":"2027-04-01"`) {
+		t.Fatalf("expected review_due from review_by in output, got %s", out.String())
+	}
+}
+
 func TestValidateEntryPath(t *testing.T) {
 	if err := validateEntryPath("rulepacks/in/example/0.1.0.yaml"); err != nil {
 		t.Fatalf("safe relative path rejected: %v", err)
