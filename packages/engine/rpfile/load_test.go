@@ -186,6 +186,38 @@ tests:
 	}
 }
 
+func TestLoadProvenanceReviewByPrecedence(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{
+			name: "top_level_before_provenance",
+			body: "review_by: 2027-03-01\nprovenance:\n  review_by: 2027-02-01\n",
+		},
+		{
+			name: "provenance_before_top_level",
+			body: "provenance:\n  review_by: 2027-02-01\nreview_by: 2027-03-01\n",
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "rulepack.yaml")
+			data := "schema_version: 1\nid: test.precedence\nversion: 0.1.0\nstatus: draft\nreview_due: 2027-01-01\n" + tt.body
+			if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+			doc, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := doc.ReviewDeadline(); got != "2027-02-01" {
+				t.Fatalf("ReviewDeadline() = %q, want provenance.review_by 2027-02-01", got)
+			}
+		})
+	}
+}
+
 func TestReviewDeadline(t *testing.T) {
 	tests := []struct {
 		name      string

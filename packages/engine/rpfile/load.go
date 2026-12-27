@@ -80,6 +80,8 @@ func Load(path string) (*Document, error) {
 	lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
 	section := ""
 	testSub := "" // given | expect_criteria, within a tests[] entry
+	// provenance.review_by wins over top-level review_by regardless of line order.
+	provenanceReviewBy := ""
 
 	for idx := 0; idx < len(lines); idx++ {
 		line := stripComment(lines[idx])
@@ -108,7 +110,9 @@ func Load(path string) (*Document, error) {
 				doc.ReviewDue = unquote(v)
 
 			case "review_by":
-				doc.ReviewBy = unquote(v)
+				if provenanceReviewBy == "" {
+					doc.ReviewBy = unquote(v)
+				}
 			case "effective", "sources", "provenance", "inputs", "parameters", "derived", "criteria", "tests":
 				section = k
 			default:
@@ -122,7 +126,10 @@ func Load(path string) (*Document, error) {
 			k, v := splitKV(trimmed)
 
 			if indent == 2 && k == "review_by" {
-				doc.ReviewBy = unquote(v)
+				provenanceReviewBy = unquote(v)
+				if provenanceReviewBy != "" {
+					doc.ReviewBy = provenanceReviewBy
+				}
 			}
 		case "effective":
 			k, v := splitKV(trimmed)
