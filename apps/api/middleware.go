@@ -39,14 +39,29 @@ func statusClass(status int) string {
 	}
 }
 
+func normalizeMethod(method string) string {
+	switch method {
+	case http.MethodGet,
+		http.MethodHead,
+		http.MethodPost,
+		http.MethodPut,
+		http.MethodPatch,
+		http.MethodDelete,
+		http.MethodConnect,
+		http.MethodOptions,
+		http.MethodTrace:
+		return method
+	default:
+		return "OTHER"
+	}
+}
+
 // RecordRequest increments the bounded (method, route, status_class) counter.
 func (m *Metrics) RecordRequest(method, route string, status int) {
 	if m == nil {
 		return
 	}
-	if method == "" {
-		method = "UNKNOWN"
-	}
+	method = normalizeMethod(method)
 	if route == "" {
 		route = "unknown"
 	}
@@ -417,6 +432,14 @@ func WrapWithMiddlewareOptions(
 				if !allowed {
 					if m != nil {
 						m.RateLimited.Add(1)
+					}
+					if r.Pattern == "" {
+						if mux, ok := next.(*http.ServeMux); ok {
+							_, pattern := mux.Handler(r)
+							if pattern != "" {
+								r.Pattern = pattern
+							}
+						}
 					}
 
 					seconds := rl.window / time.Second
