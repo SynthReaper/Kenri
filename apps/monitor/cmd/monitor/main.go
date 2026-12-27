@@ -200,7 +200,11 @@ func runURLAndRulepackChecks(urlsRaw, rulepacksRaw, allowedHostsRaw, statePath s
 	}
 
 	results := make([]map[string]string, 0, len(observations))
+	hadFetchError := false
 	for _, obs := range observations {
+		if obs.Status != "ok" || obs.Digest == "" {
+			hadFetchError = true
+		}
 		results = append(results, map[string]string{
 			"url": obs.URL, "digest": obs.Digest, "status": obs.Status,
 		})
@@ -208,6 +212,9 @@ func runURLAndRulepackChecks(urlsRaw, rulepacksRaw, allowedHostsRaw, statePath s
 	if err := enc.Encode(results); err != nil {
 		fmt.Fprintf(stderr, "error writing results: %v\n", err)
 		return 1
+	}
+	if failOnAlert && hadFetchError {
+		exitCode = 1
 	}
 	return exitCode
 }
