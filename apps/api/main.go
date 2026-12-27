@@ -168,6 +168,27 @@ func loadCatalogAndIndex(root string) ([]SchemeEntry, *engine.SchemeIndex, error
 	return out, engine.BuildSchemeIndex(rulepacks), nil
 }
 
+// catalogLookup answers the two questions the public catalog endpoints ask on
+// every request: which entry has this ID, and does this entry match a search
+// term. Both are built once, next to the catalog, so neither endpoint has to
+// rescan the whole catalog or lower-case the same strings again.
+type catalogLookup struct {
+	byID   map[string]SchemeEntry
+	search []string // lower-cased "ID Authority", in catalog order
+}
+
+func newCatalogLookup(catalog []SchemeEntry) catalogLookup {
+	l := catalogLookup{
+		byID:   make(map[string]SchemeEntry, len(catalog)),
+		search: make([]string, len(catalog)),
+	}
+	for i, entry := range catalog {
+		l.byID[entry.ID] = entry
+		l.search[i] = strings.ToLower(entry.ID + " " + entry.Authority)
+	}
+	return l
+}
+
 // schemeVersionSet indexes the catalog as scheme ID -> published versions, so
 // packet requests can only name a scheme and version that were loaded.
 func schemeVersionSet(catalog []SchemeEntry) map[string]map[string]bool {
@@ -286,6 +307,7 @@ func NewMuxWithConfig(cfg APIConfig) http.Handler {
 	}
 	workerClient := packetWorkerClient(cfg.Worker.HTTPClient, workerTimeout)
 	catalogVersions := schemeVersionSet(catalog)
+	lookup := newCatalogLookup(catalog)
 
 	mux := http.NewServeMux()
 
@@ -327,7 +349,7 @@ func NewMuxWithConfig(cfg APIConfig) http.Handler {
 		}
 
 		var filtered []SchemeEntry
-		for _, s := range catalog {
+		for i, s := range catalog {
 			if jur != "" && !strings.EqualFold(s.Jurisdiction, jur) {
 				continue
 			}
@@ -343,7 +365,7 @@ func NewMuxWithConfig(cfg APIConfig) http.Handler {
 					continue
 				}
 			}
-			if search != "" && !strings.Contains(strings.ToLower(s.ID+" "+s.Authority), search) {
+			if search != "" && !strings.Contains(lookup.search[i], search) {
 				continue
 			}
 			filtered = append(filtered, s)
@@ -391,16 +413,14 @@ func NewMuxWithConfig(cfg APIConfig) http.Handler {
 			return
 		}
 		id := r.PathValue("id")
-		for _, s := range catalog {
-			if s.ID == id {
-				writeJSON(w, http.StatusOK, map[string]any{
-					"data": map[string]any{
-						"scheme_id": s.ID,
-						"versions":  s.Versions,
-					},
-				})
-				return
-			}
+		if s, ok := lookup.byID[id]; ok {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"data": map[string]any{
+					"scheme_id": s.ID,
+					"versions":  s.Versions,
+				},
+			})
+			return
 		}
 		writeError(w, http.StatusNotFound, "scheme_not_found", "scheme not found")
 	})
