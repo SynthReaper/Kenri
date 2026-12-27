@@ -1,20 +1,123 @@
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const DEFAULT_FETCH_TIMEOUT_MS = 15000;
 const MAX_SOURCE_LENGTH = 800;
+export const MAX_OFFICIAL_RESPONSE_BYTES = 10 * 1024 * 1024;
 
-const PRIVATE_OR_LOCAL_IPV4 = /^(?:127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(?:1[6-9]|2\d|3[0-1])\.)/;
-const PRIVATE_OR_LOCAL_IPV6 = /^(?:::1|::|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i;
+function parseIpv4Octets(host) {
+  const parts = host.split(".");
+  if (parts.length !== 4) return null;
+  const octets = [];
+  for (const part of parts) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(part)) return null;
+    const value = Number(part);
+    if (value < 0 || value > 255) return null;
+    octets.push(value);
+  }
+  return octets;
+}
+
+function isDisallowedIpv4Octets([a, b]) {
+  if (a === 0) return true; // 0.0.0.0/8 (unspecified / "this network")
+  if (a === 10) return true; // 10.0.0.0/8 (RFC 1918 private)
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (RFC 6598 CGNAT)
+  if (a === 127) return true; // 127.0.0.0/8 (loopback)
+  if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local / metadata)
+  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 (RFC 1918 private)
+  if (a === 192 && b === 168) return true; // 192.168.0.0/16 (RFC 1918 private)
+  if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 (RFC 2544 benchmarking)
+  if (a >= 224) return true; // 224.0.0.0/4 (multicast) and 240.0.0.0/4 (reserved/broadcast)
+  return false;
+}
+
+function parseIpv6Groups(rawHost) {
+  const host = rawHost.split("%", 1)[0];
+  const halves = host.split("::");
+  if (halves.length > 2) return null;
+
+  const parseSide = (side, allowEmbeddedIpv4) => {
+    if (!side) return [];
+    const tokens = side.split(":");
+    const groups = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      const token = tokens[i];
+      if (allowEmbeddedIpv4 && i === tokens.length - 1 && token.includes(".")) {
+        const ipv4 = parseIpv4Octets(token);
+        if (!ipv4) return null;
+        groups.push((ipv4[0] << 8) | ipv4[1], (ipv4[2] << 8) | ipv4[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/i.test(token)) return null;
+        groups.push(Number.parseInt(token, 16));
+      }
+    }
+    return groups;
+  };
+
+  if (halves.length === 1) {
+    const groups = parseSide(halves[0], true);
+    return groups && groups.length === 8 ? groups : null;
+  }
+
+  const left = parseSide(halves[0], false);
+  const right = parseSide(halves[1], true);
+  if (!left || !right) return null;
+  const missing = 8 - (left.length + right.length);
+  if (missing < 1) return null;
+  return [...left, ...new Array(missing).fill(0), ...right];
+}
+
+function isDisallowedIpv6Groups(groups) {
+  const isZeroPrefix = (count) => {
+    for (let i = 0; i < count; i += 1) {
+      if (groups[i] !== 0) return false;
+    }
+    return true;
+  };
+
+  // ::/128 (unspecified) and ::1/128 (loopback)
+  if (isZeroPrefix(7) && (groups[7] === 0 || groups[7] === 1)) return true;
+
+  // ::ffff:0:0/96 (IPv4-mapped IPv6) and ::ffff:0:0:0/96 (IPv4-translated)
+  if (isZeroPrefix(5) && groups[5] === 0xffff) return true;
+  if (isZeroPrefix(4) && groups[4] === 0xffff && groups[5] === 0) return true;
+
+  // ::/96 deprecated IPv4-compatible IPv6 if embedded IPv4 is disallowed
+  if (isZeroPrefix(6)) {
+    const mapped = [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff];
+    if (isDisallowedIpv4Octets(mapped)) return true;
+  }
+
+  // fc00::/7 (unique local), fe80::/10 (link-local), ff00::/8 (multicast)
+  const first = groups[0];
+  if ((first & 0xfe00) === 0xfc00) return true;
+  if ((first & 0xffc0) === 0xfe80) return true;
+  if ((first & 0xff00) === 0xff00) return true;
+
+  return false;
+}
 
 export function isDisallowedHost(hostname) {
-  const host = String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const host = String(hostname || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) {
     return true;
   }
-  if (!host.includes(".") && !host.includes(":")) return true;
-  if (PRIVATE_OR_LOCAL_IPV4.test(host) || PRIVATE_OR_LOCAL_IPV6.test(host)) return true;
+  if (host.includes(":")) {
+    const groups = parseIpv6Groups(host);
+    if (!groups) return true;
+    return isDisallowedIpv6Groups(groups);
+  }
+  if (!host.includes(".")) return true;
+  const ipv4 = parseIpv4Octets(host);
+  if (ipv4) {
+    return isDisallowedIpv4Octets(ipv4);
+  }
   return false;
 }
 
@@ -460,17 +563,86 @@ export function parseJsonApiFeed(payload, defaults = {}, checkedOn = new Date().
   return entries;
 }
 
-export async function fetchOfficialText(url, { accept = "application/json", fetchImpl = globalThis.fetch } = {}) {
-  const safeUrl = validateOfficialFetchUrl(url);
-  const response = await fetchImpl(safeUrl, {
-    headers: { Accept: accept },
-    signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
-    redirect: "error",
-  });
-  if (!response.ok) {
-    throw new Error(`Feed ${safeUrl} returned HTTP ${response.status}`);
+function toUint8Array(value) {
+  if (value instanceof Uint8Array) return value;
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   }
-  return await response.text();
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  return new TextEncoder().encode(String(value));
+}
+
+export async function fetchOfficialText(
+  url,
+  {
+    accept = "application/json",
+    fetchImpl = globalThis.fetch,
+    maxBytes = MAX_OFFICIAL_RESPONSE_BYTES,
+  } = {},
+) {
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+    throw new Error("maxBytes must be a positive number.");
+  }
+  const safeUrl = validateOfficialFetchUrl(url);
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new Error(`Feed ${safeUrl} timed out after ${DEFAULT_FETCH_TIMEOUT_MS}ms`));
+  }, DEFAULT_FETCH_TIMEOUT_MS);
+
+  try {
+    const response = await fetchImpl(safeUrl, {
+      headers: { Accept: accept },
+      signal: controller.signal,
+      redirect: "error",
+    });
+    if (!response.ok) {
+      await response.body?.cancel?.().catch(() => {});
+      throw new Error(`Feed ${safeUrl} returned HTTP ${response.status}`);
+    }
+
+    const contentLengthHeader = response.headers?.get?.("content-length");
+    if (contentLengthHeader != null) {
+      const declaredBytes = Number.parseInt(String(contentLengthHeader).trim(), 10);
+      if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+        await response.body?.cancel?.().catch(() => {});
+        controller.abort();
+        throw new Error(
+          `Feed ${safeUrl} response exceeds maximum allowed size (${declaredBytes} > ${maxBytes} bytes)`,
+        );
+      }
+    }
+
+    if (response.body == null) {
+      return "";
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let totalBytes = 0;
+    let text = "";
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = toUint8Array(value);
+        totalBytes += chunk.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => {});
+          controller.abort();
+          throw new Error(
+            `Feed ${safeUrl} response exceeds maximum allowed size (${maxBytes} bytes)`,
+          );
+        }
+        text += decoder.decode(chunk, { stream: true });
+      }
+      text += decoder.decode();
+      return text;
+    } finally {
+      reader.releaseLock();
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const GOVUK_ORIGIN = "https://www.gov.uk";
@@ -858,7 +1030,14 @@ async function main(args) {
   await writeImportSnapshot(options, programs, catalogDir);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const currentFile = fileURLToPath(import.meta.url);
+const isDirectRun =
+  Boolean(process.argv[1]) &&
+  (process.platform === "win32"
+    ? resolve(process.argv[1]).toLowerCase() === currentFile.toLowerCase()
+    : resolve(process.argv[1]) === currentFile);
+
+if (isDirectRun) {
   main(process.argv.slice(2)).catch((error) => {
     console.error(error.cause?.message ?? error.message);
     process.exitCode = 1;
