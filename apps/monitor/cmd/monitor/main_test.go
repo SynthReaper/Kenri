@@ -279,3 +279,43 @@ func TestRunWatchStateDiffAndFailOnAlert(t *testing.T) {
 		t.Fatalf("second run exit = %d, want 0 (unchanged), out=%s", code, stdout.String())
 	}
 }
+
+func TestRunStatelessFetchFailureExitBehavior(t *testing.T) {
+	okURL := "https://example.org/ok"
+	badURL := "https://example.org/bad"
+	fetcher := stubFetcher{digests: map[string]string{
+		okURL: monitor.NormalizeAndHash("ok"),
+	}}
+
+	t.Run("all fetches succeed with fail-on-alerts", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--urls", okURL, "--allowed-hosts", "example.org", "--fail-on-alerts", "--per-host-delay", "0"}, &stdout, &stderr, fetcher)
+		if code != 0 {
+			t.Fatalf("exit = %d, want 0, stderr=%s out=%s", code, stderr.String(), stdout.String())
+		}
+	})
+
+	t.Run("single fetch failure with fail-on-alerts exits non-zero", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--urls", badURL, "--allowed-hosts", "example.org", "--fail-on-alerts", "--per-host-delay", "0"}, &stdout, &stderr, fetcher)
+		if code != 1 {
+			t.Fatalf("exit = %d, want 1, stderr=%s out=%s", code, stderr.String(), stdout.String())
+		}
+	})
+
+	t.Run("partial fetch failure with fail-on-alerts exits non-zero", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--urls", okURL + "," + badURL, "--allowed-hosts", "example.org", "--fail-on-alerts", "--per-host-delay", "0"}, &stdout, &stderr, fetcher)
+		if code != 1 {
+			t.Fatalf("exit = %d, want 1, stderr=%s out=%s", code, stderr.String(), stdout.String())
+		}
+	})
+
+	t.Run("fetch failure without fail-on-alerts exits zero", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--urls", badURL, "--allowed-hosts", "example.org", "--per-host-delay", "0"}, &stdout, &stderr, fetcher)
+		if code != 0 {
+			t.Fatalf("exit = %d, want 0, stderr=%s out=%s", code, stderr.String(), stdout.String())
+		}
+	})
+}
