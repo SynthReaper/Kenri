@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/SynthReaper/Kenri/apps/monitor"
@@ -20,6 +23,22 @@ func main() {
 }
 
 func run(
+	args []string,
+	stdout io.Writer,
+	stderr io.Writer,
+	overrideFetcher ...monitor.DigestFetcher,
+) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// Restore default signal handling on first cancellation so a subsequent
+	// SIGINT/SIGTERM can terminate the process if stdout blocks on a full pipe.
+	unregister := context.AfterFunc(ctx, stop)
+	defer unregister()
+	return runWithContext(ctx, args, stdout, stderr, overrideFetcher...)
+}
+
+func runWithContext(
+	baseCtx context.Context,
 	args []string,
 	stdout io.Writer,
 	stderr io.Writer,
@@ -59,7 +78,7 @@ func run(
 		if len(overrideFetcher) > 0 {
 			override = overrideFetcher[0]
 		}
-		return runURLAndRulepackChecks(*urls, *rulepacks, *allowedHosts, *statePath, *workers, *perHostDelay, *failOnAlerts || *failOnAlert, override, stdout, stderr)
+		return runURLAndRulepackChecks(baseCtx, *urls, *rulepacks, *allowedHosts, *statePath, *workers, *perHostDelay, *failOnAlerts || *failOnAlert, override, stdout, stderr)
 	}
 
 	now, err := time.Parse(time.DateOnly, *asOf)
@@ -81,7 +100,7 @@ func run(
 		fetcher = monitor.NewFetcher(hosts)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(baseCtx, 2*time.Minute)
 	defer cancel()
 
 	var programs []monitor.LiveProgram
@@ -92,6 +111,16 @@ func run(
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "load live programs: %v\n", err)
+		if *jsonOut {
+			enc := json.NewEncoder(stdout)
+			enc.SetIndent("", "  ")
+			_ = enc.Encode(monitor.MonitorReport{
+				EvaluatedAt: now.UTC().Format(time.DateOnly),
+				Errors:      1,
+				ExitReason:  resolveExitReason(ctx.Err(), true, false),
+				Findings:    []monitor.ProgramFinding{},
+			})
+		}
 		return 1
 	}
 
@@ -105,6 +134,7 @@ func run(
 			PerHostDelay: *perHostDelay,
 		},
 	)
+	report.ExitReason = resolveExitReason(ctx.Err(), report.Errors > 0, report.FlaggedCount > 0)
 
 	if *jsonOut {
 		enc := json.NewEncoder(stdout)
@@ -120,13 +150,28 @@ func run(
 		}
 	}
 
-	if report.Errors > 0 || ((*failOnAlerts || *failOnAlert) && report.FlaggedCount > 0) {
+	if ctx.Err() != nil || report.Errors > 0 || ((*failOnAlerts || *failOnAlert) && report.FlaggedCount > 0) {
 		return 1
 	}
 	return 0
 }
 
-func runURLAndRulepackChecks(urlsRaw, rulepacksRaw, allowedHostsRaw, statePath string, workers int, perHostDelay time.Duration, failOnAlert bool, override monitor.DigestFetcher, stdout, stderr io.Writer) int {
+func resolveExitReason(ctxErr error, hasError, hasDrift bool) string {
+	switch {
+	case errors.Is(ctxErr, context.Canceled):
+		return "cancelled"
+	case errors.Is(ctxErr, context.DeadlineExceeded):
+		return "timeout"
+	case hasError:
+		return "error"
+	case hasDrift:
+		return "drift"
+	default:
+		return "ok"
+	}
+}
+
+func runURLAndRulepackChecks(baseCtx context.Context, urlsRaw, rulepacksRaw, allowedHostsRaw, statePath string, workers int, perHostDelay time.Duration, failOnAlert bool, override monitor.DigestFetcher, stdout, stderr io.Writer) int {
 	rulepackPaths := splitCommaSeparated(rulepacksRaw)
 
 	targets := splitCommaSeparated(urlsRaw)
@@ -157,7 +202,7 @@ func runURLAndRulepackChecks(urlsRaw, rulepacksRaw, allowedHostsRaw, statePath s
 		allowedHostValues = sourceHosts(rulepackURLs)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(baseCtx, 2*time.Minute)
 	defer cancel()
 
 	f := monitor.NewFetcher(allowedHostValues)
@@ -166,12 +211,20 @@ func runURLAndRulepackChecks(urlsRaw, rulepacksRaw, allowedHostsRaw, statePath s
 		fetcher = override
 	}
 
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+
 	var state *monitor.WatchState
 	if statePath != "" {
 		var err error
 		state, err = monitor.LoadWatchState(statePath)
 		if err != nil {
 			fmt.Fprintf(stderr, "load watch state: %v\n", err)
+			_ = enc.Encode(map[string]any{
+				"results":     []monitor.Observation{},
+				"alerts":      []monitor.WatchAlert{},
+				"exit_reason": "error",
+			})
 			return 1
 		}
 		// Prime conditional GETs from the persisted baseline.
@@ -185,44 +238,52 @@ func runURLAndRulepackChecks(urlsRaw, rulepacksRaw, allowedHostsRaw, statePath s
 		observations[i].ReviewDue = reviewDueByURL[observations[i].URL]
 	}
 
-	enc := json.NewEncoder(stdout)
-	enc.SetIndent("", "  ")
 	exitCode := 0
-	if hadRulepackError {
+	if hadRulepackError || ctx.Err() != nil {
 		exitCode = 1
+	}
+	hadFetchError := false
+	for _, obs := range observations {
+		if obs.Status != "ok" || obs.Digest == "" {
+			hadFetchError = true
+			break
+		}
 	}
 	if state != nil {
 		alerts := monitor.DiffWatch(state, observations, time.Now())
-		report := map[string]any{"results": observations, "alerts": alerts}
+		if err := state.Save(statePath); err != nil {
+			fmt.Fprintf(stderr, "save watch state: %v\n", err)
+			_ = enc.Encode(map[string]any{
+				"results":     observations,
+				"alerts":      alerts,
+				"exit_reason": "error",
+			})
+			return 1
+		}
+		exitReason := resolveExitReason(ctx.Err(), hadRulepackError || hadFetchError, len(alerts) > 0)
+		report := map[string]any{"results": observations, "alerts": alerts, "exit_reason": exitReason}
 		if err := enc.Encode(report); err != nil {
 			fmt.Fprintf(stderr, "error writing results: %v\n", err)
 			return 1
 		}
-		if err := state.Save(statePath); err != nil {
-			fmt.Fprintf(stderr, "save watch state: %v\n", err)
-			return 1
-		}
-		if failOnAlert && len(alerts) > 0 {
+		if ctx.Err() != nil || (failOnAlert && len(alerts) > 0) {
 			exitCode = 1
 		}
 		return exitCode
 	}
 
 	results := make([]map[string]string, 0, len(observations))
-	hadFetchError := false
 	for _, obs := range observations {
-		if obs.Status != "ok" || obs.Digest == "" {
-			hadFetchError = true
-		}
 		results = append(results, map[string]string{
 			"url": obs.URL, "digest": obs.Digest, "status": obs.Status,
 		})
 	}
-	if err := enc.Encode(results); err != nil {
+	exitReason := resolveExitReason(ctx.Err(), hadRulepackError || hadFetchError, false)
+	if err := enc.Encode(map[string]any{"results": results, "exit_reason": exitReason}); err != nil {
 		fmt.Fprintf(stderr, "error writing results: %v\n", err)
 		return 1
 	}
-	if failOnAlert && hadFetchError {
+	if ctx.Err() != nil || (failOnAlert && hadFetchError) {
 		exitCode = 1
 	}
 	return exitCode
