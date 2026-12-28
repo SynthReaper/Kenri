@@ -19,6 +19,7 @@ import { BundleVerifyPanel } from "./bundle-verify-panel";
 import {
   buildSpecsFromRules,
   hydrateRulesFromSpecs,
+  localToday,
   validateRule,
   validateRuleDates,
   type CriteriaRule,
@@ -29,9 +30,17 @@ import {
   type RuleType,
 } from "../../lib/rule-builder";
 
+type KeyedCriteriaRule = CriteriaRule & { _key: string };
+
+function stripRuleKey(rule: KeyedCriteriaRule): CriteriaRule {
+  const { _key: _unused, ...rest } = rule;
+  return rest;
+}
+
 export {
   buildSpecsFromRules,
   hydrateRulesFromSpecs,
+  localToday,
   validateRule,
   validateRuleDates,
   type CriteriaRule,
@@ -104,15 +113,20 @@ export function WorkspaceTools({
   const [sourceNotes, setSourceNotes] = useState("");
   const [bulkText, setBulkText] = useState("");
   const [bulkPreview, setBulkPreview] = useState<{ validCount: number; errors: string[] } | null>(null);
-  const [rules, setRules] = useState<CriteriaRule[]>([
-    { id: "resident", label: "Does the applicant live in the qualifying region?", type: "bool", minAgeOrVal: 0, expectedBool: true, operator: ">=", kind: "require" },
+  const ruleKeySeqRef = useRef(1);
+  function withRuleKey(rule: CriteriaRule): KeyedCriteriaRule {
+    ruleKeySeqRef.current += 1;
+    return { ...rule, _key: `rule-${ruleKeySeqRef.current}` };
+  }
+  const [rules, setRules] = useState<KeyedCriteriaRule[]>(() => [
+    { _key: "rule-1", id: "resident", label: "Does the applicant live in the qualifying region?", type: "bool", minAgeOrVal: 0, expectedBool: true, operator: ">=", kind: "require" },
   ]);
   const [ruleSlug, setRuleSlug] = useState("custom-scheme");
-  const [ruleDates, setRuleDates] = useState<RuleDates>({
-    effectiveFrom: new Date().toISOString().slice(0, 10),
+  const [ruleDates, setRuleDates] = useState<RuleDates>(() => ({
+    effectiveFrom: localToday(),
     effectiveTo: "",
     reviewBy: "",
-  });
+  }));
   const [sampleAnswers, setSampleAnswers] = useState<Record<string, string>>({});
   const [dryRunResult, setDryRunResult] = useState<WasmDecision | null>(null);
   const testSeqRef = useRef(0);
@@ -121,7 +135,7 @@ export function WorkspaceTools({
   const [error, setError] = useState("");
   const [aiValidation, setAiValidation] = useState<RulepackValidationResult | null>(null);
 
-  function updateRules(next: CriteriaRule[]) {
+  function updateRules(next: KeyedCriteriaRule[]) {
     testSeqRef.current += 1;
     setDryRunResult(null);
     setRules(next);
@@ -160,7 +174,7 @@ export function WorkspaceTools({
     setSampleAnswers({});
     setRuleSlug(hydrated.slug);
     setRuleDates(hydrated.dates);
-    if (hydrated.rules.length > 0) setRules(hydrated.rules);
+    if (hydrated.rules.length > 0) setRules(hydrated.rules.map(withRuleKey));
     if (hydrated.errors.length > 0) {
       setError(hydrated.errors[0]);
     }
@@ -270,9 +284,37 @@ export function WorkspaceTools({
         return;
       }
     }
-    const specs = buildSpecsFromRules(ruleSlug, rules, ruleDates);
+    const plainRules = rules.map(stripRuleKey);
+    const specs = buildSpecsFromRules(ruleSlug, plainRules, ruleDates);
     onApplyDraft({ slug: ruleSlug, ...specs });
     setStatus("Interactive eligibility questions and rules attached to the current draft.");
+  }
+
+  function downloadRulepackJson() {
+    setError(""); setStatus(""); setAiValidation(null);
+    const normalized = rules.map((r) => r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_")).filter(Boolean);
+    const unique = new Set(normalized);
+    if (unique.size !== normalized.length) {
+      setError("Each condition must have a unique Input ID.");
+      return;
+    }
+    const dateErrors = validateRuleDates(ruleDates);
+    if (dateErrors.length > 0) {
+      setError(dateErrors[0]);
+      return;
+    }
+    const plainRules = rules.map(stripRuleKey);
+    for (const r of plainRules) {
+      const ruleErrors = validateRule(r);
+      if (ruleErrors.length > 0) {
+        setError(ruleErrors[0]);
+        return;
+      }
+    }
+    const { rulepack_spec } = buildSpecsFromRules(ruleSlug, plainRules, ruleDates);
+    const safeSlug = (ruleSlug.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-") || "custom-scheme");
+    triggerBlobDownload(`${safeSlug}.rulepack.json`, "application/json;charset=utf-8", JSON.stringify(rulepack_spec, null, 2) + "\n");
+    setStatus(`Downloaded ${safeSlug}.rulepack.json.`);
   }
 
   async function testRulesInWasm() {
@@ -313,7 +355,7 @@ export function WorkspaceTools({
           answers[id] = raw === "true";
         }
       }
-      const today = new Date().toISOString().slice(0, 10);
+      const today = localToday();
       const rawOutput = window.kenriEvaluate(JSON.stringify(rulepack_spec), JSON.stringify(answers), today);
       const parsed = JSON.parse(rawOutput) as Partial<WasmDecision> & { error?: unknown };
       if (seq !== testSeqRef.current) return;
@@ -434,7 +476,7 @@ export function WorkspaceTools({
             </label>
           </div>
           {rules.map((r, idx) => (
-            <div key={idx} role="group" aria-label={`Condition ${idx + 1}`} className="panel workspace-rule-card filters">
+            <div key={r._key} role="group" aria-label={`Condition ${idx + 1}`} className="panel workspace-rule-card filters">
               <label>Input ID <input value={r.id} onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, id: e.target.value } : x))} /></label>
               <label>Question <input value={r.label} onChange={(e) => updateRules(rules.map((x, i) => i === idx ? { ...x, label: e.target.value } : x))} /></label>
               <label>Criterion kind
@@ -511,9 +553,10 @@ export function WorkspaceTools({
               const existing = new Set(rules.map((r) => r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_")).filter(Boolean));
               let nextNum = rules.length + 1;
               while (existing.has(`q_${nextNum}`)) nextNum += 1;
-              updateRules([...rules, { id: `q_${nextNum}`, label: "New condition", type: "bool", minAgeOrVal: 0, expectedBool: true, operator: ">=", kind: "require" }]);
+              updateRules([...rules, withRuleKey({ id: `q_${nextNum}`, label: "New condition", type: "bool", minAgeOrVal: 0, expectedBool: true, operator: ">=", kind: "require" })]);
             }}>Add condition</button>
             <button type="button" className="secondary" onClick={() => void testRulesInWasm()}>Test in WASM</button>
+            <button type="button" className="secondary" onClick={downloadRulepackJson}>Download rulepack JSON</button>
             <button type="button" className="primary" onClick={applyRulesToEditor}>Attach rules to draft</button>
           </div>
           <div className="checker-message">

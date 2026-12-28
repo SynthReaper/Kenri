@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildSpecsFromRules,
   hydrateRulesFromSpecs,
+  localToday,
   validateRule,
   validateRuleDates,
 } from "../src/lib/rule-builder.ts";
@@ -91,4 +92,20 @@ test("validateRuleDates and validateRule catch invalid inputs", () => {
   assert.deepEqual(validateRuleDates({ effectiveFrom: "2026-01-01", effectiveTo: "2026-12-31", reviewBy: "2026-09-01" }), []);
   assert.ok(validateRule({ id: "inc", label: "Income", type: "money", minAgeOrVal: 10, expectedBool: true, currency: "US" }).length > 0);
   assert.ok(validateRule({ id: "dt", label: "Date", type: "date", minAgeOrVal: 0, expectedBool: true, dateValue: "" }).length > 0);
+});
+
+test("localToday formats local calendar date as YYYY-MM-DD", () => {
+  const sample = new Date(2026, 0, 5, 0, 30, 0);
+  assert.equal(localToday(sample), "2026-01-05");
+  assert.match(localToday(), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("WorkspaceTools uses stable rule keys, localToday(), and Download rulepack JSON (#406)", () => {
+  const src = readFileSync(join(root, "apps/web/src/app/workspace/workspace-tools.tsx"), "utf8");
+  assert.match(src, /<div key=\{r\._key\} role="group"/);
+  assert.doesNotMatch(src, /<div key=\{idx\} role="group"/);
+  assert.doesNotMatch(src, /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)/);
+  assert.match(src, /localToday\(\)/);
+  assert.match(src, /triggerBlobDownload\(`\$\{safeSlug\}\.rulepack\.json`/);
+  assert.match(src, />Download rulepack JSON</);
 });
