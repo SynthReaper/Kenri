@@ -6,6 +6,7 @@ import { fetchLivePrograms, programDetailHref, workspaceKey } from "../lib/cloud
 import {
   EMPTY_PROFILE,
   applyLifeEventPreset,
+  incomeCurrenciesFromPrograms,
   loadScreenablePrograms,
   localScreeningDate,
   programHasLiveChecker,
@@ -199,6 +200,7 @@ export function LifeEventScreener() {
 
   const regions = regionsFromPrograms(programs);
   const groupedRegions = groupRegions(regions);
+  const incomeCurrencies = incomeCurrenciesFromPrograms(programs);
   const screenedCount = result
     ? result.groups.eligible.length +
       result.groups.needs_info.length +
@@ -310,6 +312,21 @@ export function LifeEventScreener() {
               value={profile.age}
               onChange={(event) => update("age", event.target.value)}
             />
+          </label>
+          <label>
+            {t("screener.income_currency_label")}
+            <select
+              value={profile.incomeCurrency}
+              onChange={(event) => update("incomeCurrency", event.target.value)}
+            >
+              <option value="">{t("screener.income_currency_none")}</option>
+              {incomeCurrencies.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            <small>{t("screener.income_currency_hint")}</small>
           </label>
           <label>
             {t("screener.income_label")}

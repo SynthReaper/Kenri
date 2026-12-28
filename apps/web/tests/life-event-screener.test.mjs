@@ -4,6 +4,7 @@ import {
   EMPTY_PROFILE,
   applyLifeEventPreset,
   groupScreenedSchemes,
+  incomeCurrenciesFromPrograms,
   isReviewExpired,
   loadScreenablePrograms,
   mapProfileToRulepackInputs,
@@ -117,6 +118,7 @@ test("shared profile maps onto declared rulepack inputs only", () => {
     ...EMPTY_PROFILE,
     age: "76",
     incomeAmount: "20000",
+    incomeCurrency: "USD",
     student: "yes",
   };
 
@@ -129,7 +131,7 @@ test("shared profile maps onto declared rulepack inputs only", () => {
 });
 
 test("income bands are not submitted as a stand-in exact amount", () => {
-  const profile = { ...EMPTY_PROFILE, incomeBand: "45_90k", student: "yes" };
+  const profile = { ...EMPTY_PROFILE, incomeBand: "45_90k", incomeCurrency: "USD", student: "yes" };
   assert.equal(profileToSharedAnswers(profile).annual_family_income, undefined);
   assert.deepEqual(mapProfileToRulepackInputs(profile, pell), { enrolled: true });
 });
@@ -262,7 +264,7 @@ test("screening groups local WASM decisions and surfaces missing inputs per sche
 });
 
 test("income band endpoints that disagree stay needs_info on both evaluation paths", () => {
-  const profile = { ...EMPTY_PROFILE, incomeBand: "45_90k", student: "yes" };
+  const profile = { ...EMPTY_PROFILE, incomeBand: "45_90k", incomeCurrency: "USD", student: "yes" };
   const evaluate = (_rulepack, answers) =>
     decision(
       "us.federal.pell-grant",
@@ -295,7 +297,7 @@ test("income band endpoints that disagree stay needs_info on both evaluation pat
 test("income band endpoints that agree can return a definite outcome", () => {
   const result = screenProgramsLocally(
     [usProgram],
-    { ...EMPTY_PROFILE, incomeBand: "under_16k", student: "yes" },
+    { ...EMPTY_PROFILE, incomeBand: "under_16k", incomeCurrency: "USD", student: "yes" },
     "2026-12-21",
     () => null,
     (_rulepack, answers) =>
@@ -312,7 +314,7 @@ test("income band endpoints that agree can return a definite outcome", () => {
 test("screening falls back to per-scheme evaluation when the batch API is unavailable", () => {
   const result = screenProgramsLocally(
     [usProgram],
-    { ...EMPTY_PROFILE, incomeAmount: "12000", student: "yes" },
+    { ...EMPTY_PROFILE, incomeAmount: "12000", incomeCurrency: "USD", student: "yes" },
     "2026-12-21",
     () => null,
     (_rulepack, answers) =>
@@ -331,7 +333,7 @@ test("screening falls back to per-scheme evaluation when the batch API is unavai
 test("failed program evaluations are reported instead of dropped", () => {
   const result = screenProgramsLocally(
     [ukProgram, usProgram],
-    { ...EMPTY_PROFILE, age: "80", incomeAmount: "12000", student: "yes" },
+    { ...EMPTY_PROFILE, age: "80", incomeAmount: "12000", incomeCurrency: "USD", student: "yes" },
     "2026-12-21",
     () => [decision("uk.tv-licensing.over-75", "needs_info", ["receives_pension_credit"])],
     (rulepack) => (rulepack.id === "us.federal.pell-grant" ? null : decision("uk.tv-licensing.over-75", "needs_info")),
@@ -400,4 +402,96 @@ test("grouped results keep eligible, needs_info and ineligible separate", () => 
   assert.equal(grouped.eligible.length, 1);
   assert.equal(grouped.ineligible.length, 1);
   assert.equal(grouped.needs_info.length, 0);
+});
+
+function incomeProgram(currency, cap) {
+  const id = `test.${(currency ?? "undeclared").toLowerCase()}`;
+  return {
+    ...usProgram,
+    id,
+    title: id,
+    questions: { annual_family_income: { label: "Annual family income" } },
+    rulepack: {
+      id,
+      cap,
+      inputs: [{ id: "annual_family_income", type: "money", ...(currency ? { currency } : {}) }],
+    },
+  };
+}
+
+const inrProgram = incomeProgram("INR", 250000);
+const gbpProgram = incomeProgram("GBP", 16000);
+const usdProgram = incomeProgram("USD", 60000);
+const undeclaredProgram = incomeProgram(undefined, 60000);
+const currencyPrograms = [inrProgram, gbpProgram, usdProgram, undeclaredProgram];
+
+// Mirrors the engine: a missing income is unknown, otherwise compare with the cap.
+function evaluateCap(rulepack, answers) {
+  const income = answers.annual_family_income;
+  if (income === undefined) return decision(rulepack.id, "needs_info", ["annual_family_income"]);
+  return decision(rulepack.id, income <= rulepack.cap ? "eligible" : "ineligible");
+}
+
+const screenCaps = (rulepacks, _jurisdiction, answers) =>
+  rulepacks.map((rulepack) => evaluateCap(rulepack, answers));
+
+function outcomes(profile, screen, evaluate) {
+  const { groups, errors } = screenProgramsLocally(
+    currencyPrograms,
+    { ...EMPTY_PROFILE, ...profile },
+    "2026-12-21",
+    screen,
+    evaluate,
+  );
+  assert.equal(errors.length, 0);
+  return Object.fromEntries(
+    Object.values(groups).flat().map((item) => [item.program.id, item.decision.outcome]),
+  );
+}
+
+for (const [path, screen, evaluate] of [
+  ["batch screening", screenCaps, undefined],
+  ["per-scheme evaluation", () => null, evaluateCap],
+]) {
+  test(`income is only compared with schemes in the same currency via ${path}`, () => {
+    const unknown = {
+      "test.inr": "needs_info",
+      "test.gbp": "needs_info",
+      "test.usd": "needs_info",
+      "test.undeclared": "needs_info",
+    };
+    for (const income of [{ incomeBand: "under_16k" }, { incomeAmount: "12000" }]) {
+      for (const [currency, id] of [["INR", "test.inr"], ["GBP", "test.gbp"], ["USD", "test.usd"]]) {
+        assert.deepEqual(
+          outcomes({ ...income, incomeCurrency: currency }, screen, evaluate),
+          { ...unknown, [id]: "eligible" },
+        );
+      }
+      assert.deepEqual(outcomes(income, screen, evaluate), unknown);
+      assert.deepEqual(outcomes({ ...income, incomeCurrency: "ZAR" }, screen, evaluate), unknown);
+    }
+    // A high income must not produce a false ineligible in another currency either.
+    for (const income of [{ incomeBand: "over_90k" }, { incomeAmount: "95000" }]) {
+      assert.deepEqual(
+        outcomes({ ...income, incomeCurrency: "USD" }, screen, evaluate),
+        { ...unknown, "test.usd": "ineligible" },
+      );
+    }
+  });
+}
+
+test("currency mismatch keeps other answers and names the currency still needed", () => {
+  const profile = { ...EMPTY_PROFILE, incomeAmount: "12000", incomeCurrency: "INR", student: "yes" };
+  assert.deepEqual(mapProfileToRulepackInputs(profile, pell), { enrolled: true });
+  assert.deepEqual(
+    missingInputsFor(usProgram, decision(pell.id, "needs_info", ["annual_family_income"])),
+    [{ id: "annual_family_income", label: "Annual family income (USD)" }],
+  );
+});
+
+test("currency options come from the income inputs of loaded programs", () => {
+  assert.deepEqual(
+    incomeCurrenciesFromPrograms([...currencyPrograms, usProgram, ukProgram]),
+    ["GBP", "INR", "USD"],
+  );
 });

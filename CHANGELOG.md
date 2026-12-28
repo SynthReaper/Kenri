@@ -6,6 +6,7 @@ Significant user-facing changes belong here. Release entries should use the rele
 
 ### Fixed
 
+- The life-event screener asks for an income currency and only compares income with programs in that currency; other programs treat income as unanswered (#402).
 - `sum()` accepts fractional `json.Number` and `float64` values inside list members and adds them exactly as `Decimal`; non-numeric values are still rejected (#414).
 - Bundle signing now binds the ECDSA P-256 signature to canonical `entries`, `rulepacks`, `kid`, and `public_key_pem`, rejects non-P-256 verification keys, and allows distinct rulepack `(id, version)` pairs (#299).
 - Python SDK: `KenriApiError` keeps the `details` field, and a non-JSON error body (a proxy or gateway
