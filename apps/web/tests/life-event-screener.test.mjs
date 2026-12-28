@@ -495,3 +495,79 @@ test("currency options come from the income inputs of loaded programs", () => {
     ["GBP", "INR", "USD"],
   );
 });
+
+// Two distinct listings that were published with the same rulepack id.
+function sharedIdPrograms(...specs) {
+  return specs.map(([currency, cap], index) => {
+    const program = incomeProgram(currency, cap);
+    return { ...program, id: `listing-${index}`, rulepack: { ...program.rulepack, id: "test.shared" } };
+  });
+}
+
+function outcomeByListing(programs, profile, screen, evaluate) {
+  const { groups, errors } = screenProgramsLocally(
+    programs,
+    { ...EMPTY_PROFILE, ...profile },
+    "2026-12-21",
+    screen,
+    evaluate,
+  );
+  return Object.fromEntries([
+    ...Object.values(groups).flat().map((item) => [item.program.id, item.decision.outcome]),
+    ...errors.map((item) => [item.program.id, "error"]),
+  ]);
+}
+
+const sharedIdIncomes = [{ incomeBand: "under_16k" }, { incomeAmount: "12000" }];
+
+test("listings sharing a rulepack id in different currencies keep their own decisions", () => {
+  const programs = sharedIdPrograms(["USD", 60000], ["INR", 250000]);
+  for (const income of sharedIdIncomes) {
+    const profile = { ...income, incomeCurrency: "USD" };
+    const expected = { "listing-0": "eligible", "listing-1": "needs_info" };
+    assert.deepEqual(outcomeByListing(programs, profile, screenCaps, evaluateCap), expected);
+    assert.deepEqual(
+      outcomeByListing([...programs].reverse(), profile, screenCaps, evaluateCap),
+      expected,
+    );
+  }
+});
+
+test("listings sharing a rulepack id in one batch are evaluated individually", () => {
+  const programs = sharedIdPrograms(["USD", 60000], ["USD", 10]);
+  // under_16k straddles the second cap, so only the exact amount is decisive.
+  for (const [income, second] of [
+    [{ incomeBand: "under_16k" }, "needs_info"],
+    [{ incomeAmount: "12000" }, "ineligible"],
+  ]) {
+    const profile = { ...income, incomeCurrency: "USD" };
+    assert.deepEqual(outcomeByListing(programs, profile, screenCaps, evaluateCap), {
+      "listing-0": "eligible",
+      "listing-1": second,
+    });
+    // Without a per-program evaluator the result is reported, never guessed.
+    assert.deepEqual(outcomeByListing(programs, profile, screenCaps), {
+      "listing-0": "error",
+      "listing-1": "error",
+    });
+  }
+});
+
+test("a failed listing is reported even when another listing with its rulepack id succeeds", () => {
+  const programs = sharedIdPrograms(["USD", 60000], ["INR", 250000]);
+  for (const income of sharedIdIncomes) {
+    for (const [failing, expected] of [
+      [programs[0], { "listing-0": "error", "listing-1": "needs_info" }],
+      [programs[1], { "listing-0": "eligible", "listing-1": "error" }],
+    ]) {
+      const screen = (rulepacks, jurisdiction, answers) =>
+        rulepacks.includes(failing.rulepack) ? null : screenCaps(rulepacks, jurisdiction, answers);
+      const evaluate = (rulepack, answers) =>
+        rulepack === failing.rulepack ? null : evaluateCap(rulepack, answers);
+      assert.deepEqual(
+        outcomeByListing(programs, { ...income, incomeCurrency: "USD" }, screen, evaluate),
+        expected,
+      );
+    }
+  }
+});

@@ -553,13 +553,39 @@ function withIncomeAnswers(
   return next;
 }
 
-function decisionsByScheme(decisions: WasmDecision[] | null): Map<string, WasmDecision> {
-  const mapped = new Map<string, WasmDecision>();
-  if (!decisions) return mapped;
-  for (const decision of decisions) {
-    if (isWasmDecision(decision)) mapped.set(decision.scheme_id, decision);
+/**
+ * Binds batch decisions to the exact listings that were screened. Listings can
+ * share a rulepack id, so an id that is repeated in the batch or its results is
+ * left unbound for per-program evaluation instead of being guessed.
+ */
+function decisionsByProgram(
+  batch: readonly ScreenableProgram[],
+  decisions: WasmDecision[] | null,
+): Map<ScreenableProgram, WasmDecision> {
+  const programs = uniqueByKey(batch, schemeIdOf);
+  const valid = uniqueByKey(
+    (decisions ?? []).filter(isWasmDecision),
+    (decision) => decision.scheme_id,
+  );
+  const mapped = new Map<ScreenableProgram, WasmDecision>();
+  for (const [schemeId, program] of programs) {
+    const decision = valid.get(schemeId);
+    if (decision) mapped.set(program, decision);
   }
   return mapped;
+}
+
+/** Indexes items by key, leaving out every item whose key is repeated. */
+function uniqueByKey<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T> {
+  const unique = new Map<string, T>();
+  const seen = new Set<string>();
+  for (const item of items) {
+    const key = keyOf(item);
+    if (seen.has(key)) unique.delete(key);
+    else unique.set(key, item);
+    seen.add(key);
+  }
+  return unique;
 }
 
 function evaluateProgram(
@@ -633,39 +659,39 @@ export function screenProgramsLocally(
   const screenBatch = (
     batch: readonly ScreenableProgram[],
     answers: Record<string, boolean | number>,
-  ): Map<string, WasmDecision> =>
+  ): Map<ScreenableProgram, WasmDecision> =>
     batch.length === 0
       ? new Map()
-      : decisionsByScheme(
+      : decisionsByProgram(
+          batch,
           screen(batch.map((program) => program.rulepack), "", answers, asOf),
         );
 
   const decisions = screenBatch(withoutIncome, shared);
   if (exactIncome !== undefined) {
     const screened = screenBatch(withIncome, withIncomeAnswers(shared, exactIncome));
-    for (const [schemeId, decision] of screened) decisions.set(schemeId, decision);
+    for (const [program, decision] of screened) decisions.set(program, decision);
   } else if (bounds) {
     const low = screenBatch(withIncome, withIncomeAnswers(shared, bounds.min));
     const high = screenBatch(withIncome, withIncomeAnswers(shared, bounds.max));
     for (const program of withIncome) {
-      const schemeId = schemeIdOf(program);
       const resolved = resolveBandDecision(
         program,
         profile,
         asOf,
         bounds,
-        low.get(schemeId),
-        high.get(schemeId),
+        low.get(program),
+        high.get(program),
         evaluate,
       );
-      if (resolved) decisions.set(schemeId, resolved);
+      if (resolved) decisions.set(program, resolved);
     }
   }
 
   const errors: ScreeningError[] = [];
   const items: ScreenedScheme[] = [];
   for (const program of active) {
-    let decision = decisions.get(schemeIdOf(program)) ?? null;
+    let decision = decisions.get(program) ?? null;
     // Band programs already tried per-scheme evaluation at both endpoints.
     if (!decision && !(bounds && withIncome.includes(program))) {
       decision = evaluateProgram(program, profile, asOf, evaluate);
