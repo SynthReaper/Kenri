@@ -193,8 +193,10 @@ func TestSimulateTenYearDailyWindowStaysWithinStepBudget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a ten year daily window should be accepted: %v", err)
 	}
-	if len(sim.Points) < 3650 {
-		t.Fatalf("expected a daily point per day, got %d", len(sim.Points))
+	// 2026-01-01 through 2035-12-31 inclusive, including the leap days in
+	// 2028 and 2032: a dropped day must fail this, not just a short window.
+	if len(sim.Points) != 3652 {
+		t.Fatalf("expected 3652 daily points, got %d", len(sim.Points))
 	}
 	for i := 1; i < len(sim.Points); i++ {
 		if sim.Points[i].AsOf <= sim.Points[i-1].AsOf {
