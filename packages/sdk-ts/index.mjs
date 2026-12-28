@@ -136,6 +136,9 @@ export class KenriClient {
         if (fetchSignal?.aborted) {
           throw fetchSignal.reason || err;
         }
+        if (!(err instanceof SyntaxError)) {
+          throw err;
+        }
         body = null;
         parseFailed = true;
       }

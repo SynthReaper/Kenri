@@ -542,3 +542,20 @@ test('KenriLocalClient forwards expectedSha256 to loadEngine', async () => {
   assert.equal(res.data.outcome, 'eligible');
   assert.deepEqual(seenOptions, [{ expectedSha256: digest }]);
 });
+
+test('KenriClient rethrows non-SyntaxError body read failures instead of invalid_json', async () => {
+  const client = new KenriClient('https://api.example.test', async () => ({
+    ok: true,
+    status: 200,
+    statusText: 'OK',
+    headers: new Headers(),
+    json: async () => {
+      throw new TypeError('stream read failed');
+    },
+  }));
+
+  await assert.rejects(
+    () => client.listSchemes(),
+    (err) => err instanceof TypeError && err.message === 'stream read failed',
+  );
+});
