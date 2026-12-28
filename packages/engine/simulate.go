@@ -10,6 +10,10 @@ import (
 
 const maxSimulationSteps = 3660
 
+// minSimulationDate is the first date the calendar supports, and the only
+// window start that has no previous day to probe for a retroactive cliff.
+const minSimulationDate = "0001-01-01"
+
 // Simulation is the deterministic result of walking eligibility across dates.
 type Simulation struct {
 	From                  string                 `json:"from"`
@@ -91,6 +95,9 @@ func (c *CompiledRulepack) Simulate(in Inputs, from, to, step string) (Simulatio
 	if err != nil {
 		return Simulation{}, err
 	}
+	if err := validateSimulationDates(dates); err != nil {
+		return Simulation{}, err
+	}
 
 	out := Simulation{
 		From:                  from,
@@ -108,11 +115,20 @@ func (c *CompiledRulepack) Simulate(in Inputs, from, to, step string) (Simulatio
 
 	// Probe the day before the window so a cliff that lands on `from`
 	// is visible as a retroactive change rather than a silent start state.
-	if probe, err := addDays(from, -1); err == nil {
-		if dec, err := c.Evaluate(in, probe, Options{}); err == nil {
-			prevOutcome = dec.Outcome
-			havePrev = true
+	// 0001-01-01 is the first date the calendar supports, so it is the only
+	// window start with no previous day to probe. Any other failure while
+	// probing means the simulation cannot be trusted and is returned.
+	if from != minSimulationDate {
+		probe, err := addDays(from, -1)
+		if err != nil {
+			return Simulation{}, err
 		}
+		dec, err := c.Evaluate(in, probe, Options{})
+		if err != nil {
+			return Simulation{}, err
+		}
+		prevOutcome = dec.Outcome
+		havePrev = true
 	}
 
 	for _, asOf := range dates {
@@ -306,6 +322,18 @@ func advanceDate(iso string, step simStep) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported step unit %q", step.unit)
 	}
+}
+
+// validateSimulationDates rejects a generated date list that repeats or
+// moves backwards, which would evaluate the same day twice or report a
+// transition against the wrong date.
+func validateSimulationDates(dates []string) error {
+	for i := 1; i < len(dates); i++ {
+		if dates[i] <= dates[i-1] {
+			return fmt.Errorf("simulation dates must increase: %q follows %q", dates[i], dates[i-1])
+		}
+	}
+	return nil
 }
 
 func addDays(iso string, days int) (string, error) {

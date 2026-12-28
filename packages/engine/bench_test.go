@@ -20,3 +20,14 @@ func BenchmarkEvaluate(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkSimulateTenYearDaily(b *testing.B) {
+	rp := sunsetRulepack("2026-06-30")
+	in := Inputs{"income": 900}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Simulate(rp, in, "2026-01-01", "2035-12-31", "1d"); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

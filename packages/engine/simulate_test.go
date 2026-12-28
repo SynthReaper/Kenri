@@ -150,3 +150,55 @@ func TestAddDaysAndMonthsCalendarBounds(t *testing.T) {
 		t.Fatalf("year boundary: got %s err=%v", got, err)
 	}
 }
+
+func TestValidateSimulationDatesRejectsRepeatsAndBackwardsDates(t *testing.T) {
+	cases := map[string][]string{
+		"duplicate":  {"2026-01-01", "2026-01-02", "2026-01-02"},
+		"backwards":  {"2026-01-01", "2026-01-03", "2026-01-02"},
+		"empty":      {},
+		"single day": {"2026-01-01"},
+	}
+	for name, dates := range cases {
+		err := validateSimulationDates(dates)
+		switch name {
+		case "empty", "single day":
+			if err != nil {
+				t.Fatalf("%s: expected no error, got %v", name, err)
+			}
+		default:
+			if err == nil {
+				t.Fatalf("%s: expected an error for %v", name, dates)
+			}
+		}
+	}
+}
+
+func TestSimulateSkipsProbeOnFirstSupportedDay(t *testing.T) {
+	rp := sunsetRulepack("2026-06-30")
+	sim, err := Simulate(rp, Inputs{"income": 900}, minSimulationDate, "0001-01-03", "1d")
+	if err != nil {
+		t.Fatalf("window starting at the calendar start should simulate: %v", err)
+	}
+	if len(sim.Points) != 3 {
+		t.Fatalf("expected three daily points, got %+v", sim.Points)
+	}
+	if len(sim.RetroactiveCliffDates) != 0 || len(sim.UpcomingCliffDates) != 0 {
+		t.Fatalf("no cliffs expected at the calendar start, got %+v", sim)
+	}
+}
+
+func TestSimulateTenYearDailyWindowStaysWithinStepBudget(t *testing.T) {
+	rp := sunsetRulepack("2026-06-30")
+	sim, err := Simulate(rp, Inputs{"income": 900}, "2026-01-01", "2035-12-31", "1d")
+	if err != nil {
+		t.Fatalf("a ten year daily window should be accepted: %v", err)
+	}
+	if len(sim.Points) < 3650 {
+		t.Fatalf("expected a daily point per day, got %d", len(sim.Points))
+	}
+	for i := 1; i < len(sim.Points); i++ {
+		if sim.Points[i].AsOf <= sim.Points[i-1].AsOf {
+			t.Fatalf("points must increase, %q follows %q", sim.Points[i].AsOf, sim.Points[i-1].AsOf)
+		}
+	}
+}
