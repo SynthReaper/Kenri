@@ -203,6 +203,10 @@ export class KenriLocalClient {
       typeof options.screener === 'function' ? options.screener : null;
     this._hasCustomEngine =
       typeof options.evaluator === 'function' || typeof options.loadEngine === 'function';
+    this._expectedSha256 =
+      typeof options.expectedSha256 === 'string' && options.expectedSha256.trim() !== ''
+        ? options.expectedSha256.trim()
+        : undefined;
     this._initPromise = null;
   }
 
@@ -211,8 +215,12 @@ export class KenriLocalClient {
       return this._evaluator;
     }
     if (!this._initPromise) {
+      const load = () =>
+        this._expectedSha256 !== undefined
+          ? this._loadEngine({ expectedSha256: this._expectedSha256 })
+          : this._loadEngine();
       this._initPromise = Promise.resolve()
-        .then(() => this._loadEngine())
+        .then(load)
         .then((fn) => {
           if (typeof fn !== 'function') {
             throw new Error('Eligibility engine initialization failed.');

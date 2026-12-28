@@ -41,6 +41,19 @@ function assertDigestMatches(actual, expected) {
   }
 }
 
+function assertWasmMagicHeader(bytes) {
+  const view = new Uint8Array(bytes);
+  if (
+    view.byteLength < 4 ||
+    view[0] !== 0x00 ||
+    view[1] !== 0x61 ||
+    view[2] !== 0x73 ||
+    view[3] !== 0x6d
+  ) {
+    throw new Error("Could not load the eligibility engine: invalid WASM binary.");
+  }
+}
+
 async function waitForEvaluator(timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (typeof globalThis.kenriEvaluate !== "function") {
@@ -85,6 +98,7 @@ async function initializeEngine(options = {}) {
   }
 
   const bytes = await response.arrayBuffer();
+  assertWasmMagicHeader(bytes);
   const actualDigest = await computeSha256Hex(bytes);
   if (expected) {
     if (!globalThis.crypto?.subtle?.digest) {

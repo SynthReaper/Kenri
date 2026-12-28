@@ -143,11 +143,13 @@ export interface LocalScreenOptions extends LocalEvaluateOptions {
 
 export interface KenriLocalClientOptions {
   /** Optional custom async loader returning the WASM evaluator function. */
-  loadEngine?: () => Promise<WasmEvaluator>;
+  loadEngine?: (options?: { expectedSha256?: string }) => Promise<WasmEvaluator>;
   /** Optional pre-initialized WASM evaluator function. */
   evaluator?: WasmEvaluator;
   /** Optional batch WASM screener function (defaults to globalThis.kenriScreen when loaded). */
   screener?: WasmScreener;
+  /** Optional SHA-256 hex digest (with or without `sha256:` prefix) to verify the loaded WASM binary. */
+  expectedSha256?: string;
 }
 
 export declare class KenriLocalClient {

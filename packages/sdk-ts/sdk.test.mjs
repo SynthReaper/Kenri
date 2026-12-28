@@ -475,3 +475,56 @@ test('KenriLocalClient isolates custom engines from global kenriScreen and initi
     else globalThis.kenriScreenExplicit = prevScreenExplicit;
   }
 });
+
+test('loadWasmEngine rejects non-WASM payloads without \\0asm magic header before instantiate', async (t) => {
+  const prevGo = globalThis.Go;
+  const prevEval = globalThis.kenriEvaluate;
+  delete globalThis.kenriEvaluate;
+  globalThis.Go = class MockGo {
+    constructor() {
+      this.importObject = {};
+    }
+    async run() {}
+  };
+
+  let instantiateCalled = false;
+  t.mock.method(WebAssembly, 'instantiate', async () => {
+    instantiateCalled = true;
+    throw new Error('should not be called');
+  });
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    status: 200,
+    arrayBuffer: async () => new TextEncoder().encode('<html>404</html>').buffer,
+  }));
+
+  try {
+    const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?badmagic=1');
+    await assert.rejects(
+      () => loadWasmEngine(),
+      /invalid WASM binary/,
+    );
+    assert.equal(instantiateCalled, false);
+  } finally {
+    if (prevGo === undefined) delete globalThis.Go;
+    else globalThis.Go = prevGo;
+    if (prevEval === undefined) delete globalThis.kenriEvaluate;
+    else globalThis.kenriEvaluate = prevEval;
+  }
+});
+
+test('KenriLocalClient forwards expectedSha256 to loadEngine', async () => {
+  const digest = 'a'.repeat(64);
+  const seenOptions = [];
+  const local = new KenriLocalClient({
+    expectedSha256: ` ${digest} `,
+    loadEngine: async (opts) => {
+      seenOptions.push(opts);
+      return () => JSON.stringify({ scheme_id: 's1', outcome: 'eligible' });
+    },
+  });
+
+  const res = await local.evaluate({ id: 's1' }, {}, '2026-12-20');
+  assert.equal(res.data.outcome, 'eligible');
+  assert.deepEqual(seenOptions, [{ expectedSha256: digest }]);
+});
