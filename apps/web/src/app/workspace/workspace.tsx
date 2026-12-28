@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { programDetailHref, workspaceKey, type LiveProgram } from "../../lib/cloud-programs";
 import type { BulkSchemeRow } from "../../lib/byok-ai";
 import { changeMemberView, fetchMemberPage, memberPageSize, type MemberView } from "../../lib/workspace-members";
+import { attachNavigationGuards, createLeaveController } from "../../lib/workspace-leave-guard";
 import {
   buildSaveRpcCall,
   canWithdraw,
@@ -177,8 +178,10 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   const [creating, setCreating] = useState(false);
   const [edits, setEdits] = useState<DraftEdits>();
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
-  const pendingLeaveAction = useRef<(() => void) | null>(null);
+  const leaveControllerRef = useRef(createLeaveController());
   const keepEditingButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmDiscardButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -187,6 +190,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
     pendingProgram ? "account" : "submissions",
   );
   const editorHeading = useRef<HTMLHeadingElement>(null);
+  const selectAllEligibleRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (pendingProgram) setWorkspaceTab("account");
@@ -341,23 +345,56 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
     return true;
   });
 
+  const eligibleProposals = isEditorialReviewer(member?.role)
+    ? proposals.filter(
+        (proposal) =>
+          proposal.status === "submitted" &&
+          (proposal.author_id !== member?.id || member?.role === "master_admin"),
+      )
+    : [];
+  const allEligibleSelected =
+    eligibleProposals.length > 0 &&
+    eligibleProposals.every((proposal) => Object.hasOwn(bulkSelected, proposal.id));
+  const someEligibleSelected = eligibleProposals.some((proposal) =>
+    Object.hasOwn(bulkSelected, proposal.id),
+  );
+
+  useEffect(() => {
+    if (selectAllEligibleRef.current) {
+      selectAllEligibleRef.current.indeterminate = someEligibleSelected && !allEligibleSelected;
+    }
+  }, [someEligibleSelected, allEligibleSelected]);
+
   useEffect(() => {
     if (!edits) return;
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [edits]);
+    return attachNavigationGuards(window, true, (proceed) => {
+      requestLeaveEditor(proceed);
+    });
+  }, [Boolean(edits), busy]);
 
   useEffect(() => {
     if (!discardDialogOpen) return;
     keepEditingButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        pendingLeaveAction.current = null;
-        setDiscardDialogOpen(false);
+        event.preventDefault();
+        cancelDiscardDialog();
+        return;
+      }
+      if (event.key === "Tab") {
+        const first = keepEditingButtonRef.current;
+        const last = confirmDiscardButtonRef.current;
+        if (!first || !last) return;
+        const active = document.activeElement;
+        if (event.shiftKey) {
+          if (active === first || (active !== last && active !== first)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || (active !== first && active !== last)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -371,27 +408,40 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   }
 
   function requestLeaveEditor(onConfirm: () => void) {
-    if (busy) return;
-    if (!edits) {
-      clearEditorState();
-      onConfirm();
-      return;
+    const outcome = leaveControllerRef.current.requestLeave({
+      isBusy: busy,
+      isDirty: Boolean(edits),
+      action: () => {
+        clearEditorState();
+        onConfirm();
+      },
+    });
+    if (outcome === "confirm") {
+      restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setDiscardDialogOpen(true);
     }
-    pendingLeaveAction.current = onConfirm;
-    setDiscardDialogOpen(true);
   }
 
   function cancelDiscardDialog() {
-    pendingLeaveAction.current = null;
+    leaveControllerRef.current.cancel();
     setDiscardDialogOpen(false);
+    const previous = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (previous && previous.isConnected) {
+      requestAnimationFrame(() => previous.focus());
+    }
   }
 
   function confirmDiscardDialog() {
-    const action = pendingLeaveAction.current;
-    pendingLeaveAction.current = null;
+    const ran = leaveControllerRef.current.confirm(busy);
+    if (!ran) return;
     setDiscardDialogOpen(false);
-    clearEditorState();
-    action?.();
+    restoreFocusRef.current = null;
+    requestAnimationFrame(() => {
+      if (!document.activeElement || document.activeElement === document.body) {
+        editorHeading.current?.focus();
+      }
+    });
   }
 
   function changeQueue(nextFilter: Status | "", nextPage = 0) {
@@ -425,6 +475,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   }
 
   async function run(operation: () => PromiseLike<{ error: { message: string } | null }>, success: string) {
+    leaveControllerRef.current.invalidate();
+    setDiscardDialogOpen(false);
     setBusy(true);
     setError("");
     setMessage("");
@@ -708,6 +760,33 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
             <button className="primary" type="button" disabled={busy} onClick={() => {
               requestLeaveEditor(() => { setSelected(undefined); setRevisingLive(null); setCreating(true); });
             }}>New listing <Icon name="arrow" /></button>
+            {eligibleProposals.length > 0 && (
+              <label className="workspace-bulk-check">
+                <input
+                  ref={selectAllEligibleRef}
+                  type="checkbox"
+                  checked={allEligibleSelected}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setBulkSelected((prev) => {
+                      const next = { ...prev };
+                      if (checked) {
+                        for (const proposal of eligibleProposals) {
+                          next[proposal.id] = proposal.version;
+                        }
+                      } else {
+                        for (const proposal of eligibleProposals) {
+                          delete next[proposal.id];
+                        }
+                      }
+                      return next;
+                    });
+                  }}
+                />
+                <span>Select all eligible on page ({eligibleProposals.length})</span>
+              </label>
+            )}
             {proposals.length ? <ul>
               {proposals.map((proposal) => {
                 const canBulkSelect =
@@ -1016,8 +1095,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           </div>
         </div>
       )}
-      {showEditorial && workspaceTab === "live" && (
-        <section id="workspace-panel-live" role="tabpanel" aria-labelledby="workspace-tab-live" className="panel workspace-members">
+      {showEditorial && (
+        <section id="workspace-panel-live" role="tabpanel" aria-labelledby="workspace-tab-live" className="panel workspace-members" hidden={workspaceTab !== "live"}>
           <h2>{t("workspace.live_heading")}</h2>
           <p>{t("workspace.live_description")}</p>
           <label>{t("workspace.live_filter_label")}
@@ -1036,8 +1115,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           </ul> : <p>{livePrograms.length ? t("workspace.live_no_match") : t("workspace.live_empty")}</p>}
         </section>
       )}
-      {showEditorial && workspaceTab === "imports" && (
-        <section id="workspace-panel-imports" role="tabpanel" aria-labelledby="workspace-tab-imports" className="panel workspace-members">
+      {showEditorial && (
+        <section id="workspace-panel-imports" role="tabpanel" aria-labelledby="workspace-tab-imports" className="panel workspace-members" hidden={workspaceTab !== "imports"}>
           <h2>{t("workspace.imports_heading")}</h2>
           <p>{t("workspace.imports_description")}</p>
           {inbox.length > 0 && (
@@ -1118,8 +1197,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           </ul> : <p>{inbox.length ? "No imported sources match these filters. Try clearing your search or unchecking the dataset filter." : t("workspace.imports_empty")}</p>}
         </section>
       )}
-      {member && isAdmin(member.role) && workspaceTab === "team" && (
-        <div id="workspace-panel-team" role="tabpanel" aria-labelledby="workspace-tab-team">
+      {member && isAdmin(member.role) && (
+        <div id="workspace-panel-team" role="tabpanel" aria-labelledby="workspace-tab-team" hidden={workspaceTab !== "team"}>
         <section className="panel workspace-members" id="workspace-team">
           <h2>{t("workspace.team_heading")}</h2>
           <p>{t("workspace.team_description")}</p>
@@ -1180,8 +1259,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       )}
         </div>
       )}
-      {member && (!showEditorial || workspaceTab === "account") && (
-        <div id="workspace-panel-account" role="tabpanel" aria-labelledby="workspace-tab-account">
+      {member && (
+        <div id="workspace-panel-account" role="tabpanel" aria-labelledby="workspace-tab-account" hidden={Boolean(showEditorial && workspaceTab !== "account")}>
           <WorkspaceAccount client={client} displayName={member.display_name} refresh={refresh}
             pendingProgram={pendingProgram} onClearProgram={onClearProgram}
             onProfileSaved={(name) => setMember((current) => current && { ...current, display_name: name })} />
@@ -1189,38 +1268,53 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       )}
       {discardDialogOpen && (
         <div
-          className="panel"
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="workspace-discard-title"
-          aria-describedby="workspace-discard-body"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) cancelDiscardDialog();
+          }}
           style={{
             position: "fixed",
-            inset: "auto 1rem 1rem 1rem",
-            maxWidth: "28rem",
-            marginInline: "auto",
+            inset: 0,
             zIndex: 50,
-            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.18)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem",
+            backgroundColor: "rgba(0, 0, 0, 0.35)",
           }}
         >
-          <h2 id="workspace-discard-title">{t("workspace.discard_unsaved_title")}</h2>
-          <p id="workspace-discard-body">{t("workspace.discard_unsaved_body")}</p>
-          <div className="actions">
-            <button
-              ref={keepEditingButtonRef}
-              className="secondary"
-              type="button"
-              onClick={cancelDiscardDialog}
-            >
-              {t("workspace.discard_unsaved_cancel")}
-            </button>
-            <button
-              className="primary"
-              type="button"
-              onClick={confirmDiscardDialog}
-            >
-              {t("workspace.discard_unsaved_confirm")}
-            </button>
+          <div
+            className="panel"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="workspace-discard-title"
+            aria-describedby="workspace-discard-body"
+            style={{
+              width: "100%",
+              maxWidth: "28rem",
+              boxShadow: "0 12px 32px rgba(0, 0, 0, 0.18)",
+            }}
+          >
+            <h2 id="workspace-discard-title">{t("workspace.discard_unsaved_title")}</h2>
+            <p id="workspace-discard-body">{t("workspace.discard_unsaved_body")}</p>
+            <div className="actions">
+              <button
+                ref={keepEditingButtonRef}
+                className="secondary"
+                type="button"
+                onClick={cancelDiscardDialog}
+              >
+                {t("workspace.discard_unsaved_cancel")}
+              </button>
+              <button
+                ref={confirmDiscardButtonRef}
+                className="primary"
+                type="button"
+                onClick={confirmDiscardDialog}
+              >
+                {t("workspace.discard_unsaved_confirm")}
+              </button>
+            </div>
           </div>
         </div>
       )}
