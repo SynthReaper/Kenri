@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchLivePrograms, programDetailHref, type LiveProgram } from "../../lib/cloud-programs";
-import { programs } from "../../lib/programs";
 import { useI18n } from "../locale-provider";
 import { ProgramExportButtons } from "../program-export-buttons";
 import {
@@ -11,10 +10,6 @@ import {
 } from "../../lib/program-comparison";
 
 interface DirectoryLink { key: string; title: string; region: string; href: string; live?: LiveProgram }
-
-const bundledLinks: DirectoryLink[] = programs.map((program) => ({
-  key: program.slug, title: program.title, region: program.region, href: `/programs/${program.slug}/`,
-}));
 
 export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved, pendingProgram, onClearProgram }: {
   client: SupabaseClient; displayName: string; refresh: number; onProfileSaved: (name: string) => void;
@@ -66,7 +61,7 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
   }, [client, refresh]);
 
   const directoryLoading = !directoryReady && !directoryUnavailable;
-  const directory = [...bundledLinks, ...live];
+  const directory = live;
   const requested = directory.find(({ key }) => key === pendingProgram);
   const search = query.trim().toLowerCase();
   const matches = search.length >= 2

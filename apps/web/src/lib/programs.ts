@@ -15,24 +15,6 @@ export interface Check {
   criteria: Record<string, string | undefined>;
 }
 
-export interface Program {
-  slug: string;
-  title: string;
-  region: string;
-  category: string;
-  categories?: readonly string[];
-  authority: string;
-  description: string;
-  source: string;
-  sourceChecked: string;
-  apply?: string;
-  check?: Check;
-}
-
-// All directory listings load dynamically from Supabase (`workspace_live_programs`).
-export const programs: readonly Program[] = [];
-export const updates: ReadonlyArray<{ title: string; region: string; summary: string; date: string; source: string }> = [];
-
 export function displayDate(date: string, locale?: string) {
   const parsed = new Date(`${date}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) {

@@ -8,7 +8,6 @@ import { changeMemberView, fetchMemberPage, memberPageSize, type MemberView } fr
 import { attachNavigationGuards, createLeaveController } from "../../lib/workspace-leave-guard";
 import {
   buildSaveRpcCall,
-  canWithdraw,
   getAvailableActions,
   getProposalTargetLiveId,
   isAdmin,

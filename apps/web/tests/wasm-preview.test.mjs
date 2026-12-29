@@ -3,10 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { programs } from "../src/lib/programs.ts";
 
-test("directory has zero hardcoded programs and dynamic detail route exports", () => {
-  assert.equal(programs.length, 0);
+test("dynamic detail route and bundled checks are exported", () => {
   const output = new URL("../out/", import.meta.url);
   assert.ok(existsSync(new URL("programs/detail/index.html", output)));
   const checks = JSON.parse(readFileSync(new URL("checks.json", output)));
