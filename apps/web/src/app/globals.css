@@ -545,3 +545,15 @@ progress::-moz-progress-bar { background: #825697; }
 .cliff-marker:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .cliff-marker[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: var(--white); }
 .cliff-marker-detail { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; margin-top: .5rem; font-size: .84rem; color: var(--ink); }
+
+/* #398: the receipt panel's "Create & share" and "Verify a receipt" sections. */
+.receipt-section {
+  margin-block-start: 1rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--line, rgba(127, 127, 127, 0.3));
+}
+
+.receipt-section > summary {
+  font-weight: 600;
+  cursor: pointer;
+}

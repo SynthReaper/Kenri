@@ -61,7 +61,13 @@ test('life-event screener keeps answers in-tab and does not persist or post them
 });
 
 test('eligibility receipt UI makes no network requests and signs only decision metadata', () => {
-  const ui = fs.readFileSync('apps/web/src/app/programs/detail/eligibility-receipt-panel.tsx', 'utf8');
+  // #398: the verify side (scanner, verifier, caseworker decrypt) is shared with /verify/.
+  const ui = [
+    'apps/web/src/app/programs/detail/eligibility-receipt-panel.tsx',
+    'apps/web/src/app/receipt-verifier.tsx',
+    'apps/web/src/app/verify/page.tsx',
+    'apps/web/src/lib/caseworker-keys.ts',
+  ].map((file) => fs.readFileSync(file, 'utf8')).join('\n');
   const consent = fs.readFileSync('packages/consent/receipts.mjs', 'utf8');
   const sharing = fs.readFileSync('packages/consent/sharing.mjs', 'utf8');
   const packet = fs.readFileSync('packages/packet/eligibility_receipt.mjs', 'utf8');

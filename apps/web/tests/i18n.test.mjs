@@ -229,6 +229,8 @@ test("all five locale dictionaries have complete non-empty parity and citizen UI
     "apps/web/src/app/programs/detail/eligibility-check.tsx",
     "apps/web/src/app/programs/detail/vault-panel.tsx",
     "apps/web/src/app/programs/detail/eligibility-receipt-panel.tsx",
+    "apps/web/src/app/receipt-verifier.tsx",
+    "apps/web/src/app/verify/page.tsx",
   ];
   for (const file of localizedFiles) {
     const src = fs.readFileSync(file, "utf8");

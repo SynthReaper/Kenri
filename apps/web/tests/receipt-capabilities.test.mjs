@@ -11,6 +11,9 @@ import {
 } from "../src/lib/receipt-capabilities.ts";
 
 const panelPath = "apps/web/src/app/programs/detail/eligibility-receipt-panel.tsx";
+const verifierPath = "apps/web/src/app/receipt-verifier.tsx";
+// Since #398 the scan controls live in the shared verifier; copy and share stay in the panel.
+const readReceiptUi = () => fs.readFileSync(panelPath, "utf8") + "\n" + fs.readFileSync(verifierPath, "utf8");
 const NEW_KEYS = [
   "receipt.copy_manual_label",
   "receipt.copy_manual_hint",
@@ -73,7 +76,7 @@ test("QR scanning paths are reported separately when BarcodeDetector exists", ()
 });
 
 test("receipt panel routes clipboard writes through the guard and gates scan controls", () => {
-  const ui = fs.readFileSync(panelPath, "utf8");
+  const ui = readReceiptUi();
   assert.doesNotMatch(ui, /navigator\.clipboard\.writeText/);
   assert.match(ui, /tryWriteClipboard\(/);
   assert.match(ui, /disabled=\{busy \|\| !scanSupport\?\.camera\}/);
@@ -145,7 +148,8 @@ test("receipt panel reselects on every failure and drops stale copy results", ()
   assert.match(ui, /const copied = await tryWriteClipboard\(text\);\s+if \(!copyGuard\.isCurrent\(attempt\)\) return;/);
   // Clearing the field invalidates pending copies and removes its hint.
   assert.match(ui, /function clearManualCopy\(\) \{\s+copyGuard\.invalidate\(\);\s+setManualCopy\(null\);\s+setMessageKey\(clearManualCopyHint\);/);
-  const onReceiptChange = ui.slice(ui.indexOf("function onReceiptChange"), ui.indexOf("async function encryptForCaseworker"));
-  assert.match(onReceiptChange, /clearManualCopy\(\);/);
+  // A new receipt (export) clears the old fallback.
+  const exportReceipt = ui.slice(ui.indexOf("async function exportReceipt"), ui.indexOf("async function copyReceipt"));
+  assert.match(exportReceipt, /clearManualCopy\(\);/);
   assert.doesNotMatch(ui, /setManualCopyText/);
 });
