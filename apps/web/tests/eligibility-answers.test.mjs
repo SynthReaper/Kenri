@@ -3,6 +3,7 @@ import fs from "node:fs";
 import test from "node:test";
 import {
   collectEligibilityAnswers,
+  countSupportedInputs,
   isValidEligibilityDate,
 } from "../src/lib/eligibility-answers.ts";
 
@@ -115,4 +116,32 @@ test("detail checker renders date and money controls and stays local", () => {
     helper,
     /\bfetch\b|XMLHttpRequest|localStorage|sessionStorage|sendBeacon/,
   );
+});
+
+test("countSupportedInputs counts only renderable inputs matching questionsSpec", () => {
+  const rulepack = {
+    inputs: [
+      { id: "resident", type: "bool" },
+      { id: "age", type: "int" },
+      { id: "income", type: "money", currency: "INR" },
+      { id: "dob", type: "date" },
+      { id: "tier", type: "enum", values: ["a", "b"] },
+      { id: "empty_enum", type: "enum", values: [] },
+      { id: "future_type", type: "file" },
+      { id: "missing_question", type: "bool" },
+    ],
+  };
+  const questions = {
+    resident: { label: "Resident?" },
+    age: { label: "Age" },
+    income: { label: "Income" },
+    dob: { label: "Date of birth" },
+    tier: { label: "Tier" },
+    empty_enum: { label: "Empty enum" },
+    future_type: { label: "Unsupported" },
+    orphan_question: { label: "Orphan" },
+  };
+  assert.equal(countSupportedInputs(rulepack, questions), 5);
+  assert.equal(countSupportedInputs(null, questions), 8);
+  assert.equal(countSupportedInputs({}, null), 0);
 });

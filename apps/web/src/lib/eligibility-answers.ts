@@ -61,6 +61,55 @@ export function isValidEligibilityDate(value: unknown): value is string {
   return day <= daysInMonth;
 }
 
+export const SUPPORTED_ELIGIBILITY_INPUT_TYPES: ReadonlySet<string> = new Set([
+  "bool",
+  "int",
+  "money",
+  "date",
+  "enum",
+]);
+
+/**
+ * True when an input entry can actually be rendered by `EligibilityCheck`:
+ * it has a string id, a supported type (with at least one option for `enum`),
+ * and a matching entry in `questionsSpec` (when provided).
+ */
+export function isSupportedEligibilityInput(
+  input: unknown,
+  questionsSpec?: Record<string, unknown> | null,
+): boolean {
+  if (!input || typeof input !== "object") return false;
+  const candidate = input as { id?: unknown; type?: unknown; values?: unknown };
+  if (typeof candidate.id !== "string" || !candidate.id) return false;
+  if (questionsSpec && !Object.hasOwn(questionsSpec, candidate.id)) return false;
+  if (typeof candidate.type !== "string" || !SUPPORTED_ELIGIBILITY_INPUT_TYPES.has(candidate.type)) {
+    return false;
+  }
+  if (candidate.type === "enum") {
+    return Array.isArray(candidate.values) && candidate.values.length > 0;
+  }
+  return true;
+}
+
+/**
+ * Shared question-count helper used by `Catalog`, `ProgramDetailPage`, and
+ * `EligibilityCheck` so every badge and progress-bar denominator matches the
+ * exact number of inputs rendered in the checker form.
+ */
+export function countSupportedInputs(
+  rulepackSpec: unknown,
+  questionsSpec: Record<string, unknown> | null | undefined,
+): number {
+  const inputs =
+    rulepackSpec && typeof rulepackSpec === "object"
+      ? (rulepackSpec as { inputs?: unknown }).inputs
+      : undefined;
+  if (Array.isArray(inputs)) {
+    return inputs.filter((input) => isSupportedEligibilityInput(input, questionsSpec ?? undefined)).length;
+  }
+  return questionsSpec ? Object.keys(questionsSpec).length : 0;
+}
+
 /**
  * Turn raw form values into the typed answers object handed to
  * `window.kenriEvaluate`:

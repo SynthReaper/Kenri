@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { displayDate, type Check } from "../../../lib/programs";
 import { ensureWasmEngine, evaluateWithWasm, type WasmDecision } from "../../../lib/wasm-engine";
 import {
-  collectEligibilityAnswers, enumControlKind, type EligibilityAnswer, type EligibilityInput,
+  collectEligibilityAnswers, countSupportedInputs, enumControlKind, type EligibilityAnswer, type EligibilityInput,
 } from "../../../lib/eligibility-answers";
 import {
   analyzeWhatIfSensitivity,
@@ -146,6 +146,9 @@ export function EligibilityCheck({ vaultId, program, programTitle, programSource
     clearResult();
   }
 
+  const supportedInputCount = published
+    ? countSupportedInputs(published.rulepack, check.questions)
+    : 0;
   const expired = published !== undefined && localDate() > published.review_due;
 
   function clearResult() {
@@ -307,8 +310,8 @@ export function EligibilityCheck({ vaultId, program, programTitle, programSource
         )}
         {published && !expired && (
           <div className="completion">
-            <label htmlFor={progressId}>{answered} {t("checker.answered_of")} {published.rulepack.inputs.length} {t("checker.answered_suffix")}</label>
-            <progress id={progressId} max={published.rulepack.inputs.length} value={answered} />
+            <label htmlFor={progressId}>{answered} {t("checker.answered_of")} {supportedInputCount} {t("checker.answered_suffix")}</label>
+            <progress id={progressId} max={supportedInputCount} value={answered} />
           </div>
         )}
         <fieldset className="question-list" disabled={!published || expired}>

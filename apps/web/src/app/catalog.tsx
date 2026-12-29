@@ -16,6 +16,7 @@ import {
 } from "../lib/cloud-programs";
 import { CategoryIcon, Icon } from "./ui-icon";
 import { useI18n } from "./locale-provider";
+import { countSupportedInputs } from "../lib/eligibility-answers";
 import { classifyFreshness, resolveReviewDate } from "../lib/freshness";
 import { groupRegions } from "../lib/region-search";
 import { loadMoreLabelKey, shouldShowPaginationSummary } from "../lib/catalog-pagination";
@@ -415,13 +416,10 @@ setFacets(page.facets);
           <>
             <ul className="program-grid" ref={grid}>
               {results.map((program) => {
-                const rpInputs = (program.rulepack_spec as { inputs?: unknown } | undefined)?.inputs;
-                const qs = program.questions_spec;
-                const questionCount = Array.isArray(rpInputs) && qs
-                  ? rpInputs.filter((inp) => inp && typeof inp === "object" && typeof (inp as { id?: unknown }).id === "string" && Object.hasOwn(qs, (inp as { id: string }).id)).length
-                  : qs
-                    ? Object.keys(qs).length
-                    : 0;
+                const questionCount = countSupportedInputs(
+                  program.rulepack_spec,
+                  program.questions_spec,
+                );
                 const freshness = classifyFreshness(resolveReviewDate(program));
                 return (
                   <li className="panel program-card" key={program.id}>

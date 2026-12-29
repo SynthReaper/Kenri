@@ -15,6 +15,7 @@ import {
 
 import { CategoryIcon, Icon } from "../../ui-icon";
 import { useI18n } from "../../locale-provider";
+import { countSupportedInputs } from "../../../lib/eligibility-answers";
 import { classifyFreshness, resolveReviewDate } from "../../../lib/freshness";
 import { verificationDocuments } from "../../../lib/program-exports";
 import { ProgramExportButtons, ReminderUnavailableNotice } from "../../program-export-buttons";
@@ -171,7 +172,7 @@ export default function ProgramDetailPage() {
           </time>
 
           {check
-            ? ` · ${Object.keys(check.questions).length} ${t("detail.local_check_questions")} · ${t("detail.rulepack_label")} ${check.id}`
+            ? ` · ${countSupportedInputs(program.rulepack_spec, check.questions)} ${t("detail.local_check_questions")} · ${t("detail.rulepack_label")} ${check.id}`
             : ` · ${t("detail.official_guidance_link")}`}
         </p>
 
