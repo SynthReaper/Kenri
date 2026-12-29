@@ -5,7 +5,12 @@ import { buildDeadlineICS } from './ics.mjs';
 import { mapProfileToForm } from './form_fill.mjs';
 import { buildPrintablePacket, buildPrintablePacketHtml, escapeHtml, safeHttpUrl } from './pdf_export.mjs';
 import fs from 'node:fs';
-import { serializeEligibilityReceipt } from './eligibility_receipt.mjs';
+import {
+  decodeReceiptFragment,
+  encodeReceiptFragment,
+  parseEligibilityReceipt,
+  serializeEligibilityReceipt,
+} from './eligibility_receipt.mjs';
 import { generateReceiptKeyPair, signEligibilityReceipt } from '../consent/receipts.mjs';
 
 test('buildChecklist extracts verify items with source and clause', () => {
@@ -287,4 +292,58 @@ test('buildPrintablePacketHtml applies escaped locale labels with English fallba
   assert.match(html, /<dt>As of<\/dt>/);
   assert.match(html, /contains no personal eligibility answers/);
   assert.match(buildPrintablePacketHtml(packetDecision, packetScheme), /<html lang="en" dir="ltr">/);
+});
+
+async function makeSignedReceiptJson() {
+  const keys = await generateReceiptKeyPair();
+  const receipt = await signEligibilityReceipt(keys.privateKey, {
+    scheme_id: 'sample.scheme',
+    version: '1.0',
+    rulepack_digest: 'a'.repeat(64),
+    decision_digest: 'b'.repeat(64),
+    outcome: 'eligible',
+    as_of: '2026-12-19',
+  });
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keys.publicKey);
+  return serializeEligibilityReceipt(receipt, publicJwk);
+}
+
+test('encodeReceiptFragment and decodeReceiptFragment round-trip and reject malformed base64url (#426)', async () => {
+  const serialized = await makeSignedReceiptJson();
+  const fragment = encodeReceiptFragment(serialized);
+  assert.ok(fragment.startsWith('#receipt='));
+  const decoded = decodeReceiptFragment(fragment);
+  assert.equal(decoded.json, serialized);
+
+  assert.throws(() => decodeReceiptFragment('#receipt=a'), TypeError);
+  assert.throws(() => decodeReceiptFragment('#receipt=bad+chars/='), TypeError);
+});
+
+test('parseEligibilityReceipt enforces 8192-byte UTF-8 cap (#426)', async () => {
+  const serialized = await makeSignedReceiptJson();
+  const exact = serialized + ' '.repeat(8192 - Buffer.byteLength(serialized, 'utf8'));
+  assert.equal(Buffer.byteLength(exact, 'utf8'), 8192);
+  assert.equal(parseEligibilityReceipt(exact).receipt.payload.scheme_id, 'sample.scheme');
+
+  // UTF-16 length <= 8192, UTF-8 byte length > 8192.
+  const twoByteOver = 'é'.repeat(4097);
+  assert.ok(twoByteOver.length <= 8192 && Buffer.byteLength(twoByteOver, 'utf8') === 8194);
+  assert.throws(() => parseEligibilityReceipt(twoByteOver), /too large/);
+
+  const threeByteOver = 'あ'.repeat(2731);
+  assert.ok(threeByteOver.length <= 8192 && Buffer.byteLength(threeByteOver, 'utf8') === 8193);
+  assert.throws(() => parseEligibilityReceipt(threeByteOver), /too large/);
+});
+
+test('decodeReceiptFragment enforces 16384-byte UTF-8 cap (#426)', async () => {
+  const serialized = await makeSignedReceiptJson();
+  const fragment = encodeReceiptFragment(serialized);
+  const padLen = 16384 - Buffer.byteLength(fragment, 'utf8') - '&p='.length;
+  const exact = `${fragment}&p=${'x'.repeat(padLen)}`;
+  assert.equal(Buffer.byteLength(exact, 'utf8'), 16384);
+  assert.equal(decodeReceiptFragment(exact).json, serialized);
+
+  const multiByteOver = `${fragment}&p=${'あ'.repeat(5500)}`;
+  assert.ok(multiByteOver.length <= 16384 && Buffer.byteLength(multiByteOver, 'utf8') > 16384);
+  assert.throws(() => decodeReceiptFragment(multiByteOver), /too large/);
 });

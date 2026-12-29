@@ -1,8 +1,13 @@
 // Portable JSON and QR-ready text for a signed, answer-free eligibility receipt.
 // Signing never requires or serializes citizen inputs or personal profiles.
+import { base64UrlToBytes, bytesToBase64Url } from '../consent/encoding.mjs';
 import { canonicalJson, validEligibilityReceiptPayload } from '../consent/receipts.mjs';
 
 const KEY_FIELDS = ['kty', 'crv', 'x', 'y'];
+const MAX_RECEIPT_JSON_BYTES = 8192;
+const MAX_RECEIPT_FRAGMENT_BYTES = 16384;
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 export function serializeEligibilityReceipt(receipt, publicJwk) {
   if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) ||
@@ -23,7 +28,11 @@ export function serializeEligibilityReceipt(receipt, publicJwk) {
 }
 
 export function parseEligibilityReceipt(serialized) {
-  if (typeof serialized !== 'string' || serialized.length > 8192) {
+  if (
+    typeof serialized !== 'string'
+    || serialized.length > MAX_RECEIPT_JSON_BYTES
+    || UTF8_ENCODER.encode(serialized).byteLength > MAX_RECEIPT_JSON_BYTES
+  ) {
     throw new TypeError('Receipt JSON is missing or too large');
   }
   const value = JSON.parse(serialized);
@@ -41,42 +50,32 @@ export function parseEligibilityReceipt(serialized) {
   return { receipt: { alg: clean.alg, payload: clean.payload, signature: clean.signature }, publicKey: clean.public_key };
 }
 
-function toBase64Url(bytes) {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  const base64 = typeof btoa === 'function'
-    ? btoa(binary)
-    : Buffer.from(bytes).toString('base64');
-  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 function fromBase64Url(encoded) {
   if (typeof encoded !== 'string' || !/^[A-Za-z0-9_-]+$/.test(encoded)) {
     throw new TypeError('Invalid base64url receipt fragment');
   }
-  const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (encoded.length % 4)) % 4);
-  if (typeof atob === 'function') {
-    const binary = atob(padded);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  let bytes;
+  try {
+    bytes = base64UrlToBytes(encoded);
+  } catch {
+    throw new TypeError('Invalid base64url receipt fragment');
   }
-  return Buffer.from(padded, 'base64').toString('utf8');
+  return UTF8_DECODER.decode(bytes);
 }
 
 export function encodeReceiptFragment(serialized) {
   const parsed = parseEligibilityReceipt(serialized);
   const canonical = serializeEligibilityReceipt(parsed.receipt, parsed.publicKey);
-  const bytes = new TextEncoder().encode(canonical);
-  return `#receipt=${toBase64Url(bytes)}`;
+  const bytes = UTF8_ENCODER.encode(canonical);
+  return `#receipt=${bytesToBase64Url(bytes)}`;
 }
 
 export function decodeReceiptFragment(input) {
-  if (typeof input !== 'string' || input.length > 16384) {
+  if (
+    typeof input !== 'string'
+    || input.length > MAX_RECEIPT_FRAGMENT_BYTES
+    || UTF8_ENCODER.encode(input).byteLength > MAX_RECEIPT_FRAGMENT_BYTES
+  ) {
     throw new TypeError('Receipt URL fragment is missing or too large');
   }
   const hashIndex = input.indexOf('#');
