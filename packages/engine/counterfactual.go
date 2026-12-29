@@ -5,7 +5,6 @@ import (
 	"math"
 	"sort"
 	"strconv"
-	"time"
 )
 
 const (
@@ -254,35 +253,21 @@ func collectFieldNumericThresholds(compiled *CompiledRulepack, asOf, field strin
 	return out
 }
 
-// calendarShift clamps a shift to the last day of the target month.
-// time.AddDate normalizes February 31 into March, skipping valid boundaries.
-func calendarShift(t time.Time, years, months int) time.Time {
-	first := time.Date(t.Year()+years, t.Month(), 1, 0, 0, 0, 0, time.UTC)
-	first = first.AddDate(0, months, 0)
-	lastDay := first.AddDate(0, 1, -1).Day()
-	day := t.Day()
-	if day > lastDay {
-		day = lastDay
-	}
-	return first.AddDate(0, 0, day-1)
-}
-
 // Date candidates use exact calendar boundaries and adjacent days. Numeric
 // thresholds also seed year/month offsets from as_of for duration rules.
 func collectHintDates(compiled *CompiledRulepack, asOf string, thresholds []Decimal) []string {
 	seen := map[string]struct{}{}
-	add := func(t time.Time) {
+	add := func(iso string) {
 		for _, delta := range []int{-1, 0, 1} {
-			s := t.AddDate(0, 0, delta).Format("2006-01-02")
-			if _, err := time.Parse("2006-01-02", s); err == nil {
+			if s, err := addDays(iso, delta); err == nil {
 				seen[s] = struct{}{}
 			}
 		}
 	}
 	addString := func(v any) {
 		if s, ok := v.(string); ok {
-			if t, err := time.Parse("2006-01-02", s); err == nil {
-				add(t)
+			if _, _, _, err := parseISODate(s); err == nil {
+				add(s)
 			}
 		}
 	}
@@ -298,23 +283,29 @@ func collectHintDates(compiled *CompiledRulepack, asOf string, thresholds []Deci
 		}
 		return true
 	})
-	if anchor, err := time.Parse("2006-01-02", asOf); err == nil {
-		for _, d := range thresholds {
-			n, ok := integralHintValue(d)
-			if !ok || n < -120000 || n > 120000 {
-				continue
-			}
-			// Include the next complete duration as well as the threshold:
-			// a strict >18-years rule needs the 19-year boundary.
-			for _, step := range []int64{n - 1, n, n + 1} {
-				if step < -120000 || step > 120000 {
+	if _, _, _, err := parseISODate(asOf); err == nil {
+		{
+			for _, d := range thresholds {
+				n, ok := integralHintValue(d)
+				if !ok || n < -120000 || n > 120000 {
 					continue
 				}
-				for _, sign := range []int{-1, 1} {
-					offset := sign * int(step)
-					add(calendarShift(anchor, 0, offset))
-					if offset >= -9999 && offset <= 9999 {
-						add(calendarShift(anchor, offset, 0))
+				// Include the next complete duration as well as the threshold:
+				// a strict >18-years rule needs the 19-year boundary.
+				for _, step := range []int64{n - 1, n, n + 1} {
+					if step < -120000 || step > 120000 {
+						continue
+					}
+					for _, sign := range []int{-1, 1} {
+						offset := sign * int(step)
+						if s, err := addMonths(asOf, offset); err == nil {
+							add(s)
+						}
+						if offset >= -9999 && offset <= 9999 {
+							if s, err := addMonths(asOf, offset*12); err == nil {
+								add(s)
+							}
+						}
 					}
 				}
 			}
@@ -560,12 +551,12 @@ func hintDistance(spec InputSpec, current, candidate any) hintDistanceValue {
 	case "date":
 		cur, cok := current.(string)
 		next, nok := candidate.(string)
-		a, ae := time.Parse("2006-01-02", cur)
-		b, be := time.Parse("2006-01-02", next)
+		ay, am, ad, ae := parseISODate(cur)
+		by, bm, bd, be := parseISODate(next)
 		if !cok || !nok || ae != nil || be != nil {
 			return hintDistanceValue{overflow: true}
 		}
-		days := (b.Unix() - a.Unix()) / 86400
+		days := int64(daysSinceEpoch(by, bm, bd) - daysSinceEpoch(ay, am, ad))
 		if days < 0 {
 			days = -days
 		}

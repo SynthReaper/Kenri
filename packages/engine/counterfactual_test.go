@@ -251,7 +251,7 @@ func TestComputeHintsDoesNotPreferOverflowedDistance(t *testing.T) {
 func TestComputeHintsInlineThresholdAndDate(t *testing.T) {
 	for _, tc := range []struct {
 		name, typ, expr string
-		current, want any
+		current, want   any
 	}{
 		{"inline", "int", "x <= 50", int64(51), int64(50)},
 		{"negative", "int", "x <= -5", int64(-4), int64(-5)},
@@ -261,8 +261,8 @@ func TestComputeHintsInlineThresholdAndDate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rp := &Rulepack{
 				Effective: EffectiveInterval{From: "2024-01-01"},
-				Inputs: []InputSpec{{ID: "x", Type: tc.typ, Mutable: true}},
-				Criteria: []Criterion{{ID: "rule", Kind: "require", When: tc.expr}},
+				Inputs:    []InputSpec{{ID: "x", Type: tc.typ, Mutable: true}},
+				Criteria:  []Criterion{{ID: "rule", Kind: "require", When: tc.expr}},
 			}
 			asOf := "2024-03-01"
 			in := Inputs{"x": tc.current}
@@ -283,7 +283,7 @@ func TestComputeHintsInlineThresholdAndDate(t *testing.T) {
 
 func TestCollectNumericThresholdsCompiledExpressions(t *testing.T) {
 	rp := &Rulepack{
-		Derived: []DerivedSpec{{ID: "d", Expr: "max(-5, 2.0)"}},
+		Derived:  []DerivedSpec{{ID: "d", Expr: "max(-5, 2.0)"}},
 		Criteria: []Criterion{{ID: "rule", Kind: "require", When: "d in [2, 7]"}},
 	}
 	c, err := Compile(rp)
@@ -301,7 +301,6 @@ func TestCollectNumericThresholdsCompiledExpressions(t *testing.T) {
 		}
 	}
 }
-
 
 func TestComputeHintsIgnoresUnrelatedLiteralThresholds(t *testing.T) {
 	rp := &Rulepack{
@@ -334,7 +333,7 @@ func TestComputeHintsIgnoresUnrelatedLiteralThresholds(t *testing.T) {
 func TestComputeHintsStrictWholeYearBoundary(t *testing.T) {
 	rp := &Rulepack{
 		Effective: EffectiveInterval{From: "2024-01-01"},
-		Inputs: []InputSpec{{ID: "x", Type: "date", Mutable: true}},
+		Inputs:    []InputSpec{{ID: "x", Type: "date", Mutable: true}},
 		Criteria: []Criterion{{
 			ID: "age", Kind: "require", When: "years_between(x, as_of) > 18",
 		}},
@@ -351,7 +350,7 @@ func TestComputeHintsStrictWholeYearBoundary(t *testing.T) {
 func TestComputeHintsMonthEndClamping(t *testing.T) {
 	rp := &Rulepack{
 		Effective: EffectiveInterval{From: "2024-01-01"},
-		Inputs: []InputSpec{{ID: "x", Type: "date", Mutable: true}},
+		Inputs:    []InputSpec{{ID: "x", Type: "date", Mutable: true}},
 		Criteria: []Criterion{{
 			ID: "month", Kind: "require", When: "months_between(x, as_of) == 1",
 		}},
@@ -362,5 +361,12 @@ func TestComputeHintsMonthEndClamping(t *testing.T) {
 	}
 	if len(dec.Hints) != 1 || dec.Hints[0].Value != "2024-02-29" {
 		t.Fatalf("expected last valid February day, got %+v", dec.Hints)
+	}
+}
+
+func TestHintDistanceCountsLeapDay(t *testing.T) {
+	got := hintDistance(InputSpec{Type: "date"}, "2024-03-01", "2024-02-28")
+	if got.overflow || CompareDecimal(got.value, decimalFromInt(2)) != 0 {
+		t.Fatalf("expected a distance of 2 days, got %+v", got)
 	}
 }
