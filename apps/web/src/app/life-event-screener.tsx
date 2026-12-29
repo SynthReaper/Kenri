@@ -21,6 +21,7 @@ import {
   type TriAnswer,
 } from "../lib/life-event-screener";
 import { groupRegions } from "../lib/region-search";
+import { clearScreenerPrefill, saveScreenerPrefill } from "../lib/screener-prefill";
 import { ensureWasmEngine, evaluateWithWasm, screenWithWasm } from "../lib/wasm-engine";
 import { useI18n } from "./locale-provider";
 import { Icon } from "./ui-icon";
@@ -157,6 +158,7 @@ function SchemeCard({
 export function LifeEventScreener() {
   const { t } = useI18n();
   const [profile, setProfile] = useState<LifeEventProfile>(EMPTY_PROFILE);
+  const [reuseInTab, setReuseInTab] = useState(false);
   const [programs, setPrograms] = useState<ScreenableProgram[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -245,6 +247,11 @@ export function LifeEventScreener() {
         evaluateWithWasm,
       );
       setResult(next);
+      if (reuseInTab) {
+        saveScreenerPrefill(profile);
+      } else {
+        clearScreenerPrefill();
+      }
     } catch (error) {
       setEvalError(error instanceof Error ? error.message : t("screener.eval_error"));
     }
@@ -252,6 +259,8 @@ export function LifeEventScreener() {
 
   function clearProfile() {
     setProfile(EMPTY_PROFILE);
+    setReuseInTab(false);
+    clearScreenerPrefill();
     setResult(null);
     setEvalError("");
   }
@@ -378,6 +387,22 @@ export function LifeEventScreener() {
         />
 
         <p className="form-hint">{t("screener.optional_hint")}</p>
+        <label className="workspace-bulk-check">
+          <input
+            type="checkbox"
+            checked={reuseInTab}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked;
+              setReuseInTab(checked);
+              if (checked) {
+                saveScreenerPrefill(profile);
+              } else {
+                clearScreenerPrefill();
+              }
+            }}
+          />
+          <span>Reuse my answers on program pages for this tab</span>
+        </label>
         <div className="actions">
           <button className="primary" type="submit" disabled={loading || !engineReady}>
             {t("screener.submit")} <Icon name="arrow" />

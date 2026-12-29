@@ -18,6 +18,11 @@ import {
   type SensitivityRulepack,
 } from "../../../lib/what-if-sensitivity";
 import { explainDecision } from "../../../lib/result-explanation";
+import {
+  clearScreenerPrefill,
+  loadScreenerPrefill,
+  matchPrefillToInputs,
+} from "../../../lib/screener-prefill";
 import { Icon } from "../../ui-icon";
 import { useI18n } from "../../locale-provider";
 
@@ -66,6 +71,7 @@ export function EligibilityCheck({ vaultId, program, programTitle, programSource
   const [whatIfExpanded, setWhatIfExpanded] = useState(false);
   const [whatIfError, setWhatIfError] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
+  const [prefilledIds, setPrefilledIds] = useState<string[]>([]);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   // Scope DOM ids to this instance so two checkers on one page cannot collide.
   const idPrefix = useId();
@@ -111,6 +117,34 @@ export function EligibilityCheck({ vaultId, program, programTitle, programSource
   useEffect(() => {
     if (decision) resultHeading.current?.focus();
   }, [decision]);
+
+  useEffect(() => {
+    if (!published || !formRef.current) return;
+    const prefill = loadScreenerPrefill();
+    if (!prefill) return;
+    const matched = matchPrefillToInputs(prefill, published.rulepack.inputs);
+    const ids = Object.keys(matched);
+    if (ids.length === 0) return;
+    const form = formRef.current;
+    for (const id of ids) {
+      applyAnswerToForm(form, id, matched[id]);
+    }
+    setPrefilledIds(ids);
+    setAnswered(ids.length);
+  }, [published]);
+
+  function clearPrefilledAnswers() {
+    clearScreenerPrefill();
+    const form = formRef.current;
+    if (form) {
+      for (const id of prefilledIds) {
+        applyAnswerToForm(form, id, undefined);
+      }
+    }
+    setPrefilledIds([]);
+    setAnswered(0);
+    clearResult();
+  }
 
   const expired = published !== undefined && localDate() > published.review_due;
 
@@ -263,6 +297,14 @@ export function EligibilityCheck({ vaultId, program, programTitle, programSource
           </div>
           {published?.rulepack.status === "draft" && <span className="tag">{t("checker.draft_badge")}</span>}
         </header>
+        {published && !expired && prefilledIds.length > 0 && (
+          <div className="checker-message" role="status">
+            <p>Some answers were pre-filled from your screener in this tab.</p>
+            <button type="button" className="secondary" onClick={clearPrefilledAnswers}>
+              Clear pre-filled answers
+            </button>
+          </div>
+        )}
         {published && !expired && (
           <div className="completion">
             <label htmlFor={progressId}>{answered} {t("checker.answered_of")} {published.rulepack.inputs.length} {t("checker.answered_suffix")}</label>
