@@ -151,6 +151,34 @@
         ]
       },
       "expected_error": "currency mismatch"
+    },
+    {
+      "name": "k3_household_missing_member_field_preserves_parent_list",
+      "scheme_id": "in.example.money-household",
+      "as_of": "2026-06-01",
+      "inputs": {
+        "household_income": {
+          "amount": 200000,
+          "currency": "INR"
+        },
+        "members": [
+          {
+            "income": 100000,
+            "is_senior": true,
+            "resident": true
+          },
+          {
+            "is_senior": false,
+            "resident": true
+          }
+        ]
+      },
+      "expected_outcome": "needs_info",
+      "expected_missing_inputs": [
+        "members.income"
+      ],
+      "expected_rulepack_digest": "aefc021d2b8b0c2a5eb815ecff4507b4bd77d3f5a47b567ccaa002bfe33d83af",
+      "expected_decision_digest": "80f3e3cbac3d8e0f1a4b4461fa1c3ae5bc59788ec04c2ed07ad94ae210be1241"
     }
   ]
 }

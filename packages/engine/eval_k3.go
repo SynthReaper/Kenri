@@ -450,7 +450,7 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		for _, m := range items {
 			raw, exists := m[field]
 			if !exists {
-				c.addMissingField(missingFields, field, used)
+				c.addMissingListField(missingFields, n.args[0], field, used)
 				continue
 			}
 			if _, iok := toInt64(raw); !iok {
@@ -512,7 +512,7 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		for _, m := range items {
 			raw, exists := m[field]
 			if !exists {
-				c.addMissingField(missingFields, field, used)
+				c.addMissingListField(missingFields, n.args[0], field, used)
 				continue
 			}
 			b, ok := raw.(bool)
@@ -533,6 +533,24 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 	default:
 		return k3Val{}, fmt.Errorf("unknown function %q", n.op)
 	}
+}
+
+func (c *evalCtx) addMissingListField(missing map[string]struct{}, listNode *exprNode, field string, used map[string]struct{}) {
+	if listNode != nil && listNode.kind == nodeIdent {
+		if listName, ok := listNode.val.(string); ok && listName != "" {
+			if _, isDerived := c.derived[listName]; !isDerived {
+				missing[listName+"."+field] = struct{}{}
+				return
+			}
+		}
+	}
+	if len(used) == 1 {
+		for k := range used {
+			missing[k+"."+field] = struct{}{}
+			return
+		}
+	}
+	c.addMissingField(missing, field, used)
 }
 
 func (c *evalCtx) addMissingField(missing map[string]struct{}, field string, used map[string]struct{}) {
