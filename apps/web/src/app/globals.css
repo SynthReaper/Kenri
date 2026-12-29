@@ -426,6 +426,46 @@ progress::-moz-progress-bar { background: #825697; }
 .workspace-summary-table { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .92rem; }
 .workspace-summary-table th, .workspace-summary-table td { padding-block: .45rem; padding-inline: .6rem; border-bottom: 1px solid var(--line); text-align: start; }
 .workspace-summary-table th { font-size: .82rem; color: var(--muted); font-weight: 700; }
+.comparison-table {
+  width: 100%;
+  border-spacing: 0;
+  margin-top: .5rem;
+  font-size: .92rem;
+  overflow-wrap: anywhere;
+}
+
+.comparison-table th,
+.comparison-table td {
+  padding-block: .45rem;
+  padding-inline: .6rem;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.comparison-table th {
+  font-size: .82rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.comparison-table td {
+  min-inline-size: 11rem;
+}
+
+.comparison-table th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--white);
+  border-inline-end: 1px solid var(--line);
+  inline-size: 8rem;
+  min-inline-size: 7rem;
+}
+
+.comparison-table [data-match-status] small { display: inline-block; margin-top: .25rem; padding: .1rem .5rem; border-radius: 1rem; font-size: .75rem; }
+.comparison-table [data-match-status="matching"] small { color: #2f5d32; background: #eff5e9; }
+.comparison-table [data-match-status="differs"] small { color: #7a4a12; background: #fdf0e7; }
 @media (max-width: 43rem) {
   .workspace-grid, .workspace-members form, .workspace-account, .workspace-fields-row, .workspace-summary-metrics, .workspace-summary-grid { grid-template-columns: minmax(0, 1fr); }
   .workspace-toolbar { align-items: start; flex-direction: column; }
@@ -450,6 +490,8 @@ progress::-moz-progress-bar { background: #825697; }
   .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   .workspace-nav button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
   .workspace-toolbar.panel { background: var(--white); color: var(--ink); border-color: var(--line); }
+  .comparison-table [data-match-status="matching"] small { color: #a7dca9; background: #1c2a1e; }
+  .comparison-table [data-match-status="differs"] small { color: #f2c088; background: #2d231b; }
   .check-band { background: #1f1728; color: var(--ink); }
   .featured-card { background: #2b2036; border-color: #5b466d; }
   .featured-card a { color: var(--ink); }

@@ -65,6 +65,7 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
     };
   }, [client, refresh]);
 
+  const directoryLoading = !directoryReady && !directoryUnavailable;
   const directory = [...bundledLinks, ...live];
   const requested = directory.find(({ key }) => key === pendingProgram);
   const search = query.trim().toLowerCase();
@@ -160,20 +161,21 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
           {search.length >= 2 && !matches.length && <p role="status">No unsaved programs match.</p>}
           {saved.length > 0 ? <ul className="workspace-imports" aria-label="Your saved programs">{saved.map((key) => {
             const entry = directory.find((program) => program.key === key);
+            const title = entry?.title ?? (directoryLoading ? t("detail.loading") : t("workspace.listing_unavailable"));
             const isCompared = selectedForCompare.includes(key);
-            return <li key={key}>{entry ? <a href={entry.href} rel="noreferrer">{entry.title}</a> : <span>{t("workspace.listing_unavailable")}</span>}
+            return <li key={key}>{entry ? <a href={entry.href} rel="noreferrer">{title}</a> : <span>{title}</span>}
               <div className="actions">
                 <button
                   type="button"
                   className="secondary"
                   aria-pressed={isCompared}
                   onClick={() => toggleCompare(key)}
-                  aria-label={isCompared ? `${t("workspace.remove_from_comparison_button")} ${entry?.title ?? t("workspace.listing_unavailable")}` : `${t("workspace.compare_button")} ${entry?.title ?? t("workspace.listing_unavailable")}`}
+                  aria-label={`${isCompared ? t("workspace.remove_from_comparison_button") : t("workspace.compare_button")} ${title}`}
                 >
                   {isCompared ? t("workspace.in_comparison") : t("workspace.compare_button")}
                 </button>
                 {entry?.live && <ProgramExportButtons program={entry.live} />}
-                <button type="button" className="secondary" disabled={busy} onClick={() => toggleSave(key, true)} aria-label={`${t("workspace.remove_button")} ${entry?.title ?? t("workspace.listing_unavailable")}`}>{t("workspace.remove_button")}</button>
+                <button type="button" className="secondary" disabled={busy} onClick={() => toggleSave(key, true)} aria-label={`${t("workspace.remove_button")} ${title}`}>{t("workspace.remove_button")}</button>
               </div></li>;
           })}</ul> : <p>{t("workspace.no_saved_programs")}</p>}
         </>}
@@ -192,6 +194,8 @@ export function WorkspaceAccount({ client, displayName, refresh, onProfileSaved,
         </header>
         {selectedForCompare.length === 0 ? (
           <p className="muted">{t("workspace.compare_empty_hint")}</p>
+        ) : directoryLoading ? (
+          <p className="muted" role="status">{t("catalog.loading")}</p>
         ) : (
           <div style={{ overflowX: "auto" }} role="region" aria-label={t("workspace.compare_heading")}>
             <table className="comparison-table">
