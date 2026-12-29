@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import {
   catalogCacheKey,
+  clearCatalogCache,
   loadCachedCatalogSearch,
   saveCachedCatalogSearch,
 } from '../src/lib/cloud-programs.ts';
@@ -396,6 +397,57 @@ test('catalog cache helpers tolerate blocked localStorage and quota errors', () 
   setWindow({ localStorage: storage }, () => {
     saveCachedCatalogSearch({ query: 'quota' }, sampleResult());
     assert.ok(storage.values.has(catalogCacheKey({ query: 'quota' })));
+  });
+});
+
+test('clearCatalogCache removes only kenri:catalog:v1:* keys and preserves kenri:locale', () => {
+  const storage = createStorage();
+  storage.setItem('kenri:locale', 'hi');
+  storage.setItem('other:setting', 'keep');
+  storage.setItem(catalogCacheKey({ query: 'housing' }), JSON.stringify({
+    accessedAt: Date.now(),
+    result: sampleResult(),
+  }));
+  storage.setItem(catalogCacheKey({ region: 'India' }), JSON.stringify({
+    accessedAt: Date.now(),
+    result: sampleResult(),
+  }));
+
+  const deletedCaches = [];
+  const caches = {
+    async delete(name) {
+      deletedCaches.push(name);
+      return true;
+    },
+  };
+
+  setWindow({ localStorage: storage, caches }, () => {
+    const removed = clearCatalogCache();
+    assert.equal(removed, 2);
+  });
+
+  assert.equal(storage.getItem('kenri:locale'), 'hi');
+  assert.equal(storage.getItem('other:setting'), 'keep');
+  assert.equal(storage.values.has(catalogCacheKey({ query: 'housing' })), false);
+  assert.equal(storage.values.has(catalogCacheKey({ region: 'India' })), false);
+  assert.deepEqual(deletedCaches, ['kenri-catalog-v2']);
+});
+
+test('clearCatalogCache tolerates blocked localStorage and CacheStorage', () => {
+  const throwingWindow = {};
+  Object.defineProperty(throwingWindow, 'localStorage', {
+    get() {
+      throw new DOMException('Storage blocked', 'SecurityError');
+    },
+  });
+  Object.defineProperty(throwingWindow, 'caches', {
+    get() {
+      throw new DOMException('Caches blocked', 'SecurityError');
+    },
+  });
+
+  setWindow(throwingWindow, () => {
+    assert.doesNotThrow(() => assert.equal(clearCatalogCache(), 0));
   });
 });
 

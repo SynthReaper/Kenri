@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
+  clearCatalogCache,
   loadCachedCatalogSearch,
   saveCachedCatalogSearch,
   searchLivePrograms,
@@ -77,6 +78,7 @@ const [facets, setFacets] =
   const [loadingMore, setLoadingMore] = useState(false);
   const [cloudError, setCloudError] = useState(false);
   const [usingCachedFallback, setUsingCachedFallback] = useState(false);
+  const [cacheNotice, setCacheNotice] = useState("");
   const [retryTick, setRetryTick] = useState(0);
   const [moreError, setMoreError] = useState(false);
   const [bundles, setBundles] = useState<CachedRegionalBundle[]>([]);
@@ -389,7 +391,26 @@ setFacets(page.facets);
         <div className="filter-options">
           <label className="checkbox"><input type="checkbox" checked={checksOnly} onChange={(event) => change({ ...filters, checksOnly: event.target.checked })} /> {t("catalog.checks_only")}</label>
           {(query || region || category || checksOnly) && <button className="text-button" type="button" onClick={() => change(defaults)}>{t("catalog.clear_filters")}</button>}
+          <button
+            className="text-button"
+            type="button"
+            onClick={() => {
+              const removed = clearCatalogCache();
+              setCacheNotice(
+                removed > 0
+                  ? `Cleared ${removed} cached search${removed === 1 ? "" : "es"} from this browser.`
+                  : "Local catalog cache cleared.",
+              );
+            }}
+          >
+            Clear local cache
+          </button>
         </div>
+        {cacheNotice && (
+          <p className="form-hint" role="status">
+            {cacheNotice}
+          </p>
+        )}
       </div>
       <div className="catalog-results" aria-busy={loading}>
         {bundleOnly && (
