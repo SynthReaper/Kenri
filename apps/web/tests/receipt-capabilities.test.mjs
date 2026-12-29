@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import {
+  MANUAL_COPY_HINT_KEY,
+  clearManualCopyHint,
+  createRevisionGuard,
   detectQrScanSupport,
   getBarcodeDetectorConstructor,
   tryWriteClipboard,
@@ -75,10 +78,13 @@ test("receipt panel routes clipboard writes through the guard and gates scan con
   assert.match(ui, /tryWriteClipboard\(/);
   assert.match(ui, /disabled=\{busy \|\| !scanSupport\?\.camera\}/);
   assert.match(ui, /disabled=\{!scanSupport\?\.image\}/);
-  assert.match(ui, /readOnly\s+value=\{manualCopyText\}/);
+  assert.match(ui, /readOnly\s+value=\{manualCopy\.text\}/);
+  // The manual-copy hint key is exported from the capabilities module as MANUAL_COPY_HINT_KEY.
+  const lib = fs.readFileSync("apps/web/src/lib/receipt-capabilities.ts", "utf8");
   for (const key of NEW_KEYS) {
-    assert.ok(ui.includes(`"${key}"`), `${key} should be used by the panel`);
+    assert.ok(ui.includes(`"${key}"`) || lib.includes(`"${key}"`), `${key} should be used by the panel`);
   }
+  assert.match(ui, /setMessageKey\(MANUAL_COPY_HINT_KEY\)/);
 });
 
 test("new receipt fallback strings exist in every locale", () => {
@@ -92,4 +98,54 @@ test("new receipt fallback strings exist in every locale", () => {
   const en = JSON.parse(fs.readFileSync("apps/web/src/i18n/en.json", "utf8"));
   assert.match(en["receipt.qr_scan_unavailable_hint"], /#receipt=/);
   assert.match(en["receipt.qr_scan_unavailable_hint"], /JSON/);
+});
+
+test("a copy that fails after the receipt changed does not bring the old text back", async () => {
+  // Mirrors copyWithFallback: the result is applied only if the attempt is still current.
+  const guard = createRevisionGuard();
+  let rejectWrite;
+  const scope = {
+    navigator: { clipboard: { writeText: () => new Promise((_, reject) => { rejectWrite = reject; }) } },
+  };
+  let manualCopy = null;
+  const attempt = guard.next();
+  const pending = tryWriteClipboard("receipt A", scope).then((copied) => {
+    if (!guard.isCurrent(attempt)) return;
+    if (!copied) manualCopy = { text: "receipt A", attempt };
+  });
+  guard.invalidate(); // user pastes receipt B before the clipboard answers
+  rejectWrite(new DOMException("denied", "NotAllowedError"));
+  await pending;
+  assert.equal(manualCopy, null);
+});
+
+test("a newer copy attempt makes the older one stale", () => {
+  const guard = createRevisionGuard();
+  const first = guard.next();
+  const second = guard.next();
+  assert.equal(guard.isCurrent(first), false);
+  assert.equal(guard.isCurrent(second), true);
+  guard.invalidate();
+  assert.equal(guard.isCurrent(second), false);
+});
+
+test("clearing the manual-copy field clears only its own hint", () => {
+  assert.equal(MANUAL_COPY_HINT_KEY, "receipt.copy_manual_hint");
+  assert.equal(clearManualCopyHint("receipt.copy_manual_hint"), "");
+  assert.equal(clearManualCopyHint("receipt.exported_msg"), "receipt.exported_msg");
+  assert.equal(clearManualCopyHint(""), "");
+});
+
+test("receipt panel reselects on every failure and drops stale copy results", () => {
+  const ui = fs.readFileSync(panelPath, "utf8");
+  // A fresh object per failure re-runs the focus/select effect even for the same text.
+  assert.match(ui, /setManualCopy\(\{ text, attempt \}\)/);
+  assert.match(ui, /\}, \[manualCopy\]\);/);
+  // The clipboard result is ignored once the attempt is stale.
+  assert.match(ui, /const copied = await tryWriteClipboard\(text\);\s+if \(!copyGuard\.isCurrent\(attempt\)\) return;/);
+  // Clearing the field invalidates pending copies and removes its hint.
+  assert.match(ui, /function clearManualCopy\(\) \{\s+copyGuard\.invalidate\(\);\s+setManualCopy\(null\);\s+setMessageKey\(clearManualCopyHint\);/);
+  const onReceiptChange = ui.slice(ui.indexOf("function onReceiptChange"), ui.indexOf("async function encryptForCaseworker"));
+  assert.match(onReceiptChange, /clearManualCopy\(\);/);
+  assert.doesNotMatch(ui, /setManualCopyText/);
 });

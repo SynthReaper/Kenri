@@ -47,6 +47,35 @@ export async function tryWriteClipboard(text: string, scope: ScopeLike | undefin
   }
 }
 
+/** Status message shown while the manual-copy field is on screen. */
+export const MANUAL_COPY_HINT_KEY = "receipt.copy_manual_hint";
+
+/** Drops the manual-copy hint once its field is gone, keeping any other status message. */
+export function clearManualCopyHint(messageKey: string): string {
+  return messageKey === MANUAL_COPY_HINT_KEY ? "" : messageKey;
+}
+
+/**
+ * Tracks the latest async attempt. `next()` starts an attempt and returns its
+ * token; `invalidate()` makes every pending token stale, so a late result can
+ * be ignored with `isCurrent(token)`.
+ */
+export function createRevisionGuard() {
+  let current = 0;
+  return {
+    next(): number {
+      current += 1;
+      return current;
+    },
+    invalidate(): void {
+      current += 1;
+    },
+    isCurrent(token: number): boolean {
+      return token === current;
+    },
+  };
+}
+
 export function getBarcodeDetectorConstructor(scope: ScopeLike | undefined = defaultScope()): BarcodeDetectorConstructor | null {
   const ctor = scope?.BarcodeDetector;
   return typeof ctor === "function" ? (ctor as BarcodeDetectorConstructor) : null;

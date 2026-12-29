@@ -18,6 +18,7 @@ import {
   decodeReceiptFragment,
 } from "../../../../../../packages/packet/eligibility_receipt.mjs";
 import {
+  MANUAL_COPY_HINT_KEY, clearManualCopyHint, createRevisionGuard,
   detectQrScanSupport, getBarcodeDetectorConstructor, tryWriteClipboard, type QrScanSupport,
 } from "../../../lib/receipt-capabilities";
 import { useI18n } from "../../locale-provider";
@@ -41,7 +42,10 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
   const [encryptedPayload, setEncryptedPayload] = useState("");
   const [shareMessageKey, setShareMessageKey] = useState("");
   // Text the user must copy by hand when the clipboard API is missing or blocked.
-  const [manualCopyText, setManualCopyText] = useState("");
+  // A new object per failed attempt, so a repeated failure selects the text again.
+  const [manualCopy, setManualCopy] = useState<{ text: string; attempt: number } | null>(null);
+  // Drops clipboard results that finish after the receipt changed or a newer copy started.
+  const [copyGuard] = useState(createRevisionGuard);
   // null until detected on the client, so the static export never enables scan controls it cannot run.
   const [scanSupport, setScanSupport] = useState<QrScanSupport | null>(null);
   const manualCopyRef = useRef<HTMLTextAreaElement | null>(null);
@@ -81,10 +85,10 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
   }, []);
 
   useEffect(() => {
-    if (!manualCopyText) return;
+    if (!manualCopy) return;
     manualCopyRef.current?.focus();
     manualCopyRef.current?.select();
-  }, [manualCopyText]);
+  }, [manualCopy]);
 
   useEffect(() => {
     if (!cameraActive) return;
@@ -135,7 +139,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
     }
     setReceiptJson(normalizedJson);
     setSignerKey("");
-    setManualCopyText("");
+    clearManualCopy();
     invalidateEncryptedPayload();
     await verifySerialized(normalizedJson, trustedKeyRef.current);
   }
@@ -150,7 +154,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
         const decoded = decodeReceiptFragment(hash);
         setReceiptJson(decoded.json);
         setSignerKey("");
-        setManualCopyText("");
+        clearManualCopy();
         invalidateEncryptedPayload();
         setScanMessageKey("receipt.fragment_loaded");
         setPanelOpen(true);
@@ -198,14 +202,23 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
     setShareMessageKey("");
   }
 
+  function clearManualCopy() {
+    copyGuard.invalidate();
+    setManualCopy(null);
+    setMessageKey(clearManualCopyHint);
+  }
+
   async function copyWithFallback(text: string, successKey: string) {
-    if (await tryWriteClipboard(text)) {
-      setManualCopyText("");
+    const attempt = copyGuard.next();
+    const copied = await tryWriteClipboard(text);
+    if (!copyGuard.isCurrent(attempt)) return;
+    if (copied) {
+      setManualCopy(null);
       setMessageKey(successKey);
       return;
     }
-    setManualCopyText(text);
-    setMessageKey("receipt.copy_manual_hint");
+    setManualCopy({ text, attempt });
+    setMessageKey(MANUAL_COPY_HINT_KEY);
   }
 
   async function exportReceipt() {
@@ -213,7 +226,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
     verifyRevision.current += 1;
     setBusy(true);
     setMessageKey("");
-    setManualCopyText("");
+    clearManualCopy();
     invalidateEncryptedPayload();
     try {
       // Ephemeral, non-extractable private key stays inside this browser tab.
@@ -332,7 +345,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
     verifyRevision.current += 1;
     setReceiptJson(event.target.value);
     setSignerKey("");
-    setManualCopyText("");
+    clearManualCopy();
     setVerificationKey("");
     invalidateEncryptedPayload();
   }
@@ -433,13 +446,13 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
         </details>
       )}
       <p role="status">{messageKey ? t(messageKey) : ""}</p>
-      {manualCopyText && (
+      {manualCopy && (
         <label className="question">
           {t("receipt.copy_manual_label")}
           <textarea
             ref={manualCopyRef}
             readOnly
-            value={manualCopyText}
+            value={manualCopy.text}
             rows={4}
             onFocus={(event) => event.currentTarget.select()}
           />
