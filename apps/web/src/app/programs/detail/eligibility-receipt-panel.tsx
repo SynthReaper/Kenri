@@ -17,23 +17,10 @@ import {
   encodeReceiptFragment,
   decodeReceiptFragment,
 } from "../../../../../../packages/packet/eligibility_receipt.mjs";
+import {
+  detectQrScanSupport, getBarcodeDetectorConstructor, tryWriteClipboard, type QrScanSupport,
+} from "../../../lib/receipt-capabilities";
 import { useI18n } from "../../locale-provider";
-
-interface BarcodeDetectorResultLike {
-  rawValue?: string;
-}
-
-interface BarcodeDetectorLike {
-  detect(source: ImageBitmap | HTMLVideoElement): Promise<BarcodeDetectorResultLike[]>;
-}
-
-type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
-
-function getBarcodeDetectorConstructor(): BarcodeDetectorConstructor | null {
-  if (typeof window === "undefined") return null;
-  const ctor = (window as unknown as { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
-  return typeof ctor === "function" ? ctor : null;
-}
 
 function downloadReceipt(json: string) {
   triggerBlobDownload("kenri-eligibility-receipt.json", "application/json", json);
@@ -53,6 +40,12 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
   const [caseworkerKey, setCaseworkerKey] = useState("");
   const [encryptedPayload, setEncryptedPayload] = useState("");
   const [shareMessageKey, setShareMessageKey] = useState("");
+  // Text the user must copy by hand when the clipboard API is missing or blocked.
+  const [manualCopyText, setManualCopyText] = useState("");
+  // null until detected on the client, so the static export never enables scan controls it cannot run.
+  const [scanSupport, setScanSupport] = useState<QrScanSupport | null>(null);
+  const manualCopyRef = useRef<HTMLTextAreaElement | null>(null);
+  const encryptedFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const encryptRevision = useRef(0);
   const verifyRevision = useRef(0);
   const trustedKeyRef = useRef(trustedKey);
@@ -81,10 +74,17 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
   }
 
   useEffect(() => {
+    setScanSupport(detectQrScanSupport());
     return () => {
       stopCamera();
     };
   }, []);
+
+  useEffect(() => {
+    if (!manualCopyText) return;
+    manualCopyRef.current?.focus();
+    manualCopyRef.current?.select();
+  }, [manualCopyText]);
 
   useEffect(() => {
     if (!cameraActive) return;
@@ -135,6 +135,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
     }
     setReceiptJson(normalizedJson);
     setSignerKey("");
+    setManualCopyText("");
     invalidateEncryptedPayload();
     await verifySerialized(normalizedJson, trustedKeyRef.current);
   }
@@ -149,6 +150,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
         const decoded = decodeReceiptFragment(hash);
         setReceiptJson(decoded.json);
         setSignerKey("");
+        setManualCopyText("");
         invalidateEncryptedPayload();
         setScanMessageKey("receipt.fragment_loaded");
         setPanelOpen(true);
@@ -196,11 +198,22 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
     setShareMessageKey("");
   }
 
+  async function copyWithFallback(text: string, successKey: string) {
+    if (await tryWriteClipboard(text)) {
+      setManualCopyText("");
+      setMessageKey(successKey);
+      return;
+    }
+    setManualCopyText(text);
+    setMessageKey("receipt.copy_manual_hint");
+  }
+
   async function exportReceipt() {
     if (!decision) return;
     verifyRevision.current += 1;
     setBusy(true);
     setMessageKey("");
+    setManualCopyText("");
     invalidateEncryptedPayload();
     try {
       // Ephemeral, non-extractable private key stays inside this browser tab.
@@ -225,22 +238,12 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
   }
 
   async function copyReceipt() {
-    try {
-      await navigator.clipboard.writeText(receiptJson);
-      setMessageKey("receipt.copied_msg");
-    } catch {
-      setMessageKey("receipt.copy_failed");
-    }
+    await copyWithFallback(receiptJson, "receipt.copied_msg");
   }
 
   async function copyFragmentLink() {
     if (!qrPayload) return;
-    try {
-      await navigator.clipboard.writeText(qrPayload);
-      setMessageKey("receipt.fragment_copied");
-    } catch {
-      setMessageKey("receipt.copy_failed");
-    }
+    await copyWithFallback(qrPayload, "receipt.fragment_copied");
   }
 
   async function onQrFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -249,7 +252,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
     if (!file) return;
 
     const Detector = getBarcodeDetectorConstructor();
-    if (!Detector || typeof createImageBitmap !== "function") {
+    if (!Detector || !detectQrScanSupport().image) {
       setScanMessageKey("receipt.qr_scan_unsupported");
       return;
     }
@@ -277,7 +280,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
 
   async function startCameraScan() {
     const Detector = getBarcodeDetectorConstructor();
-    if (!Detector || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+    if (!Detector || !detectQrScanSupport().camera) {
       setScanMessageKey("receipt.qr_scan_unsupported");
       return;
     }
@@ -329,6 +332,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
     verifyRevision.current += 1;
     setReceiptJson(event.target.value);
     setSignerKey("");
+    setManualCopyText("");
     setVerificationKey("");
     invalidateEncryptedPayload();
   }
@@ -379,12 +383,14 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
   }
 
   async function copyEncrypted() {
-    try {
-      await navigator.clipboard.writeText(encryptedPayload);
+    if (await tryWriteClipboard(encryptedPayload)) {
       setShareMessageKey("receipt.encrypted_copied");
-    } catch {
-      setShareMessageKey("receipt.copy_failed");
+      return;
     }
+    // The encrypted payload is already shown in a read-only field; select it for a manual copy.
+    setShareMessageKey("receipt.copy_failed");
+    encryptedFieldRef.current?.focus();
+    encryptedFieldRef.current?.select();
   }
 
   function downloadEncrypted() {
@@ -427,15 +433,39 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
         </details>
       )}
       <p role="status">{messageKey ? t(messageKey) : ""}</p>
+      {manualCopyText && (
+        <label className="question">
+          {t("receipt.copy_manual_label")}
+          <textarea
+            ref={manualCopyRef}
+            readOnly
+            value={manualCopyText}
+            rows={4}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </label>
+      )}
       <h3>{t("receipt.verify_heading")}</h3>
       <p className="muted">{t("receipt.verify_description")}</p>
       <div className="actions">
         <label className="secondary">
           {t("receipt.scan_image")}
-          <input type="file" accept="image/*" onChange={(event) => void onQrFileChange(event)} />
+          <input
+            type="file"
+            accept="image/*"
+            disabled={!scanSupport?.image}
+            aria-describedby={scanSupport && !scanSupport.image ? "receipt-scan-hint" : undefined}
+            onChange={(event) => void onQrFileChange(event)}
+          />
         </label>
         {!cameraActive ? (
-          <button type="button" className="secondary" disabled={busy} onClick={() => void startCameraScan()}>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || !scanSupport?.camera}
+            aria-describedby={scanSupport && !scanSupport.camera ? "receipt-scan-hint" : undefined}
+            onClick={() => void startCameraScan()}
+          >
             {t("receipt.scan_camera")}
           </button>
         ) : (
@@ -444,6 +474,11 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
           </button>
         )}
       </div>
+      {scanSupport && (!scanSupport.image || !scanSupport.camera) && (
+        <p className="muted" id="receipt-scan-hint">
+          {t(scanSupport.image || scanSupport.camera ? "receipt.qr_scan_partial_hint" : "receipt.qr_scan_unavailable_hint")}
+        </p>
+      )}
       {cameraActive && (
         <div>
           <video ref={videoRef} muted playsInline width={280} height={210} />
@@ -499,7 +534,7 @@ export function EligibilityReceiptPanel({ decision }: { decision?: WasmDecision 
       {encryptedPayload && (
         <label className="question">
           {t("receipt.encrypted_label")}
-          <textarea aria-label={t("receipt.encrypted_label")} readOnly value={encryptedPayload} rows={6} />
+          <textarea ref={encryptedFieldRef} aria-label={t("receipt.encrypted_label")} readOnly value={encryptedPayload} rows={6} />
         </label>
       )}
       <p role="status">{shareMessageKey ? t(shareMessageKey) : ""}</p>
