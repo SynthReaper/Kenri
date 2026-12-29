@@ -108,4 +108,6 @@ test("WorkspaceTools uses stable rule keys, localToday(), and Download rulepack 
   assert.match(src, /localToday\(\)/);
   assert.match(src, /triggerBlobDownload\(`\$\{safeSlug\}\.rulepack\.json`/);
   assert.match(src, />Download rulepack JSON</);
+  assert.match(src, /if \(normalized\.some\(\(id\) => !id\)\)/);
+  assert.match(src, /Each condition must have a non-empty Input ID\./);
 });

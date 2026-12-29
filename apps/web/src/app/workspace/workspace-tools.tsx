@@ -292,7 +292,11 @@ export function WorkspaceTools({
 
   function downloadRulepackJson() {
     setError(""); setStatus(""); setAiValidation(null);
-    const normalized = rules.map((r) => r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_")).filter(Boolean);
+    const normalized = rules.map((r) => r.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"));
+    if (normalized.some((id) => !id)) {
+      setError("Each condition must have a non-empty Input ID.");
+      return;
+    }
     const unique = new Set(normalized);
     if (unique.size !== normalized.length) {
       setError("Each condition must have a unique Input ID.");
