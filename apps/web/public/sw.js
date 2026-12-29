@@ -8,6 +8,7 @@ const CORE_ASSETS = [
   "/icon-512.png",
   "/kenri.wasm",
   "/kenri-wasm-runtime.js",
+  "/locale-bootstrap.js",
   "/checks.json",
 ];
 
@@ -268,6 +269,7 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname === "/kenri.wasm" ||
     url.pathname === "/kenri-wasm-runtime.js" ||
+    url.pathname === "/locale-bootstrap.js" ||
     url.pathname === "/checks.json" ||
     url.pathname === "/manifest.webmanifest"
   ) {

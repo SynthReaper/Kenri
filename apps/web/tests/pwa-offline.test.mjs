@@ -323,7 +323,7 @@ test('service worker preserves fresh responses when Cache Storage is unavailable
 
 test('sw.js registers required catalog POST caching and a resilient navigation fallback', () => {
   assert.ok(!swSource.includes('self.registration.unregister()'), 'unregister stub must be replaced');
-  for (const asset of ['/kenri.wasm', '/kenri-wasm-runtime.js', '/checks.json', '/manifest.webmanifest']) {
+  for (const asset of ['/kenri.wasm', '/kenri-wasm-runtime.js', '/locale-bootstrap.js', '/checks.json', '/manifest.webmanifest']) {
     assert.ok(swSource.includes(asset), `sw.js must pre-cache ${asset}`);
   }
   assert.ok(swSource.includes('/workspace-api/rest/v1/workspace_live_programs'));
