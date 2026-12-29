@@ -101,6 +101,59 @@ export async function deleteVaultEnvelope(key: string): Promise<void> {
   await run('readwrite', (store) => store.delete(key));
 }
 
+/** Thrown by importVaultEnvelopes when entries would replace saved envelopes the user has not approved. */
+export class VaultImportConflictError extends Error {
+  readonly keys: string[];
+  constructor(keys: string[]) {
+    super(`Import would replace ${keys.length} saved vault entr${keys.length === 1 ? 'y' : 'ies'}.`);
+    this.name = 'VaultImportConflictError';
+    this.keys = keys;
+  }
+}
+
+// #397: restores backup entries in ONE readwrite transaction. The overwrite check and the
+// writes happen together, so another tab cannot slip a conflicting save in between, and
+// any failure aborts the transaction, so a half-finished import never stays committed.
+export async function importVaultEnvelopes(
+  entries: readonly { key: string; envelope: unknown }[],
+  approvedOverwrites: readonly string[] = [],
+): Promise<void> {
+  const connection = getDB();
+  const db = await connection;
+  await new Promise<void>((resolve, reject) => {
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(STORE, 'readwrite');
+    } catch (err) {
+      if (dbPromise === connection) dbPromise = null;
+      try {
+        db.close();
+      } catch {
+        // Already closed.
+      }
+      reject(err);
+      return;
+    }
+    let conflict: VaultImportConflictError | null = null;
+    const store = tx.objectStore(STORE);
+    const approved = new Set(approvedOverwrites);
+    const keysReq = store.getAllKeys();
+    keysReq.onsuccess = () => {
+      const existing = new Set(keysReq.result.filter((k): k is string => typeof k === 'string'));
+      const conflicts = entries.map((entry) => entry.key).filter((key) => existing.has(key) && !approved.has(key));
+      if (conflicts.length > 0) {
+        conflict = new VaultImportConflictError(conflicts);
+        tx.abort();
+        return;
+      }
+      for (const entry of entries) store.put(entry.envelope, entry.key);
+    };
+    tx.oncomplete = () => resolve();
+    // A failed put aborts the whole transaction; onabort reports it once.
+    tx.onabort = () => reject(conflict ?? tx.error ?? new Error('Vault import was aborted.'));
+  });
+}
+
 // 1-click wipe: removes every stored envelope.
 export async function clearVault(): Promise<void> {
   await run('readwrite', (store) => store.clear());

@@ -7,6 +7,8 @@ import {
   listVaultKeys,
   clearVault,
   closeVaultDB,
+  importVaultEnvelopes,
+  VaultImportConflictError,
   saveRegionalBundle,
   listRegionalBundles,
   deleteRegionalBundle,
@@ -15,7 +17,7 @@ import {
 // Minimal in-memory IndexedDB: enough for open, put/get/delete/clear/getAllKeys, blocked and versionchange.
 function installFakeIndexedDB() {
   const stores = new Map();
-  const state = { opens: 0, closes: 0, blockNextOpen: false, throwOnNextTransaction: false, dbs: [] };
+  const state = { opens: 0, closes: 0, blockNextOpen: false, throwOnNextTransaction: false, failPutKey: null, dbs: [] };
   const later = (fn) => setTimeout(fn, 0);
 
   globalThis.indexedDB = {
@@ -40,21 +42,48 @@ function installFakeIndexedDB() {
               throw new Error('InvalidStateError: the connection is closing');
             }
             const store = stores.get(name);
-            const tx = {};
+            // Snapshot so an aborted transaction rolls back, as IndexedDB does.
+            const snapshot = new Map(store);
+            const tx = { error: null };
             let pending = 0;
+            let finished = false;
+            tx.abort = () => {
+              if (finished) return;
+              finished = true;
+              store.clear();
+              for (const [k, v] of snapshot) store.set(k, v);
+              later(() => tx.onabort?.());
+            };
             const run = (fn) => {
               const r = {};
               pending += 1;
               later(() => {
-                r.result = fn();
+                if (finished) return;
+                try {
+                  r.result = fn();
+                } catch (err) {
+                  // A failed request aborts its transaction by default.
+                  tx.error = err;
+                  r.onerror?.();
+                  tx.abort();
+                  return;
+                }
                 r.onsuccess?.();
                 pending -= 1;
-                if (pending === 0) later(() => tx.oncomplete?.());
+                if (pending === 0) later(() => {
+                  if (finished) return;
+                  finished = true;
+                  tx.oncomplete?.();
+                });
               });
               return r;
             };
             tx.objectStore = () => ({
-              put: (value, key) => run(() => (store.set(key, structuredClone(value)), key)),
+              put: (value, key) => run(() => {
+                if (key === state.failPutKey) throw new Error('QuotaExceededError');
+                store.set(key, structuredClone(value));
+                return key;
+              }),
               get: (key) => run(() => store.get(key)),
               delete: (key) => run(() => void store.delete(key)),
               clear: () => run(() => void store.clear()),
@@ -151,4 +180,42 @@ test('regional bundles survive clearVault and can be removed separately', async 
   assert.equal((await listRegionalBundles()).length, 1);
   await deleteRegionalBundle('IN:bundle:1');
   assert.deepEqual(await listRegionalBundles(), []);
+});
+
+test('importVaultEnvelopes writes every entry in one transaction', async () => {
+  await fresh();
+  await importVaultEnvelopes([{ key: 'a', envelope: { n: 1 } }, { key: 'b', envelope: { n: 2 } }]);
+  assert.deepEqual((await listVaultKeys()).sort(), ['a', 'b']);
+});
+
+test('importVaultEnvelopes refuses unapproved overwrites and changes nothing', async () => {
+  await fresh();
+  await saveVaultEnvelope('a', { n: 'mine' });
+  await assert.rejects(
+    () => importVaultEnvelopes([{ key: 'new', envelope: { n: 1 } }, { key: 'a', envelope: { n: 2 } }]),
+    (error) => error instanceof VaultImportConflictError && error.keys.join() === 'a',
+  );
+  assert.deepEqual(await listVaultKeys(), ['a']);
+  assert.deepEqual(await loadVaultEnvelope('a'), { n: 'mine' });
+  // Once approved, the same import replaces it.
+  await importVaultEnvelopes([{ key: 'new', envelope: { n: 1 } }, { key: 'a', envelope: { n: 2 } }], ['a']);
+  assert.deepEqual(await loadVaultEnvelope('a'), { n: 2 });
+});
+
+test('a key saved by another tab after approval still triggers a new conflict', async () => {
+  await fresh();
+  await saveVaultEnvelope('a', { n: 'mine' });
+  await saveVaultEnvelope('b', { n: 'other tab' });
+  await assert.rejects(
+    () => importVaultEnvelopes([{ key: 'a', envelope: { n: 1 } }, { key: 'b', envelope: { n: 2 } }], ['a']),
+    (error) => error instanceof VaultImportConflictError && error.keys.join() === 'b',
+  );
+  assert.deepEqual(await loadVaultEnvelope('a'), { n: 'mine' });
+});
+
+test('a failed write rolls back the whole import', async () => {
+  const state = await fresh();
+  state.failPutKey = 'b';
+  await assert.rejects(() => importVaultEnvelopes([{ key: 'a', envelope: { n: 1 } }, { key: 'b', envelope: { n: 2 } }]), /QuotaExceeded/);
+  assert.deepEqual(await listVaultKeys(), []);
 });

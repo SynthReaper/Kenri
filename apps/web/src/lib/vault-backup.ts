@@ -8,14 +8,17 @@ export const VAULT_BACKUP_VERSION = 1;
 export const VAULT_BACKUP_FILENAME = "kenri-vault-backup.json";
 /** Larger files are refused before parsing. */
 export const VAULT_BACKUP_MAX_BYTES = 1_000_000;
-const MAX_ENTRIES = 500;
 const MIN_PBKDF2_ITERATIONS = 600_000;
 const MAX_PBKDF2_ITERATIONS = 100_000_000;
 const SALT_BYTES = 16;
 const NONCE_BYTES = 12;
 const GCM_TAG_BYTES = 16;
 const WRAPPED_DEK_BYTES = 32 + GCM_TAG_BYTES;
-const ENTRY_KEY = /^answers:[^\s]{1,200}$/;
+/** Most entries one backup file holds; export and import use the same limit. */
+export const VAULT_BACKUP_MAX_ENTRIES = 500;
+// Vault keys are "answers:" + the check id, and a check id can repeat a long rulepack id
+// (for example "bundle:<id>:<id>"), so allow well beyond the longest key Kenri produces.
+const ENTRY_KEY = /^answers:[^\s]{1,1024}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 export interface VaultBackupEntry {
@@ -135,16 +138,33 @@ export function isValidVaultEntryKey(key: unknown): key is string {
  * Builds the backup JSON from stored envelopes. Entries that are not valid
  * encrypted envelopes are left out rather than exported.
  */
-export function createVaultBackup(entries: readonly VaultBackupEntry[], now: Date = new Date()): string {
+export interface CreatedVaultBackup {
+  json: string;
+  /** Entries written to the file. */
+  count: number;
+  /** Stored entries left out because they are not valid encrypted envelopes. */
+  skipped: number;
+}
+
+export function createVaultBackup(entries: readonly VaultBackupEntry[], now: Date = new Date()): CreatedVaultBackup {
   const valid = entries.filter((entry) => isValidVaultEntryKey(entry.key) && isValidVaultEnvelope(entry.envelope));
   if (valid.length === 0) throw new VaultBackupError("empty", "There are no encrypted entries to back up.");
+  // Never write a file that parseVaultBackup would refuse.
+  if (valid.length > VAULT_BACKUP_MAX_ENTRIES) {
+    throw new VaultBackupError("too_large", `A backup holds at most ${VAULT_BACKUP_MAX_ENTRIES} entries.`);
+  }
   const backup: VaultBackup = {
     kind: VAULT_BACKUP_KIND,
     version: VAULT_BACKUP_VERSION,
     exported_at: now.toISOString(),
     entries: valid.map(({ key, envelope }) => ({ key, envelope })),
   };
-  return JSON.stringify(backup, null, 2);
+  const json = JSON.stringify(backup, null, 2);
+  // Measured in UTF-8 bytes: never less than the character count parseVaultBackup checks.
+  if (new TextEncoder().encode(json).length > VAULT_BACKUP_MAX_BYTES) {
+    throw new VaultBackupError("too_large", "Backup would exceed the maximum file size.");
+  }
+  return { json, count: valid.length, skipped: entries.length - valid.length };
 }
 
 /** Parses and checks a backup file. Throws VaultBackupError; nothing is saved here. */
@@ -168,7 +188,7 @@ export function parseVaultBackup(text: string): VaultBackupEntry[] {
     throw new VaultBackupError("invalid", "Backup has unexpected fields.");
   }
   const { entries } = parsed;
-  if (!Array.isArray(entries) || entries.length === 0 || entries.length > MAX_ENTRIES) {
+  if (!Array.isArray(entries) || entries.length === 0 || entries.length > VAULT_BACKUP_MAX_ENTRIES) {
     throw new VaultBackupError("invalid", "Backup has no usable entries.");
   }
   const seen = new Set<string>();
@@ -192,6 +212,7 @@ export function vaultBackupErrorKey(error: unknown): string {
   if (error instanceof VaultBackupError) {
     if (error.code === "unsupported_version") return "vault.backup_unsupported_version";
     if (error.code === "empty") return "vault.backup_empty";
+    if (error.code === "too_large") return "vault.backup_too_large";
   }
   return "vault.backup_invalid";
 }
