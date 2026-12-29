@@ -190,6 +190,7 @@ test("formats ISO dates according to active locale and preserves invalid dates",
 
 test("web app integrates LocaleProvider, LocaleSwitcher, and logical CSS", () => {
   const layout = fs.readFileSync("apps/web/src/app/layout.tsx", "utf8");
+  const localeBootstrap = fs.readFileSync("apps/web/public/locale-bootstrap.js", "utf8");
   const chrome = fs.readFileSync("apps/web/src/app/site-chrome.tsx", "utf8");
   const switcher = fs.readFileSync("apps/web/src/app/locale-switcher.tsx", "utf8");
   const css = fs.readFileSync("apps/web/src/app/globals.css", "utf8");
@@ -197,8 +198,9 @@ test("web app integrates LocaleProvider, LocaleSwitcher, and logical CSS", () =>
   assert.match(layout, /<LocaleProvider>/);
   assert.match(layout, /dir=\{defaultDir\}/);
   assert.match(layout, /suppressHydrationWarning/);
-  assert.match(layout, /"ar":"rtl"/);
-  assert.match(layout, /"ur":"rtl"/);
+  assert.match(layout, /<script src="\/locale-bootstrap\.js"\s*\/>/);
+  assert.match(localeBootstrap, /ar:\s*"rtl"/);
+  assert.match(localeBootstrap, /ur:\s*"rtl"/);
   assert.match(chrome, /<LocaleSwitcher\s*\/>/);
   assert.match(switcher, /aria-label=\{t\("locale\.label"\)\}/);
   assert.match(css, /padding-inline-start:/);

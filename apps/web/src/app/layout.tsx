@@ -15,9 +15,6 @@ export const metadata: Metadata = {
     "Find public benefits by country and need, check eligibility privately, and follow official guidance.",
 };
 
-const localeBootstrapScript =
-  '(() => { try { var k = "kenri:locale"; var d = {"en":"ltr","hi":"ltr","bn":"ltr","ta":"ltr","es":"ltr","ar":"rtl","ur":"rtl"}; var v = (localStorage.getItem(k) || "").trim().toLowerCase(); if (Object.prototype.hasOwnProperty.call(d, v)) { document.documentElement.lang = v; document.documentElement.dir = d[v]; } } catch (_) {} })();';
-
 export default function RootLayout({
   children,
 }: {
@@ -31,10 +28,10 @@ export default function RootLayout({
       <head>
         <meta
           httpEquiv="Content-Security-Policy"
-          content={`default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}; style-src 'self' 'unsafe-inline'; connect-src 'self' https://generativelanguage.googleapis.com https://api.openai.com https://api.anthropic.com; img-src 'self' data:; base-uri 'none'; form-action 'none';`}
+          content={`default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}; style-src 'self' 'unsafe-inline'; connect-src 'self' https://generativelanguage.googleapis.com https://api.openai.com https://api.anthropic.com; img-src 'self' data:; object-src 'none'; worker-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none';`}
         />
         <link rel="manifest" href="/manifest.webmanifest" />
-        <script dangerouslySetInnerHTML={{ __html: localeBootstrapScript }} />
+        <script src="/locale-bootstrap.js" />
         <script src="/kenri-wasm-runtime.js" />
       </head>
       <body>

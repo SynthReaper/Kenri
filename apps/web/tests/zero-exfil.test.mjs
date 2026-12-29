@@ -13,6 +13,17 @@ test('layout.tsx enforces strict CSP with connect-src self', () => {
   assert.match(layout, /Content-Security-Policy/);
   assert.match(layout, /connect-src 'self'/);
   assert.match(layout, /default-src 'self'/);
+  assert.match(layout, /object-src 'none'/);
+  assert.match(layout, /worker-src 'self'/);
+  assert.match(layout, /media-src 'self' blob:/);
+  assert.match(layout, /base-uri 'none'/);
+  assert.match(layout, /form-action 'none'/);
+  assert.match(layout, /<script src="\/locale-bootstrap\.js"\s*\/>/);
+  assert.doesNotMatch(layout, /dangerouslySetInnerHTML/);
+  assert.ok(fs.existsSync('apps/web/public/locale-bootstrap.js'));
+  const bootstrap = fs.readFileSync('apps/web/public/locale-bootstrap.js', 'utf8');
+  assert.match(bootstrap, /document\.documentElement\.lang/);
+  assert.match(bootstrap, /document\.documentElement\.dir/);
 });
 
 test('web portal fetches only same-origin assets and never posts form data', () => {
