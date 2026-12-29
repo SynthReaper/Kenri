@@ -795,3 +795,113 @@ func assertManifestVerifies(t *testing.T, dir string, m bundleManifest, key *ecd
 		t.Fatalf("signed manifest failed verification: %v", err)
 	}
 }
+
+func TestWriteWebRulepackUsesReviewBy(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "review_by.yaml")
+	body := strings.Join([]string{
+		"schema_version: 1",
+		"id: in.review_by",
+		"version: 0.1.0",
+		"status: draft",
+		"jurisdiction: IN",
+		"authority: Example",
+		"effective:",
+		"  from: 2026-04-01",
+		"  to: null",
+		"provenance:",
+		"  review_by: 2027-06-30",
+		"inputs:",
+		"  - id: enrolled",
+		"    type: bool",
+		"    ask: q.enrolled",
+		"criteria:",
+		"  - id: enrolled",
+		"    kind: require",
+		"    when: enrolled",
+		"    source: notif",
+		"    clause: example",
+		"tests:",
+		"  - name: enrolled is eligible",
+		"    as_of: 2026-06-30",
+		"    given:",
+		"      enrolled: true",
+		"    expect: eligible",
+		"",
+	}, "\n")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	if err := writeWebRulepack(path, &buf); err != nil {
+		t.Fatalf("writeWebRulepack rejected review_by rulepack: %v", err)
+	}
+
+	var got struct {
+		Rulepack  engine.Rulepack `json:"rulepack"`
+		ReviewDue string          `json:"review_due"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("decode output: %v\n%s", err, buf.String())
+	}
+	if got.Rulepack.ID != "in.review_by" {
+		t.Fatalf("got rulepack id %q, want %q", got.Rulepack.ID, "in.review_by")
+	}
+	if got.ReviewDue != "2027-06-30" {
+		t.Fatalf("got review_due %q, want %q", got.ReviewDue, "2027-06-30")
+	}
+}
+
+func TestWriteWebRulepackLegacyReviewDueFallback(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "legacy.yaml")
+	body := strings.Join([]string{
+		"schema_version: 1",
+		"id: in.legacy",
+		"version: 0.1.0",
+		"status: draft",
+		"jurisdiction: IN",
+		"authority: Example",
+		"effective:",
+		"  from: 2026-04-01",
+		"  to: null",
+		"review_due: 2027-04-01",
+		"inputs:",
+		"  - id: enrolled",
+		"    type: bool",
+		"    ask: q.enrolled",
+		"criteria:",
+		"  - id: enrolled",
+		"    kind: require",
+		"    when: enrolled",
+		"    source: notif",
+		"    clause: example",
+		"tests:",
+		"  - name: enrolled is eligible",
+		"    as_of: 2026-06-30",
+		"    given:",
+		"      enrolled: true",
+		"    expect: eligible",
+		"",
+	}, "\n")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	if err := writeWebRulepack(path, &buf); err != nil {
+		t.Fatalf("writeWebRulepack rejected legacy review_due rulepack: %v", err)
+	}
+
+	var got struct {
+		Rulepack  engine.Rulepack `json:"rulepack"`
+		ReviewDue string          `json:"review_due"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("decode output: %v\n%s", err, buf.String())
+	}
+	if got.ReviewDue != "2027-04-01" {
+		t.Fatalf("got review_due %q, want %q", got.ReviewDue, "2027-04-01")
+	}
+}
