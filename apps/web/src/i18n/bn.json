@@ -53,6 +53,7 @@
   "catalog.retry": "আবার চেষ্টা করুন",
   "catalog.load_more": "আরও প্রকল্প দেখান",
   "catalog.loading_more": "আরও প্রকল্প লোড হচ্ছে…",
+  "catalog.retry_load_more": "আরও লোড করতে আবার চেষ্টা করুন",
   "catalog.empty_title": "এখনও কোনো প্রকাশিত প্রকল্প নেই",
   "catalog.empty_filtered_title": "এই ফিল্টারগুলোর সাথে কোনো প্রকল্প মেলেনি",
   "catalog.open_workspace": "কর্মক্ষেত্র খুলুন",

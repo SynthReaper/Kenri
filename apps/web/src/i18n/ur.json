@@ -53,6 +53,7 @@
   "catalog.retry": "دوبارہ کوشش کریں",
   "catalog.load_more": "مزید پروگرامز دکھائیں",
   "catalog.loading_more": "مزید پروگرامز لوڈ ہو رہے ہیں…",
+  "catalog.retry_load_more": "مزید لوڈ کرنے کی دوبارہ کوشش کریں",
   "catalog.empty_title": "ابھی تک کوئی شائع شدہ پروگرام نہیں ہے",
   "catalog.empty_filtered_title": "ان فلٹرز سے کوئی پروگرام مطابقت نہیں رکھتا",
   "catalog.open_workspace": "ورک اسپیس کھولیں",

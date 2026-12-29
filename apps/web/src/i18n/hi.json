@@ -53,6 +53,7 @@
   "catalog.retry": "पुनः प्रयास करें",
   "catalog.load_more": "और योजनाएं दिखाएं",
   "catalog.loading_more": "और योजनाएं लोड हो रही हैं…",
+  "catalog.retry_load_more": "अधिक लोड करने का पुनः प्रयास करें",
   "catalog.empty_title": "अभी कोई प्रकाशित योजना नहीं है",
   "catalog.empty_filtered_title": "इन फ़िल्टर से कोई योजना मेल नहीं खाती",
   "catalog.open_workspace": "कार्यस्थल खोलें",

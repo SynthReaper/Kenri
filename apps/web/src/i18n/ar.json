@@ -53,6 +53,7 @@
   "catalog.retry": "إعادة المحاولة",
   "catalog.load_more": "عرض المزيد من البرامج",
   "catalog.loading_more": "جارٍ تحميل المزيد من البرامج…",
+  "catalog.retry_load_more": "إعادة محاولة تحميل المزيد",
   "catalog.empty_title": "لا توجد برامج منشورة بعد",
   "catalog.empty_filtered_title": "لا توجد برامج تطابق هذه الفلاتر",
   "catalog.open_workspace": "فتح مساحة العمل",

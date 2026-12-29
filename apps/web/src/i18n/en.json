@@ -53,6 +53,7 @@
   "catalog.retry": "Retry",
   "catalog.load_more": "Show more programs",
   "catalog.loading_more": "Loading more programs…",
+  "catalog.retry_load_more": "Retry loading more",
   "catalog.empty_title": "No published programs yet",
   "catalog.empty_filtered_title": "No programs match these filters",
   "catalog.open_workspace": "Open workspace",
