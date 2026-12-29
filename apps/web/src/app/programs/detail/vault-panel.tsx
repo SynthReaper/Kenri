@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type RefObject } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent, type RefObject } from "react";
 import {
   VAULT_VERSION_DUAL,
   VAULT_VERSION_DUAL_AAD,
@@ -21,6 +21,16 @@ import {
   loadVaultEnvelope,
   saveVaultEnvelope,
 } from "../../../lib/vault-idb";
+import { triggerBlobDownload } from "../../../lib/download";
+import {
+  VAULT_BACKUP_FILENAME,
+  VAULT_BACKUP_MAX_BYTES,
+  createVaultBackup,
+  overlappingVaultKeys,
+  parseVaultBackup,
+  vaultBackupErrorKey,
+  type VaultBackupEntry,
+} from "../../../lib/vault-backup";
 import { useI18n } from "../../locale-provider";
 
 type Props = {
@@ -145,6 +155,8 @@ export function VaultPanel({ formRef, checkId, programTitle, inputIds, ready, on
   const [hasPrfUnlock, setHasPrfUnlock] = useState(false);
   const [prfSupport, setPrfSupport] = useState<PrfSupport>("checking");
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
+  // A checked backup waiting for the person to confirm it may replace saved checks.
+  const [pendingImport, setPendingImport] = useState<{ entries: VaultBackupEntry[]; replaces: number } | null>(null);
   // Answers are stored per checker: the same input name can mean a different limit elsewhere.
   const key = `answers:${checkId}`;
   const currentLabel = programTitle || checkId;
@@ -296,6 +308,71 @@ export function VaultPanel({ formRef, checkId, programTitle, inputIds, ready, on
     }, "vault.clear_failed");
   }
 
+  function exportBackup() {
+    void attempt(async () => {
+      const keys = await listVaultKeys();
+      const entries = await Promise.all(keys.map(async (entryKey) => ({
+        key: entryKey,
+        envelope: await loadVaultEnvelope(entryKey),
+      })));
+      let json: string;
+      try {
+        // Only the stored ciphertext envelopes go in the file; nothing is decrypted here.
+        json = createVaultBackup(entries);
+      } catch (error) {
+        return vaultBackupErrorKey(error);
+      }
+      triggerBlobDownload(VAULT_BACKUP_FILENAME, "application/json", json);
+      return "vault.backup_exported";
+    }, "vault.backup_export_failed");
+  }
+
+  async function saveImportedEntries(entries: VaultBackupEntry[]) {
+    for (const entry of entries) {
+      await saveVaultEnvelope(entry.key, entry.envelope);
+    }
+    await refreshKeys();
+    return "vault.backup_imported";
+  }
+
+  function onImportFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    setPendingImport(null);
+    if (!file) return;
+    void attempt(async () => {
+      let entries: VaultBackupEntry[];
+      try {
+        if (file.size > VAULT_BACKUP_MAX_BYTES) return "vault.backup_invalid";
+        entries = parseVaultBackup(await file.text());
+      } catch (error) {
+        return vaultBackupErrorKey(error);
+      }
+      const replaces = overlappingVaultKeys(entries, await listVaultKeys()).length;
+      if (replaces > 0) {
+        setPendingImport({ entries, replaces });
+        return "vault.backup_confirm_overwrite";
+      }
+      return saveImportedEntries(entries);
+    }, "vault.backup_import_failed");
+  }
+
+  function confirmImport() {
+    const pending = pendingImport;
+    setPendingImport(null);
+    if (!pending) return;
+    void attempt(() => saveImportedEntries(pending.entries), "vault.backup_import_failed");
+  }
+
+  function cancelImport() {
+    setPendingImport(null);
+    setMessageKey("vault.backup_import_cancelled");
+  }
+
+  const statusText = messageKey === "vault.backup_confirm_overwrite" && pendingImport
+    ? t(messageKey).replace("{count}", String(pendingImport.replaces))
+    : messageKey ? t(messageKey) : "";
+
   return (
     <details className="panel">
       <summary>{t("vault.summary")}</summary>
@@ -354,7 +431,24 @@ export function VaultPanel({ formRef, checkId, programTitle, inputIds, ready, on
           </ul>
         </div>
       )}
-      <p role="status">{messageKey ? t(messageKey) : ""}</p>
+      <h3>{t("vault.backup_heading")}</h3>
+      <p className="muted">{t("vault.backup_description")}</p>
+      <div className="actions">
+        <button type="button" className="secondary" disabled={busy || savedKeys.length === 0} onClick={exportBackup}>
+          {t("vault.export_backup")}
+        </button>
+        <label className="secondary">
+          {t("vault.import_backup")}
+          <input type="file" accept="application/json,.json" disabled={busy} onChange={onImportFile} />
+        </label>
+      </div>
+      {pendingImport && (
+        <div className="actions">
+          <button type="button" className="secondary" disabled={busy} onClick={confirmImport}>{t("vault.backup_confirm_replace")}</button>
+          <button type="button" className="secondary" onClick={cancelImport}>{t("vault.cancel")}</button>
+        </div>
+      )}
+      <p role="status">{statusText}</p>
     </details>
   );
 }
