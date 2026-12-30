@@ -80,6 +80,7 @@ const [facets, setFacets] =
   const [usingCachedFallback, setUsingCachedFallback] = useState(false);
   const [cacheNotice, setCacheNotice] = useState("");
   const [retryTick, setRetryTick] = useState(0);
+  const cacheGeneration = useRef(0);
   const [moreError, setMoreError] = useState(false);
   const [bundles, setBundles] = useState<CachedRegionalBundle[]>([]);
 
@@ -145,6 +146,7 @@ const [facets, setFacets] =
 
     const refresh = forceRefresh.current;
     forceRefresh.current = false;
+    const clearGeneration = cacheGeneration.current;
     const controller = new AbortController();
     activeRequest.current = controller;
 
@@ -166,7 +168,9 @@ const [facets, setFacets] =
         .then((page) => {
           if (controller.signal.aborted) return;
 
-          if (!page.fromCache) saveCachedCatalogSearch(searchParams, page);
+          if (!page.fromCache && cacheGeneration.current === clearGeneration) {
+            saveCachedCatalogSearch(searchParams, page);
+          }
           setLoadedResult({ result: page, filters: snapshot });
           setOfflineFilters(null);
           setFacets(page.facets);
@@ -395,15 +399,20 @@ setFacets(page.facets);
             className="text-button"
             type="button"
             onClick={() => {
-              const removed = clearCatalogCache();
-              setCacheNotice(
-                removed > 0
-                  ? `Cleared ${removed} cached search${removed === 1 ? "" : "es"} from this browser.`
-                  : "Local catalog cache cleared.",
-              );
+              cacheGeneration.current += 1;
+              const { removed, cleared } = clearCatalogCache();
+              if (!cleared) {
+                setCacheNotice(t("catalog.cache_clear_failed"));
+              } else if (removed > 0) {
+                setCacheNotice(
+                  t("catalog.cache_cleared_count").replace("{count}", String(removed)),
+                );
+              } else {
+                setCacheNotice(t("catalog.cache_cleared_empty"));
+              }
             }}
           >
-            Clear local cache
+            {t("catalog.clear_cache")}
           </button>
         </div>
         {cacheNotice && (

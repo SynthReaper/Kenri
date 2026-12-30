@@ -371,15 +371,21 @@ export function loadCachedCatalogSearch(
 
 const CATALOG_CACHE_STORAGE_NAME = "kenri-catalog-v2";
 
+export interface ClearCatalogCacheResult {
+  removed: number;
+  cleared: boolean;
+}
+
 /**
  * Clears all catalog search cache entries (`kenri:catalog:v1:*`) from localStorage
  * and requests deletion of the `kenri-catalog-v2` CacheStorage bucket while
  * preserving unrelated keys such as `kenri:locale`.
  */
-export function clearCatalogCache(): number {
-  if (typeof window === "undefined") return 0;
+export function clearCatalogCache(): ClearCatalogCacheResult {
+  if (typeof window === "undefined") return { removed: 0, cleared: false };
 
   let removed = 0;
+  let cleared = false;
   try {
     const storage = window.localStorage;
     const keysToRemove: string[] = [];
@@ -393,6 +399,7 @@ export function clearCatalogCache(): number {
       storage.removeItem(key);
       removed += 1;
     }
+    cleared = true;
   } catch {
     // Clearing cache is best-effort when storage is unavailable or blocked.
   }
@@ -405,5 +412,5 @@ export function clearCatalogCache(): number {
     // CacheStorage may be blocked in restricted browsing contexts.
   }
 
-  return removed;
+  return { removed, cleared };
 }

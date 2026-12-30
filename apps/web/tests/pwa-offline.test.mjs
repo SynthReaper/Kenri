@@ -422,8 +422,8 @@ test('clearCatalogCache removes only kenri:catalog:v1:* keys and preserves kenri
   };
 
   setWindow({ localStorage: storage, caches }, () => {
-    const removed = clearCatalogCache();
-    assert.equal(removed, 2);
+    const result = clearCatalogCache();
+    assert.deepEqual(result, { removed: 2, cleared: true });
   });
 
   assert.equal(storage.getItem('kenri:locale'), 'hi');
@@ -447,7 +447,9 @@ test('clearCatalogCache tolerates blocked localStorage and CacheStorage', () => 
   });
 
   setWindow(throwingWindow, () => {
-    assert.doesNotThrow(() => assert.equal(clearCatalogCache(), 0));
+    assert.doesNotThrow(() =>
+      assert.deepEqual(clearCatalogCache(), { removed: 0, cleared: false }),
+    );
   });
 });
 
