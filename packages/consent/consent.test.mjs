@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  deriveVaultKey,
   encryptVault,
   decryptVault,
   deriveVaultKeyFromPRF,
@@ -486,4 +487,42 @@ test('importReceiptPublicKeyJwk rejects a private JWK', async () => {
   // Same coordinates plus a private scalar: a private JWK passed by mistake.
   await assert.rejects(importReceiptPublicKeyJwk({ ...publicJwk, d: 'c2VjcmV0' }), TypeError);
   assert.ok(await importReceiptPublicKeyJwk(publicJwk));
+});
+
+test('vault rejects empty and non-string passphrases and gates legacy v1 envelopes (#422)', async () => {
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const profile = { dob: '2007-01-01' };
+
+  for (const bad of ['', null, 12345, {}, ['pw']]) {
+    await assert.rejects(() => deriveVaultKey(bad, salt, MIN_PBKDF2_ITERATIONS), /non-empty string/);
+    await assert.rejects(() => encryptVault(bad, profile, MIN_PBKDF2_ITERATIONS), /non-empty string/);
+    await assert.rejects(() => encryptVaultDualSlot(profile, { passphrase: bad }), /non-empty string/);
+  }
+  await assert.rejects(() => deriveVaultKey(undefined, salt, MIN_PBKDF2_ITERATIONS), /non-empty string/);
+  await assert.rejects(() => encryptVault(undefined, profile, MIN_PBKDF2_ITERATIONS), /non-empty string/);
+
+  // Construct a legacy v1 envelope (no version field, no AAD).
+  const nonce = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveVaultKey('legacy-passphrase', salt, MIN_PBKDF2_ITERATIONS);
+  const ct = new Uint8Array(
+    await globalThis.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: nonce },
+      key,
+      new TextEncoder().encode(JSON.stringify(profile)),
+    ),
+  );
+  const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+  const legacyEnv = {
+    kdf: 'PBKDF2-HMAC-SHA256',
+    iterations: MIN_PBKDF2_ITERATIONS,
+    salt: b64(salt),
+    nonce: b64(nonce),
+    ciphertext: b64(ct),
+  };
+
+  await assert.rejects(() => decryptVault('legacy-passphrase', legacyEnv), /allowLegacyV1/);
+  assert.deepEqual(
+    await decryptVault('legacy-passphrase', legacyEnv, { allowLegacyV1: true }),
+    profile,
+  );
 });

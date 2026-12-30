@@ -50,9 +50,14 @@ export declare function encryptVault(
   iterations?: number,
 ): Promise<VaultEnvelope>;
 
+export interface DecryptVaultOptions {
+  allowLegacyV1?: boolean;
+}
+
 export declare function decryptVault(
   passphrase: string,
   envelope: VaultEnvelope,
+  options?: DecryptVaultOptions,
 ): Promise<unknown>;
 
 export declare function deriveVaultKeyFromPRF(
