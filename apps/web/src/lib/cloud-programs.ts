@@ -196,9 +196,14 @@ export async function searchLivePrograms(
     throw new Error("Unexpected catalog response.");
   }
 
+  const filtered: ProgramSearchResult = {
+    ...result,
+    programs: result.programs.filter((item) => /^https:\/\//.test(item.source)),
+  };
+
   return response.headers.get("X-Kenri-Cache") === "hit"
-    ? { ...result, fromCache: true }
-    : result;
+    ? { ...filtered, fromCache: true }
+    : filtered;
 }
 export async function fetchLivePrograms(signal?: AbortSignal): Promise<LiveProgram[]> {
   if (!workspaceKey) return [];
@@ -243,7 +248,9 @@ export async function fetchLiveProgramById(idOrSlug: string, signal?: AbortSigna
   });
   if (!response.ok) throw new Error("Could not load program details.");
   const rows: LiveProgram[] = await response.json();
-  return rows[0] ?? null;
+  const row = rows[0] ?? null;
+  if (!row || !/^https:\/\//.test(row.source)) return null;
+  return row;
 }
 
 const CATALOG_CACHE_PREFIX = "kenri:catalog:v1:";

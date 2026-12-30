@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"io"
 	"sort"
 	"strings"
 
@@ -38,6 +40,18 @@ func parseOptionsJSON(raw string) (engine.Options, error) {
 	}, nil
 }
 
+func decodeJSONUseNumber(raw []byte, dst any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(dst); err != nil {
+		return err
+	}
+	if err := dec.Decode(&struct{}{}); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
+}
+
 // EvalJSON evaluates a serialized Rulepack against serialized Inputs at asOf.
 // Repeated calls with identical rulepack JSON reuse the cached compilation
 // (see cache.go) and skip JSON decoding and expression re-parsing.
@@ -45,12 +59,12 @@ func EvalJSON(rulepackJSON, inputsJSON, asOf, optionsJSON string) string {
 	key, compiled, hit := sharedCompiledCache.lookup([]byte(rulepackJSON))
 	var rp engine.Rulepack
 	if !hit {
-		if err := json.Unmarshal([]byte(rulepackJSON), &rp); err != nil {
+		if err := decodeJSONUseNumber([]byte(rulepackJSON), &rp); err != nil {
 			return MarshalError("invalid rulepack json")
 		}
 	}
 	var in engine.Inputs
-	if err := json.Unmarshal([]byte(inputsJSON), &in); err != nil {
+	if err := decodeJSONUseNumber([]byte(inputsJSON), &in); err != nil {
 		return MarshalError("invalid inputs json")
 	}
 	opts, err := parseOptionsJSON(optionsJSON)
@@ -111,7 +125,7 @@ func parseRulepacks(rulepacksJSON string) ([]pendingRulepack, string) {
 			continue
 		}
 		var rp engine.Rulepack
-		if err := json.Unmarshal(raw, &rp); err != nil {
+		if err := decodeJSONUseNumber(raw, &rp); err != nil {
 			return nil, MarshalError("invalid rulepacks json")
 		}
 		pending = append(pending, pendingRulepack{key: key, rp: &rp})
@@ -129,7 +143,7 @@ func ScreenJSON(rulepacksJSON, jurisdiction, inputsJSON, asOf, optionsJSON strin
 		return errJSON
 	}
 	var in engine.Inputs
-	if err := json.Unmarshal([]byte(inputsJSON), &in); err != nil {
+	if err := decodeJSONUseNumber([]byte(inputsJSON), &in); err != nil {
 		return MarshalError("invalid inputs json")
 	}
 	opts, err := parseOptionsJSON(optionsJSON)
@@ -186,12 +200,12 @@ func SimulateJSON(rulepackJSON, inputsJSON, from, to, step string) string {
 	key, compiled, hit := sharedCompiledCache.lookup([]byte(rulepackJSON))
 	var rp engine.Rulepack
 	if !hit {
-		if err := json.Unmarshal([]byte(rulepackJSON), &rp); err != nil {
+		if err := decodeJSONUseNumber([]byte(rulepackJSON), &rp); err != nil {
 			return MarshalError("invalid rulepack json")
 		}
 	}
 	var in engine.Inputs
-	if err := json.Unmarshal([]byte(inputsJSON), &in); err != nil {
+	if err := decodeJSONUseNumber([]byte(inputsJSON), &in); err != nil {
 		return MarshalError("invalid inputs json")
 	}
 	if !hit {

@@ -260,6 +260,18 @@ jobs:
               const reviewEvents = reviews.filter(
                 (r) => r.user?.login !== author && (r.state === "CHANGES_REQUESTED" || r.state === "COMMENTED")
               );
+              const verdictReviews = reviews
+                .filter((r) => r.user?.login !== author && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED"))
+                .sort((a, b) => Date.parse(b.submitted_at || "") - Date.parse(a.submitted_at || ""));
+              if (verdictReviews[0]?.state === "APPROVED") {
+                prRows.push({
+                  number: pr.number,
+                  author: author || "unknown",
+                  idleDays: Math.floor((now - Date.parse(verdictReviews[0].submitted_at || pr.updated_at)) / DAY_MS),
+                  action: "Approved / awaiting merge",
+                });
+                continue;
+              }
               const latestCommitMs = Date.parse(
                 headCommit.data.commit?.committer?.date ||
                 headCommit.data.commit?.author?.date ||
@@ -370,9 +382,36 @@ jobs:
               direction: "desc",
               per_page: 30,
             });
+            const openLinkedIssues = new Set();
+            for (const opr of openPrs.data) {
+              for (const n of parseLinkedIssues(opr.body)) {
+                openLinkedIssues.add(`${n}:${(opr.user?.login || "").toLowerCase()}`);
+              }
+            }
             for (const cpr of closedPrs.data) {
               if (cpr.merged_at || !cpr.user?.login) continue;
+              const closedMs = Date.parse(cpr.closed_at || cpr.updated_at || 0);
               for (const issueNum of parseLinkedIssues(cpr.body)) {
+                if (openLinkedIssues.has(`${issueNum}:${cpr.user.login.toLowerCase()}`)) {
+                  continue;
+                }
+                try {
+                  const timeline = await github.paginate(github.rest.issues.listEventsForTimeline, {
+                    owner,
+                    repo,
+                    issue_number: issueNum,
+                    per_page: 100,
+                  });
+                  const reassignedAfterClose = timeline.some(
+                    (ev) =>
+                      ev.event === "assigned" &&
+                      (ev.assignee?.login || "").toLowerCase() === cpr.user.login.toLowerCase() &&
+                      Date.parse(ev.created_at || 0) > closedMs
+                  );
+                  if (reassignedAfterClose) continue;
+                } catch {
+                  // Fall through to standard unassign check if timeline lookup fails.
+                }
                 await unassignIssueAuthor(
                   issueNum,
                   cpr.user.login,

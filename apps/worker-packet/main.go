@@ -128,6 +128,24 @@ type TemplateIndex struct {
 	root     string
 	rootReal string
 	entries  map[string]FormTemplate
+	lastErr  error
+}
+
+func newFailedTemplateIndex(templateRoot string, err error) *TemplateIndex {
+	return &TemplateIndex{
+		root:    templateRoot,
+		entries: make(map[string]FormTemplate),
+		lastErr: err,
+	}
+}
+
+func (idx *TemplateIndex) Err() error {
+	if idx == nil {
+		return errIndexNotReady
+	}
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	return idx.lastErr
 }
 
 func loadTemplateEntries(templateRoot string) (string, map[string]FormTemplate, error) {
@@ -215,6 +233,7 @@ func (idx *TemplateIndex) Reload() error {
 	idx.mu.Lock()
 	idx.rootReal = rootReal
 	idx.entries = entries
+	idx.lastErr = nil
 	idx.mu.Unlock()
 	return nil
 }
@@ -561,7 +580,7 @@ func NewMuxWithConfig(cfg WorkerConfig) http.Handler {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
 			return
 		}
-		if cfg.IndexErr != nil || cfg.Index == nil {
+		if cfg.Index == nil || cfg.Index.Err() != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "not_ready"})
 			return
 		}
@@ -845,6 +864,7 @@ func main() {
 	idx, idxErr := BuildTemplateIndex(*templateRoot)
 	if idxErr != nil {
 		log.Printf("template index initialization failed: %v", idxErr)
+		idx = newFailedTemplateIndex(*templateRoot, idxErr)
 	}
 
 	metrics := &WorkerMetrics{}

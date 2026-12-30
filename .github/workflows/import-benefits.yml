@@ -75,7 +75,7 @@ jobs:
           node --input-type=module -e '
             import fs from "node:fs";
             const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/official-imports.json", "utf8"));
-            if (!Array.isArray(data) || data.length === 0 || data.length > 5000) {
+            if (!Array.isArray(data) || data.length === 0 || data.length > 2000) {
               throw new Error("Unexpected import batch size: " + (Array.isArray(data) ? data.length : typeof data));
             }
             console.log("Validated " + data.length + " imported official listings.");

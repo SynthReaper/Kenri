@@ -217,7 +217,7 @@ export default function ProgramDetailPage() {
               `${t("detail.guidance_fallback_prefix")} ${program.authority} ${t("detail.guidance_fallback_suffix")}`}
           </p>
 
-          {program.source ? (
+          {program.source && /^https:\/\//.test(program.source) ? (
             <a
               className="button primary official-link"
               href={program.source}
@@ -302,7 +302,7 @@ export default function ProgramDetailPage() {
           <div>
             <dt>{t("detail.source_url_label")}</dt>
             <dd>
-              {program.source ? (
+              {program.source && /^https:\/\//.test(program.source) ? (
                 <a className="print-source-url" href={program.source} rel="noreferrer">
                   {program.source}
                 </a>

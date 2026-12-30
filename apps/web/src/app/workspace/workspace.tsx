@@ -614,22 +614,24 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                 draft.title || draft.region || draft.category || draft.authority || draft.source || draft.description || draft.evidence,
               );
               if (hasFields) {
-                if (!creating && !editable) {
-                  setCreating(true);
-                  setRevisingLive(null);
-                  setSelected(undefined);
-                }
-                setEdits({
-                  version: editable && item ? item.version : null,
-                  fields: {
-                    ...(draft.title ? { title: draft.title } : {}),
-                    ...(draft.region ? { region: draft.region } : {}),
-                    ...(draft.category ? { category: draft.category } : {}),
-                    ...(draft.authority ? { authority: draft.authority } : {}),
-                    ...(draft.source ? { source: draft.source } : {}),
-                    ...(draft.description ? { description: draft.description } : {}),
-                    ...(draft.evidence ? { evidence: draft.evidence } : {}),
-                  },
+                requestLeaveEditor(() => {
+                  if (!creating && !editable) {
+                    setCreating(true);
+                    setRevisingLive(null);
+                    setSelected(undefined);
+                  }
+                  setEdits({
+                    version: editable && item ? item.version : null,
+                    fields: {
+                      ...(draft.title ? { title: draft.title } : {}),
+                      ...(draft.region ? { region: draft.region } : {}),
+                      ...(draft.category ? { category: draft.category } : {}),
+                      ...(draft.authority ? { authority: draft.authority } : {}),
+                      ...(draft.source ? { source: draft.source } : {}),
+                      ...(draft.description ? { description: draft.description } : {}),
+                      ...(draft.evidence ? { evidence: draft.evidence } : {}),
+                    },
+                  });
                 });
               } else if (!creating && !editable) {
                 setCreating(true);
@@ -1173,7 +1175,9 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           {filteredInbox.length ? <ul className="workspace-imports">
             {filteredInbox.map((candidate) => <li key={candidate.source}>
               <span>
-                <a href={candidate.source} rel="noreferrer">{candidate.title}</a>
+                {/^https:\/\//.test(candidate.source)
+                  ? <a href={candidate.source} rel="noreferrer">{candidate.title}</a>
+                  : candidate.title}
                 <small> · {candidate.category} · {candidate.authority} ({candidate.region})</small>
               </span>
               <button type="button" className="secondary" disabled={busy} onClick={() => {
@@ -1203,8 +1207,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           <p>{t("workspace.team_description")}</p>
           <div className="actions">
             {roleOptions.map((r) => (
-              <span key={r} className="tag">
-                {t(`workspace.role_${r}_label`)}: {members.filter((m) => m.role === r).length}
+              <span key={r} className="tag" title="Count on current page">
+                {t(`workspace.role_${r}_label`)}: {members.filter((m) => m.role === r).length} (page)
               </span>
             ))}
           </div>

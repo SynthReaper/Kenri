@@ -15,7 +15,7 @@ export function computeDecisionAssurance(provenances) {
   if (!provenances || provenances.length === 0) return 'self_declared';
   let minRank = 2;
   for (const p of provenances) {
-    const r = RANK[p] ?? 0;
+    const r = Object.hasOwn(RANK, p) ? RANK[p] : 0;
     if (r < minRank) minRank = r;
   }
   return minRank === 2 ? 'verified' : minRank === 1 ? 'partially_verified' : 'self_declared';

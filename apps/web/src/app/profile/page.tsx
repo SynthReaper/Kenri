@@ -18,6 +18,8 @@ export default function ProfilePage() {
   const [bundleCount, setBundleCount] = useState(0);
   const [vaultKeys, setVaultKeys] = useState<string[]>([]);
   const [status, setStatus] = useState("");
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
 
   async function refreshLocal() {
     try {
@@ -105,18 +107,36 @@ export default function ProfilePage() {
             <p className="muted">Passphrase- and passkey-encrypted eligibility answers stored only in this browser.</p>
           </div>
           {vaultKeys.length > 0 && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                void clearVault().then(async () => {
-                  setStatus("Cleared all saved encrypted checks from this browser.");
-                  await refreshLocal();
-                });
-              }}
-            >
-              Clear local vault
-            </button>
+            confirmClearAll ? (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    void clearVault()
+                      .then(async () => {
+                        setConfirmClearAll(false);
+                        setConfirmDeleteKey(null);
+                        setStatus("Cleared all saved encrypted checks from this browser.");
+                        await refreshLocal();
+                      })
+                      .catch(() => {
+                        setConfirmClearAll(false);
+                        setStatus("Could not clear local browser storage in this session.");
+                      });
+                  }}
+                >
+                  Confirm clear
+                </button>
+                <button type="button" className="secondary" onClick={() => setConfirmClearAll(false)}>
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="secondary" onClick={() => { setConfirmDeleteKey(null); setConfirmClearAll(true); }}>
+                Clear local vault
+              </button>
+            )
           )}
         </div>
         {status && <p className="checker-message" role="status">{status}</p>}
@@ -127,18 +147,35 @@ export default function ProfilePage() {
             {vaultKeys.map((key) => (
               <li key={key}>
                 <span><strong>{key}</strong><small className="muted"> · encrypted locally</small></span>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => {
-                    void deleteVaultEnvelope(key).then(async () => {
-                      setStatus(`Removed saved check "${key}" from this browser.`);
-                      await refreshLocal();
-                    });
-                  }}
-                >
-                  Delete
-                </button>
+                {confirmDeleteKey === key ? (
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => {
+                        void deleteVaultEnvelope(key)
+                          .then(async () => {
+                            setConfirmDeleteKey(null);
+                            setStatus(`Removed saved check "${key}" from this browser.`);
+                            await refreshLocal();
+                          })
+                          .catch(() => {
+                            setConfirmDeleteKey(null);
+                            setStatus(`Could not remove saved check "${key}".`);
+                          });
+                      }}
+                    >
+                      Confirm delete
+                    </button>
+                    <button type="button" className="secondary" onClick={() => setConfirmDeleteKey(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" className="secondary" onClick={() => { setConfirmClearAll(false); setConfirmDeleteKey(key); }}>
+                    Delete
+                  </button>
+                )}
               </li>
             ))}
           </ul>

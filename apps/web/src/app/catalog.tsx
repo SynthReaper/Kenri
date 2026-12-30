@@ -372,7 +372,7 @@ setFacets(page.facets);
     <div className="catalog">
       <div className="filter-panel panel">
         <p className="screener-callout">
-          <a href="#screen">{t("screener.catalog_link")}</a>
+          <Link href="/screen/">{t("screener.catalog_link")}</Link>
         </p>
         <label className="search-field">{t("catalog.search_label")}<span className="search-input">
           <Icon name="search" />
