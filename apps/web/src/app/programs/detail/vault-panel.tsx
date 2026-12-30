@@ -152,6 +152,7 @@ export function VaultPanel({ formRef, checkId, programTitle, inputIds, ready, on
   const [messageKey, setMessageKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [confirmLegacyV1, setConfirmLegacyV1] = useState(false);
   const [savedKeys, setSavedKeys] = useState<string[]>([]);
   const [hasPrfUnlock, setHasPrfUnlock] = useState(false);
   const [prfSupport, setPrfSupport] = useState<PrfSupport>("checking");
@@ -263,14 +264,24 @@ export function VaultPanel({ formRef, checkId, programTitle, inputIds, ready, on
     }, "vault.passkey_save_failed");
   }
 
-  function unlock() {
+  function unlock(allowLegacyV1 = false) {
     void attempt(async () => {
       const envelope = await loadVaultEnvelope<AnyVaultEnvelope>(key);
       if (!envelope) return "vault.none_saved";
+      const isLegacyV1 = !isDualSlotVersion(envelope.version) && envelope.version === undefined;
+      if (isLegacyV1 && !allowLegacyV1) {
+        setConfirmLegacyV1(true);
+        return "vault.legacy_v1_warning";
+      }
+      setConfirmLegacyV1(false);
       const answers = (
         isDualSlotVersion(envelope.version)
           ? await decryptVaultDualSlotWithPassphrase(passphrase, envelope as DualSlotVaultEnvelope)
-          : await decryptVault(passphrase, envelope as VaultEnvelope)
+          : await decryptVault(
+              passphrase,
+              envelope as VaultEnvelope,
+              isLegacyV1 ? { allowLegacyV1: true } : undefined,
+            )
       ) as Record<string, unknown>;
       restoreAnswersToForm(answers);
       setPassphrase("");
@@ -401,7 +412,7 @@ export function VaultPanel({ formRef, checkId, programTitle, inputIds, ready, on
       <div className="actions">
         <button type="button" className="secondary" disabled={busy || !ready || passphrase.length < 8} onClick={save}>{t("vault.save")}</button>
         <button type="button" className="secondary" disabled={busy || !ready || prfSupport === "unsupported"} onClick={saveWithPasskey}>{t("vault.save_passkey")}</button>
-        <button type="button" className="secondary" disabled={busy || !ready || !passphrase} onClick={unlock}>{t("vault.unlock")}</button>
+        <button type="button" className="secondary" disabled={busy || !ready || !passphrase} onClick={() => unlock(false)}>{t("vault.unlock")}</button>
         <button type="button" className="secondary" disabled={busy || !ready || !hasPrfUnlock || prfSupport === "unsupported"} onClick={unlockWithPasskey}>{t("vault.unlock_passkey")}</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => setConfirming(true)}>{t("vault.clear")}</button>
       </div>
@@ -459,6 +470,16 @@ export function VaultPanel({ formRef, checkId, programTitle, inputIds, ready, on
         <div className="actions">
           <button type="button" className="secondary" disabled={busy} onClick={confirmImport}>{t("vault.backup_confirm_replace")}</button>
           <button type="button" className="secondary" onClick={cancelImport}>{t("vault.cancel")}</button>
+        </div>
+      )}
+      {confirmLegacyV1 && (
+        <div className="actions">
+          <button type="button" className="secondary" disabled={busy} onClick={() => unlock(true)}>
+            {t("vault.legacy_v1_confirm")}
+          </button>
+          <button type="button" className="secondary" onClick={() => setConfirmLegacyV1(false)}>
+            {t("vault.cancel")}
+          </button>
         </div>
       )}
       <p role="status">{statusText}</p>

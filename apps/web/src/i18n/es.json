@@ -263,6 +263,8 @@
   "vault.none_saved": "No hay respuestas guardadas para esta verificación.",
   "vault.unlocked_ok": "Respuestas guardadas completadas.",
   "vault.unlock_failed": "No se pudo desbloquear. Revise su frase de contraseña e inténtelo de nuevo.",
+  "vault.legacy_v1_warning": "Esta bóveda guardada usa el formato heredado v1 sin autenticación de metadatos. Confirma para desbloquearla.",
+  "vault.legacy_v1_confirm": "Desbloquear bóveda v1 heredada",
   "vault.unlocked_passkey_ok": "Respuestas guardadas desbloqueadas con clave de acceso.",
   "vault.unlock_passkey_failed": "El desbloqueo con clave de acceso no está disponible o falló.",
   "vault.deleted_ok": "Entrada guardada eliminada de este dispositivo.",

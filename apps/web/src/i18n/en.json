@@ -263,6 +263,8 @@
   "vault.none_saved": "No saved answers for this check.",
   "vault.unlocked_ok": "Saved answers filled in.",
   "vault.unlock_failed": "Could not unlock. Check your passphrase and try again.",
+  "vault.legacy_v1_warning": "This saved vault uses the legacy v1 format without metadata authentication. Confirm to unlock it.",
+  "vault.legacy_v1_confirm": "Unlock legacy v1 vault",
   "vault.unlocked_passkey_ok": "Saved answers unlocked with passkey.",
   "vault.unlock_passkey_failed": "Passkey unlock is unavailable or failed for this check.",
   "vault.deleted_ok": "Saved entry deleted from this device.",
