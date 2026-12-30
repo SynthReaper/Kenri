@@ -299,6 +299,81 @@ func TestAggregatePartialMembersMissingFieldAttribution(t *testing.T) {
 	}
 }
 
+func TestAggregateMissingFieldQualifiedDerivedCollision(t *testing.T) {
+	rp := &Rulepack{
+		SchemaVersion: 1,
+		ID:            "in.example.aggregate-qualified-derived-collision",
+		Version:       "0.1.0",
+		Status:        "draft",
+		Jurisdiction:  "IN",
+		Authority:     "Example Welfare Board",
+		Effective:     EffectiveInterval{From: "2026-01-01"},
+		Inputs:        []InputSpec{{ID: "members", Type: "list<person>"}},
+		Derived:       []DerivedSpec{{ID: "members.income", Expr: "1"}},
+		Criteria: []Criterion{
+			{ID: "aggregate", Kind: "require", When: `sum(members, "income") >= 0`, Source: "notif", Clause: "1(a)"},
+		},
+	}
+	dec, err := Evaluate(rp, Inputs{
+		"members": []map[string]any{{}},
+	}, "2026-06-01", Options{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if dec.Outcome != OutcomeNeedsInfo {
+		t.Fatalf("expected needs_info, got %s", dec.Outcome)
+	}
+	if len(dec.MissingInputs) != 1 || dec.MissingInputs[0] != "members" {
+		t.Fatalf("expected missing_inputs [\"members\"], got %v", dec.MissingInputs)
+	}
+}
+
+func TestAggregateDerivedListAliasWithInputSelector(t *testing.T) {
+	tests := []struct {
+		name string
+		when string
+	}{
+		{name: "sum", when: `sum(group, selector) >= 0`},
+		{name: "any", when: `any(group, selector)`},
+		{name: "all", when: `all(group, selector)`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rp := &Rulepack{
+				SchemaVersion: 1,
+				ID:            "in.example.aggregate-derived-alias-selector",
+				Version:       "0.1.0",
+				Status:        "draft",
+				Jurisdiction:  "IN",
+				Authority:     "Example Welfare Board",
+				Effective:     EffectiveInterval{From: "2026-01-01"},
+				Inputs: []InputSpec{
+					{ID: "members", Type: "list<person>"},
+					{ID: "selector", Type: "string"},
+				},
+				Derived: []DerivedSpec{{ID: "group", Expr: "members"}},
+				Criteria: []Criterion{
+					{ID: "aggregate", Kind: "require", When: tt.when, Source: "notif", Clause: "1(a)"},
+				},
+			}
+			dec, err := Evaluate(rp, Inputs{
+				"members":  []map[string]any{{}},
+				"selector": "income",
+			}, "2026-06-01", Options{})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if dec.Outcome != OutcomeNeedsInfo {
+				t.Fatalf("expected needs_info, got %s", dec.Outcome)
+			}
+			if len(dec.MissingInputs) != 1 || dec.MissingInputs[0] != "members.income" {
+				t.Fatalf("expected missing_inputs [\"members.income\"], got %v", dec.MissingInputs)
+			}
+		})
+	}
+}
+
 func sumHoursRulepack(when string) *Rulepack {
 	return &Rulepack{
 		SchemaVersion: 1,

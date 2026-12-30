@@ -450,7 +450,7 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		for _, m := range items {
 			raw, exists := m[field]
 			if !exists {
-				c.addMissingListField(missingFields, n.args[0], field, used)
+				c.addMissingListField(missingFields, n.args[0], vals[0].deps, field, used)
 				continue
 			}
 			if _, iok := toInt64(raw); !iok {
@@ -512,7 +512,7 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		for _, m := range items {
 			raw, exists := m[field]
 			if !exists {
-				c.addMissingListField(missingFields, n.args[0], field, used)
+				c.addMissingListField(missingFields, n.args[0], vals[0].deps, field, used)
 				continue
 			}
 			b, ok := raw.(bool)
@@ -535,20 +535,32 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 	}
 }
 
-func (c *evalCtx) addMissingListField(missing map[string]struct{}, listNode *exprNode, field string, used map[string]struct{}) {
+func (c *evalCtx) addMissingListField(missing map[string]struct{}, listNode *exprNode, listDeps map[string]struct{}, field string, used map[string]struct{}) {
+	var owner string
 	if listNode != nil && listNode.kind == nodeIdent {
 		if listName, ok := listNode.val.(string); ok && listName != "" {
 			if _, isDerived := c.derived[listName]; !isDerived {
-				missing[listName+"."+field] = struct{}{}
-				return
+				owner = listName
 			}
 		}
 	}
-	if len(used) == 1 {
-		for k := range used {
-			missing[k+"."+field] = struct{}{}
+	if owner == "" && len(listDeps) == 1 {
+		for k := range listDeps {
+			owner = k
+		}
+	}
+	if owner != "" {
+		qualified := owner + "." + field
+		if _, isDerived := c.derived[qualified]; isDerived || qualified == "as_of" {
+			missing[owner] = struct{}{}
 			return
 		}
+		missing[qualified] = struct{}{}
+		return
+	}
+	if len(listDeps) > 0 {
+		c.addMissingField(missing, field, listDeps)
+		return
 	}
 	c.addMissingField(missing, field, used)
 }
