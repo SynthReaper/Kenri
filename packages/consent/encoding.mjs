@@ -42,3 +42,28 @@ export function bytesToBase64Url(input) {
 export function base64UrlToBytes(encoded) {
   return base64ToBytes(encoded);
 }
+
+/**
+ * Prefix bytes with their length as a 4-byte big-endian unsigned integer.
+ * Used to build unambiguous AES-GCM additional authenticated data.
+ */
+export function encodeLengthPrefixed(bytes) {
+  const out = new Uint8Array(4 + bytes.byteLength);
+  new DataView(out.buffer).setUint32(0, bytes.byteLength, false);
+  out.set(bytes, 4);
+  return out;
+}
+
+/**
+ * Join byte arrays into one Uint8Array, in order.
+ */
+export function concatBytes(parts) {
+  const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.byteLength;
+  }
+  return out;
+}

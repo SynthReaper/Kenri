@@ -1,6 +1,6 @@
 // ADR-0006: AES-256-GCM vault with PBKDF2-HMAC-SHA256 (>= 600,000 iterations),
 // WebAuthn PRF support, AES-GCM AAD, and dual-slot DEK wrapping (#68, #261).
-import { bytesToBase64, base64ToBytes } from './encoding.mjs';
+import { bytesToBase64, base64ToBytes, concatBytes, encodeLengthPrefixed } from './encoding.mjs';
 
 export const MIN_PBKDF2_ITERATIONS = 600_000;
 export const VAULT_VERSION_AAD = 2;
@@ -50,13 +50,6 @@ function decodeExactBase64(value, name, expectedLength) {
   return bytes;
 }
 
-function encodeLengthPrefixed(bytes) {
-  const out = new Uint8Array(4 + bytes.byteLength);
-  new DataView(out.buffer).setUint32(0, bytes.byteLength, false);
-  out.set(bytes, 4);
-  return out;
-}
-
 function buildVaultAAD(version, kdf, iterations, saltBytes) {
   const enc = new TextEncoder();
   const parts = [
@@ -65,14 +58,7 @@ function buildVaultAAD(version, kdf, iterations, saltBytes) {
     encodeLengthPrefixed(enc.encode(String(iterations))),
     encodeLengthPrefixed(saltBytes),
   ];
-  const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.byteLength;
-  }
-  return out;
+  return concatBytes(parts);
 }
 
 function assertNonEmptyPassphrase(passphrase) {
@@ -222,14 +208,7 @@ function buildDualDataAAD(version) {
     encodeLengthPrefixed(enc.encode(String(version))),
     encodeLengthPrefixed(enc.encode(DUAL_DATA_AAD_DOMAIN)),
   ];
-  const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.byteLength;
-  }
-  return out;
+  return concatBytes(parts);
 }
 
 async function wrapRawDEK(wrappingKey, rawDEK, kdf, iterations, salt, version = VAULT_VERSION_DUAL_AAD) {

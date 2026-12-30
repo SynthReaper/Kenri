@@ -1,30 +1,11 @@
 // ADR-0006: Ephemeral-static ECDH P-256 + HKDF-SHA256 + AES-256-GCM with AAD (#69, #263).
-import { bytesToBase64, base64ToBytes } from './encoding.mjs';
+import { bytesToBase64, base64ToBytes, concatBytes, encodeLengthPrefixed } from './encoding.mjs';
 
 const subtle = () => globalThis.crypto.subtle;
 export const SHARING_ALG = 'ECDH-P256-EPHEMERAL+HKDF-SHA256+AES-256-GCM';
 const SHARING_INFO = new TextEncoder().encode('kenri-receipt-sharing-v2');
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
-
-function encodeLengthPrefixed(bytes) {
-  const out = new Uint8Array(4 + bytes.byteLength);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, bytes.byteLength, false);
-  out.set(bytes, 4);
-  return out;
-}
-
-function concatBytes(parts) {
-  const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.byteLength;
-  }
-  return out;
-}
 
 function buildSharingAAD(alg, saltBytes, recipientFingerprint) {
   const enc = new TextEncoder();

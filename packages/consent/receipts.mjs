@@ -123,7 +123,18 @@ export async function verifyEligibilityReceipt(publicKey, receipt) {
   }
 }
 
+const STRICT_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function assertReceiptPublicKey(publicKey) {
+  const isCryptoKey = typeof globalThis.CryptoKey === 'function' && publicKey instanceof globalThis.CryptoKey;
+  if (!isCryptoKey || publicKey.type !== 'public' || publicKey.algorithm?.name !== 'ECDSA' ||
+      publicKey.algorithm?.namedCurve !== 'P-256') {
+    throw new TypeError('Expected an ECDSA P-256 public CryptoKey');
+  }
+}
+
 export async function exportReceiptPublicKeyJwk(publicKey) {
+  assertReceiptPublicKey(publicKey);
   const jwk = await subtle().exportKey('jwk', publicKey);
   return { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y };
 }
@@ -141,10 +152,26 @@ export async function importReceiptPublicKeyJwk(jwk) {
 }
 
 export async function exportReceiptPublicKeySpki(publicKey) {
+  assertReceiptPublicKey(publicKey);
   return bytesToBase64(await subtle().exportKey('spki', publicKey));
 }
 
 export async function importReceiptPublicKeySpki(encoded) {
-  return subtle().importKey('spki', base64ToBytes(encoded),
-    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
+  if (typeof encoded !== 'string' || encoded.length === 0) {
+    throw new TypeError('Expected a non-empty base64 SPKI string');
+  }
+  if (!STRICT_BASE64.test(encoded)) {
+    throw new TypeError('Invalid base64 encoding for SPKI public key');
+  }
+  const der = base64ToBytes(encoded);
+  let key;
+  try {
+    key = await subtle().importKey('spki', der, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
+  } catch {
+    throw new TypeError('Expected a P-256 public key');
+  }
+  if (key.type !== 'public' || key.algorithm?.namedCurve !== 'P-256') {
+    throw new TypeError('Expected a P-256 public key');
+  }
+  return key;
 }

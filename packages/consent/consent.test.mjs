@@ -15,7 +15,16 @@ import {
   VAULT_VERSION_DUAL_AAD,
   MIN_PBKDF2_ITERATIONS,
 } from './vault.mjs';
-import { generateReceiptKeyPair, signReceipt, verifyReceipt, importReceiptPublicKeyJwk } from './receipts.mjs';
+import {
+  generateReceiptKeyPair,
+  signReceipt,
+  verifyReceipt,
+  importReceiptPublicKeyJwk,
+  exportReceiptPublicKeyJwk,
+  exportReceiptPublicKeySpki,
+  importReceiptPublicKeySpki,
+} from './receipts.mjs';
+import { bytesToBase64, concatBytes, encodeLengthPrefixed } from './encoding.mjs';
 import { looksLikeNationalId } from './guard.mjs';
 import { MockClaimProvider, computeDecisionAssurance } from './claims.mjs';
 import {
@@ -525,4 +534,66 @@ test('vault rejects empty and non-string passphrases and gates legacy v1 envelop
     await decryptVault('legacy-passphrase', legacyEnv, { allowLegacyV1: true }),
     profile,
   );
+});
+
+test('encodeLengthPrefixed writes a 4-byte big-endian length before the bytes', () => {
+  assert.deepEqual([...encodeLengthPrefixed(new Uint8Array([7, 8, 9]))], [0, 0, 0, 3, 7, 8, 9]);
+  assert.deepEqual([...encodeLengthPrefixed(new Uint8Array(0))], [0, 0, 0, 0]);
+  const big = encodeLengthPrefixed(new Uint8Array(0x10203));
+  assert.deepEqual([...big.subarray(0, 4)], [0, 1, 2, 3]);
+  assert.equal(big.byteLength, 4 + 0x10203);
+});
+
+test('concatBytes joins parts in order, including empty parts and subarrays', () => {
+  const backing = new Uint8Array([0, 5, 6, 0]);
+  const joined = concatBytes([new Uint8Array([1, 2]), new Uint8Array(0), backing.subarray(1, 3), new Uint8Array([3])]);
+  assert.deepEqual([...joined], [1, 2, 5, 6, 3]);
+  assert.equal(concatBytes([]).byteLength, 0);
+});
+
+test('receipt SPKI export/import roundtrip still verifies signatures', async () => {
+  const { publicKey, privateKey } = await generateReceiptKeyPair();
+  const spki = await exportReceiptPublicKeySpki(publicKey);
+  const imported = await importReceiptPublicKeySpki(spki);
+  assert.equal(imported.type, 'public');
+  assert.equal(imported.algorithm.namedCurve, 'P-256');
+  const receipt = await signReceipt(privateKey, { program_id: 'synthetic-program', decision: 'eligible' });
+  assert.equal(await verifyReceipt(imported, receipt), true);
+  const jwk = await exportReceiptPublicKeyJwk(publicKey);
+  assert.deepEqual(Object.keys(jwk).sort(), ['crv', 'kty', 'x', 'y']);
+});
+
+test('importReceiptPublicKeySpki rejects non-strings, empty input and bad base64 with TypeError', async () => {
+  for (const bad of [undefined, null, 42, {}, new Uint8Array(4), '']) {
+    await assert.rejects(importReceiptPublicKeySpki(bad), TypeError);
+  }
+  for (const bad of ['not base64!', 'abc', 'ab c=', 'YWJj\n', '-_-_', 'YQ===']) {
+    await assert.rejects(importReceiptPublicKeySpki(bad), { name: 'TypeError', message: /base64/ });
+  }
+  await assert.rejects(importReceiptPublicKeySpki(bytesToBase64(new Uint8Array([1, 2, 3, 4]))),
+    { name: 'TypeError', message: 'Expected a P-256 public key' });
+});
+
+test('importReceiptPublicKeySpki rejects other curves and non-EC keys with TypeError', async () => {
+  const subtle = globalThis.crypto.subtle;
+  const p384 = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-384' }, true, ['sign', 'verify']);
+  const p384Spki = bytesToBase64(await subtle.exportKey('spki', p384.publicKey));
+  await assert.rejects(importReceiptPublicKeySpki(p384Spki), { name: 'TypeError', message: 'Expected a P-256 public key' });
+  const rsa = await subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true, ['sign', 'verify']);
+  const rsaSpki = bytesToBase64(await subtle.exportKey('spki', rsa.publicKey));
+  await assert.rejects(importReceiptPublicKeySpki(rsaSpki), { name: 'TypeError', message: 'Expected a P-256 public key' });
+});
+
+test('receipt public key exports reject private, wrong-curve, wrong-algorithm and non-key input', async () => {
+  const subtle = globalThis.crypto.subtle;
+  const { privateKey } = await generateReceiptKeyPair();
+  const p384 = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-384' }, true, ['sign', 'verify']);
+  const ecdh = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const fake = { type: 'public', algorithm: { name: 'ECDSA', namedCurve: 'P-256' } };
+  for (const bad of [privateKey, p384.publicKey, ecdh.publicKey, fake, null, 'key']) {
+    await assert.rejects(exportReceiptPublicKeySpki(bad), { name: 'TypeError', message: 'Expected an ECDSA P-256 public CryptoKey' });
+    await assert.rejects(exportReceiptPublicKeyJwk(bad), { name: 'TypeError', message: 'Expected an ECDSA P-256 public CryptoKey' });
+  }
 });
