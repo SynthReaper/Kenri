@@ -613,12 +613,24 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               const hasFields = Boolean(
                 draft.title || draft.region || draft.category || draft.authority || draft.source || draft.description || draft.evidence,
               );
+              const applySpecs = () => {
+                setDraftSpecs((current) => ({
+                  ...current,
+                  ...(draft.slug ? { slug: draft.slug } : {}),
+                  ...(draft.questions_spec ? { questions_spec: draft.questions_spec } : {}),
+                  ...(draft.rulepack_spec ? { rulepack_spec: draft.rulepack_spec } : {}),
+                }));
+              };
               if (hasFields) {
+                const preservedTarget = revisingLive;
+                const preservedSpecs = draftSpecs;
                 requestLeaveEditor(() => {
                   if (!creating && !editable) {
                     setCreating(true);
                     setRevisingLive(null);
                     setSelected(undefined);
+                  } else if (preservedTarget) {
+                    setRevisingLive(preservedTarget);
                   }
                   setEdits({
                     version: editable && item ? item.version : null,
@@ -632,18 +644,22 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
                       ...(draft.evidence ? { evidence: draft.evidence } : {}),
                     },
                   });
+                  setDraftSpecs({
+                    ...preservedSpecs,
+                    ...(draft.slug ? { slug: draft.slug } : {}),
+                    ...(draft.questions_spec ? { questions_spec: draft.questions_spec } : {}),
+                    ...(draft.rulepack_spec ? { rulepack_spec: draft.rulepack_spec } : {}),
+                  });
+                  setWorkspaceTab("submissions");
                 });
-              } else if (!creating && !editable) {
+                return;
+              }
+              if (!creating && !editable) {
                 setCreating(true);
                 setRevisingLive(null);
                 setSelected(undefined);
               }
-              setDraftSpecs((current) => ({
-                ...current,
-                ...(draft.slug ? { slug: draft.slug } : {}),
-                ...(draft.questions_spec ? { questions_spec: draft.questions_spec } : {}),
-                ...(draft.rulepack_spec ? { rulepack_spec: draft.rulepack_spec } : {}),
-              }));
+              applySpecs();
               setWorkspaceTab("submissions");
             }}
           />

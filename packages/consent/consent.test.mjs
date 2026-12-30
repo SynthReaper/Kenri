@@ -110,6 +110,8 @@ test('MockClaimProvider verifies receipt and computeDecisionAssurance uses weake
   assert.equal(claims[0].provenance, 'issuer_verified');
   assert.equal(computeDecisionAssurance(['issuer_verified', 'issuer_verified']), 'verified');
   assert.equal(computeDecisionAssurance(['issuer_verified', 'self_declared']), 'self_declared');
+  assert.equal(computeDecisionAssurance(['constructor']), 'self_declared');
+  assert.equal(computeDecisionAssurance(['toString']), 'self_declared');
 });
 
 test('ephemeral-static ECDH P-256 + AAD recipient-bound receipt sharing', async () => {

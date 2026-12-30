@@ -383,7 +383,7 @@ jobs:
               per_page: 30,
             });
             const openLinkedIssues = new Set();
-            for (const opr of openPrs.data) {
+            for (const opr of openPrs) {
               for (const n of parseLinkedIssues(opr.body)) {
                 openLinkedIssues.add(`${n}:${(opr.user?.login || "").toLowerCase()}`);
               }
@@ -409,8 +409,8 @@ jobs:
                       Date.parse(ev.created_at || 0) > closedMs
                   );
                   if (reassignedAfterClose) continue;
-                } catch {
-                  // Fall through to standard unassign check if timeline lookup fails.
+                } catch (err) {
+                  core.warning(`Could not check reassignment for #${issueNum}; unassigning without that check: ${err.message}`);
                 }
                 await unassignIssueAuthor(
                   issueNum,

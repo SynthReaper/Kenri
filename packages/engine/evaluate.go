@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"math/big"
 	"sort"
 )
 
@@ -79,6 +80,12 @@ func (c *CompiledRulepack) Evaluate(in Inputs, asOf string, opt Options) (Decisi
 		if v, ok := resolveParameterValue(p, asOf); ok {
 			if m, mok := asMoney(v); mok {
 				env[p.ID] = m
+			} else if p.Type == "decimal" {
+				if d, dok := toDecimal(v); dok {
+					env[p.ID] = d
+				} else {
+					env[p.ID] = v
+				}
 			} else {
 				env[p.ID] = v
 			}
@@ -178,8 +185,14 @@ func toInt64(v any) (int64, bool) {
 		}
 		return int64(n), true
 	case json.Number:
-		i, err := n.Int64()
-		return i, err == nil
+		if i, err := n.Int64(); err == nil {
+			return i, true
+		}
+		rat, ok := new(big.Rat).SetString(string(n))
+		if !ok || !rat.IsInt() || !rat.Num().IsInt64() {
+			return 0, false
+		}
+		return rat.Num().Int64(), true
 	case Decimal:
 		if n.Normalize().Scale == 0 {
 			return n.Normalize().Scaled, true

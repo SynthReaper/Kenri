@@ -46,7 +46,10 @@ func decodeJSONUseNumber(raw []byte, dst any) error {
 	if err := dec.Decode(dst); err != nil {
 		return err
 	}
-	if err := dec.Decode(&struct{}{}); err != nil && !errors.Is(err, io.EOF) {
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return errors.New("unexpected trailing JSON token")
+		}
 		return err
 	}
 	return nil

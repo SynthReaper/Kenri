@@ -280,7 +280,11 @@ func (idx *TemplateIndex) Lookup(rel string) (FormTemplate, error) {
 
 	idx.mu.RLock()
 	rootReal := idx.rootReal
+	lastErr := idx.lastErr
 	idx.mu.RUnlock()
+	if rootReal == "" && lastErr != nil {
+		return FormTemplate{}, errIndexNotReady
+	}
 
 	resolved, resolveErr := ResolveTemplatePath(rootReal, rel)
 	if resolveErr != nil && !errors.Is(resolveErr, errTemplateNotFound) {
