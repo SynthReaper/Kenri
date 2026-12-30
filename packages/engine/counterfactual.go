@@ -284,27 +284,25 @@ func collectHintDates(compiled *CompiledRulepack, asOf string, thresholds []Deci
 		return true
 	})
 	if _, _, _, err := parseISODate(asOf); err == nil {
-		{
-			for _, d := range thresholds {
-				n, ok := integralHintValue(d)
-				if !ok || n < -120000 || n > 120000 {
+		for _, d := range thresholds {
+			n, ok := integralHintValue(d)
+			if !ok || n < -120000 || n > 120000 {
+				continue
+			}
+			// Include the next complete duration as well as the threshold:
+			// a strict >18-years rule needs the 19-year boundary.
+			for _, step := range []int64{n - 1, n, n + 1} {
+				if step < -120000 || step > 120000 {
 					continue
 				}
-				// Include the next complete duration as well as the threshold:
-				// a strict >18-years rule needs the 19-year boundary.
-				for _, step := range []int64{n - 1, n, n + 1} {
-					if step < -120000 || step > 120000 {
-						continue
+				for _, sign := range []int{-1, 1} {
+					offset := sign * int(step)
+					if s, err := addMonths(asOf, offset); err == nil {
+						add(s)
 					}
-					for _, sign := range []int{-1, 1} {
-						offset := sign * int(step)
-						if s, err := addMonths(asOf, offset); err == nil {
+					if offset >= -9999 && offset <= 9999 {
+						if s, err := addMonths(asOf, offset*12); err == nil {
 							add(s)
-						}
-						if offset >= -9999 && offset <= 9999 {
-							if s, err := addMonths(asOf, offset*12); err == nil {
-								add(s)
-							}
 						}
 					}
 				}
