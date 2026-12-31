@@ -163,8 +163,9 @@ func isAllowedByRobotsRules(robotsTxt, path string) bool {
 	var specificRules, starRules []robotsRule
 	sawSpecificGroup := false
 	// Membership of the group currently being read. Consecutive User-agent
-	// lines form one group; the next User-agent line after any directive
-	// starts a new group.
+	// lines form one group; the next User-agent line after an Allow or
+	// Disallow rule starts a new group. Other records (Sitemap,
+	// Crawl-delay, ...) do not terminate a group (RFC 9309 section 2.2.4).
 	groupSpecific, groupStar, groupHasDirectives := false, false, false
 	for _, raw := range strings.Split(strings.ReplaceAll(robotsTxt, "\r\n", "\n"), "\n") {
 		line := raw
@@ -193,12 +194,13 @@ func isAllowedByRobotsRules(robotsTxt, path string) bool {
 		if !strings.Contains(line, ":") {
 			continue
 		}
-		groupHasDirectives = true
 		var rule robotsRule
 		switch {
 		case strings.HasPrefix(lower, "allow:"):
+			groupHasDirectives = true
 			rule = robotsRule{path: strings.TrimSpace(line[len("allow:"):]), allow: true}
 		case strings.HasPrefix(lower, "disallow:"):
+			groupHasDirectives = true
 			rule = robotsRule{path: strings.TrimSpace(line[len("disallow:"):])}
 		default:
 			// Other directives (Crawl-delay, Sitemap, ...) do not

@@ -208,10 +208,22 @@ func TestRobotsSpecificUserAgentGroup(t *testing.T) {
 			allowed: false,
 		},
 		{
-			name:    "specific group without allow or disallow overrides star disallow",
-			robots:  "User-agent: KenriSourceMonitor\nCrawl-delay: 10\n\nUser-agent: *\nDisallow: /\n",
+			name:    "specific group with only an empty disallow overrides star disallow",
+			robots:  "User-agent: KenriSourceMonitor\nDisallow:\n\nUser-agent: *\nDisallow: /\n",
 			path:    "/private/doc.pdf",
 			allowed: true,
+		},
+		{
+			name:    "crawl-delay does not end the agent group",
+			robots:  "User-agent: KenriSourceMonitor\nCrawl-delay: 10\n\nUser-agent: *\nDisallow: /\n",
+			path:    "/private/doc.pdf",
+			allowed: false,
+		},
+		{
+			name:    "sitemap does not end the agent group",
+			robots:  "User-agent: *\nSitemap: https://example.org/sitemap.xml\nUser-agent: OtherBot\nDisallow: /private/\n",
+			path:    "/private/doc.pdf",
+			allowed: false,
 		},
 		{
 			name:    "multiple specific groups are combined",
