@@ -252,14 +252,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       if (staged.error) setError(staged.error.message);
       else setInbox(staged.data as Candidate[]);
       if (isAdmin(current.role)) {
-        const [people, roleCounts] = await Promise.all([
-          fetchMemberPage<Member>(client, memberView),
-          client.rpc("workspace_team_role_counts"),
-        ]);
+        const people = await fetchMemberPage<Member>(client, memberView);
         if (!active) return;
-        if (roleCounts.error) setError(roleCounts.error.message);
-        setRoleTotals(roleCounts.error ? null
-          : Object.fromEntries((roleCounts.data as Array<{ role: Role; total: number }>).map(({ role, total }) => [role, total])));
         if (people.error) setError(people.error.message);
         else {
           setMembers(people.data);
@@ -303,6 +297,19 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       }
       setSummaryError("");
       setEditorialSummary((data as EditorialSummary | null) ?? null);
+    });
+    return () => { active = false; };
+  }, [client, member?.role, refresh]);
+
+  useEffect(() => {
+    let active = true;
+    // Forget the old totals first, so a role change never leaves outdated numbers on screen.
+    setRoleTotals(null);
+    if (!isAdmin(member?.role)) return;
+    void client.rpc("workspace_team_role_counts").then(({ data, error: rpcError }) => {
+      if (!active) return;
+      if (rpcError) setError(rpcError.message);
+      else setRoleTotals(Object.fromEntries((data as Array<{ role: Role; total: number }>).map(({ role, total }) => [role, total])));
     });
     return () => { active = false; };
   }, [client, member?.role, refresh]);

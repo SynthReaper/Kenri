@@ -86,6 +86,7 @@ test("the team tab shows workspace-wide role totals, not counts from the loaded 
   const source = readFileSync(`${root}apps/web/src/app/workspace/workspace.tsx`, "utf8");
   const host = readFileSync(`${root}scripts/configure-workspace-host.mjs`, "utf8");
   assert.match(source, /client\.rpc\("workspace_team_role_counts"\)/);
+  assert.match(source, /setRoleTotals\(null\);/);
   assert.match(source, /roleTotalText\(roleTotals, r\)/);
   assert.doesNotMatch(source, /members\.filter\(\(m\) => m\.role === r\)/);
   assert.match(host, /"rest\/v1\/rpc\/workspace_team_role_counts"/);
