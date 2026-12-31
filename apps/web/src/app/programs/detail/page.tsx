@@ -157,7 +157,7 @@ export default function ProgramDetailPage() {
             {program.authority}
           </p>
           <span className="tag" data-freshness={freshness.status}>
-            {freshness.label}
+            {t(`freshness.${freshness.status}`)}
           </span>
         </div>
 
@@ -243,24 +243,24 @@ export default function ProgramDetailPage() {
             <p className="eyebrow">At a glance</p>
             <dl className="detail-facts-list">
               <div>
-                <dt>Issuing agency</dt>
+                <dt>{t("detail.meta_agency")}</dt>
                 <dd>{program.authority}</dd>
               </div>
               <div>
-                <dt>Region</dt>
+                <dt>{t("detail.meta_region")}</dt>
                 <dd>{program.region}</dd>
               </div>
               <div>
-                <dt>Category</dt>
+                <dt>{t("detail.meta_category")}</dt>
                 <dd>{program.category}</dd>
               </div>
               <div>
-                <dt>Source status</dt>
-                <dd><span className="tag" data-freshness={freshness.status}>{freshness.label}</span></dd>
+                <dt>{t("detail.meta_source_status")}</dt>
+                <dd><span className="tag" data-freshness={freshness.status}>{t(`freshness.${freshness.status}`)}</span></dd>
               </div>
               <div>
-                <dt>Interactive check</dt>
-                <dd className="muted">Not attached yet — use the official agency link or contribute a rulepack in the workspace.</dd>
+                <dt>{t("detail.meta_interactive_check")}</dt>
+                <dd className="muted">{t("detail.meta_no_check")}</dd>
               </div>
             </dl>
           </section>

@@ -11,7 +11,7 @@ export default function ScreenPage() {
   return (
     <main id="main" className="shell content">
       <section className="page-hero" aria-labelledby="screen-heading">
-        <p className="eyebrow">Private eligibility screener</p>
+        <p className="eyebrow">{t("screen.eyebrow")}</p>
         <h1 id="screen-heading">{t("screener.heading")}</h1>
         <p className="muted">{t("screener.subtitle")}</p>
         <div className="actions">
@@ -19,7 +19,7 @@ export default function ScreenPage() {
             {t("home.explore")} <Icon name="arrow" />
           </Link>
           <Link className="quiet-link" href="/profile/">
-            Open local profile &amp; vault <Icon name="arrow" />
+            {t("screen.profile_link")} <Icon name="arrow" />
           </Link>
         </div>
       </section>

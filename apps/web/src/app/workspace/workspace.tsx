@@ -147,7 +147,7 @@ export function Workspace() {
 function Dashboard({ client, pendingProgram, onClearProgram }: {
   client: SupabaseClient; pendingProgram?: string; onClearProgram: () => void;
 }) {
-  const { dir, t } = useI18n();
+  const { dir, locale, t } = useI18n();
   const [member, setMember] = useState<Member>();
   const [members, setMembers] = useState<Member[]>([]);
   const [memberView, setMemberView] = useState<MemberView<Role>>({ search: "", role: "", page: 0 });
@@ -1125,7 +1125,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               <details className="workspace-actions">
                 <summary><strong>Review history ({events.length})</strong></summary>
                 <ul>{events.map((event) => <li key={event.id}><strong>{event.action.replaceAll("_", " ")}</strong>
-                  <time dateTime={event.happened_at}> {new Date(event.happened_at).toLocaleDateString()}</time>
+                  <time dateTime={event.happened_at}> {new Date(event.happened_at).toLocaleDateString(locale)}</time>
                   {event.note && <p>{event.note}</p>}</li>)}</ul>
               </details>
             )}
@@ -1309,7 +1309,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
               <li key={event.id}>
                 <div><strong>{event.subject?.display_name ?? "Deleted member"}</strong>
                   <p>{event.note.replaceAll("master_admin", "master admin")} · Changed by {event.actor?.display_name ?? "Deleted member"}</p></div>
-                <time dateTime={event.happened_at}>{new Date(event.happened_at).toLocaleDateString()}</time>
+                <time dateTime={event.happened_at}>{new Date(event.happened_at).toLocaleDateString(locale)}</time>
               </li>
             ))}</ul> : <p>No role changes have been recorded yet.</p>}
           </details>

@@ -11,7 +11,7 @@ export default function ProgramsPage() {
   return (
     <main id="main" className="shell content">
       <section className="page-hero" aria-labelledby="browse-heading">
-        <p className="eyebrow">Global directory</p>
+        <p className="eyebrow">{t("programs.eyebrow")}</p>
         <h1 id="browse-heading">{t("browse.heading")}</h1>
         <p className="muted">{t("browse.subtitle")}</p>
         <div className="actions">
@@ -19,7 +19,7 @@ export default function ProgramsPage() {
             {t("home.screen")} <Icon name="arrow" />
           </Link>
           <Link className="quiet-link" href="/profile/">
-            Saved checks &amp; profile <Icon name="arrow" />
+            {t("programs.profile_link")} <Icon name="arrow" />
           </Link>
         </div>
       </section>

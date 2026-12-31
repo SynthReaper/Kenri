@@ -86,8 +86,8 @@ test("matchPrefillToInputs respects input types and currency matching", () => {
 test("UI integrates opt-in checkbox and Clear pre-filled answers banner without URL PII", () => {
   const screener = fs.readFileSync("apps/web/src/app/life-event-screener.tsx", "utf8");
   const checker = fs.readFileSync("apps/web/src/app/programs/detail/eligibility-check.tsx", "utf8");
-  assert.match(screener, /Reuse my answers on program pages for this tab/);
+  assert.match(screener, /t\("screener\.reuse_answers"\)/);
   assert.match(screener, /useState\(false\)/);
-  assert.match(checker, /Clear pre-filled answers/);
+  assert.match(checker, /t\("checker\.prefill_clear"\)/);
   assert.match(checker, /clearScreenerPrefill\(\)/);
 });

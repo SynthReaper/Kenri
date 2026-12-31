@@ -31,7 +31,7 @@ export default function ProfilePage() {
       setBundleCount(bundles.length);
       setVaultKeys(keys);
     } catch {
-      setStatus("Local browser storage is unavailable in this session.");
+      setStatus(t("profile.storage_unavailable"));
     }
   }
 
@@ -42,20 +42,16 @@ export default function ProfilePage() {
   return (
     <main id="main" className="shell content">
       <section className="page-hero" aria-labelledby="profile-heading">
-        <p className="eyebrow">On-device citizen profile</p>
-        <h1 id="profile-heading">Your private profile &amp; saved checks</h1>
-        <p className="muted">
-          Kenri never sends your eligibility answers to a server. Manage your encrypted local vault, offline bundles, and saved programs from one place.
-        </p>
+        <p className="eyebrow">{t("profile.eyebrow")}</p>
+        <h1 id="profile-heading">{t("profile.heading")}</h1>
+        <p className="muted">{t("profile.subtitle")}</p>
       </section>
 
       <div className="profile-hub-grid">
         <article className="panel hub-card">
           <span className="category-icon"><Icon name="shield" /></span>
-          <h2>Run a private check</h2>
-          <p className="muted">
-            Fill out one in-tab profile to screen every matching regional program locally using Go WebAssembly.
-          </p>
+          <h2>{t("profile.card_check_title")}</h2>
+          <p className="muted">{t("profile.card_check_body")}</p>
           <Link className="button primary" href="/screen/">
             {t("home.screen")} <Icon name="arrow" />
           </Link>
@@ -63,10 +59,8 @@ export default function ProfilePage() {
 
         <article className="panel hub-card">
           <span className="category-icon"><Icon name="book" /></span>
-          <h2>Browse all benefits</h2>
-          <p className="muted">
-            Search verified public benefits, scholarships, healthcare, and housing support across countries.
-          </p>
+          <h2>{t("profile.card_browse_title")}</h2>
+          <p className="muted">{t("profile.card_browse_body")}</p>
           <Link className="button secondary" href="/programs/">
             {t("home.explore")} <Icon name="arrow" />
           </Link>
@@ -75,10 +69,8 @@ export default function ProfilePage() {
         {workspaceKey && (
           <article className="panel hub-card">
             <span className="category-icon"><Icon name="check" /></span>
-            <h2>Saved programs &amp; account</h2>
-            <p className="muted">
-              Sign in optionally to keep a private shortlist, compare schemes side by side, or contribute official sources.
-            </p>
+            <h2>{t("profile.card_account_title")}</h2>
+            <p className="muted">{t("profile.card_account_body")}</p>
             <Link className="button secondary" href="/workspace/" prefetch={false}>
               {t("catalog.open_workspace")} <Icon name="arrow" />
             </Link>
@@ -86,19 +78,19 @@ export default function ProfilePage() {
         )}
       </div>
 
-      <section className="panel profile-summary" aria-label="Local browser storage summary">
+      <section className="panel profile-summary" aria-label={t("profile.summary_aria")}>
         <dl className="workspace-summary-metrics">
           <div>
-            <dt>Saved encrypted checks</dt>
+            <dt>{t("profile.metric_checks")}</dt>
             <dd>{vaultKeys.length}</dd>
           </div>
           <div>
-            <dt>Offline signed bundles</dt>
+            <dt>{t("profile.metric_bundles")}</dt>
             <dd>{bundleCount}</dd>
           </div>
           <div>
-            <dt>Server telemetry</dt>
-            <dd>None</dd>
+            <dt>{t("profile.metric_telemetry")}</dt>
+            <dd>{t("profile.metric_none")}</dd>
           </div>
         </dl>
       </section>
@@ -106,8 +98,8 @@ export default function ProfilePage() {
       <section className="panel profile-vault" aria-labelledby="profile-vault-heading">
         <div className="checker-header">
           <div>
-            <h2 id="profile-vault-heading">Encrypted local vault</h2>
-            <p className="muted">Passphrase- and passkey-encrypted eligibility answers stored only in this browser.</p>
+            <h2 id="profile-vault-heading">{t("profile.vault_heading")}</h2>
+            <p className="muted">{t("profile.vault_subtitle")}</p>
           </div>
           {vaultKeys.length > 0 && (
             confirmClearAll ? (
@@ -120,36 +112,36 @@ export default function ProfilePage() {
                       .then(async () => {
                         setConfirmClearAll(false);
                         setConfirmDeleteKey(null);
-                        setStatus("Cleared all saved encrypted checks from this browser.");
+                        setStatus(t("profile.cleared_all"));
                         await refreshLocal();
                       })
                       .catch(() => {
                         setConfirmClearAll(false);
-                        setStatus("Could not clear local browser storage in this session.");
+                        setStatus(t("profile.clear_failed"));
                       });
                   }}
                 >
-                  Confirm clear
+                  {t("profile.confirm_clear")}
                 </button>
                 <button type="button" className="secondary" onClick={() => setConfirmClearAll(false)}>
-                  Cancel
+                  {t("profile.cancel")}
                 </button>
               </div>
             ) : (
               <button type="button" className="secondary" onClick={() => { setConfirmDeleteKey(null); setConfirmClearAll(true); }}>
-                Clear local vault
+                {t("profile.clear_vault")}
               </button>
             )
           )}
         </div>
         {status && <p className="checker-message" role="status">{status}</p>}
         {vaultKeys.length === 0 ? (
-          <p className="muted">No saved checks stored on this device yet. Open any program with a private check to save your answers encrypted locally.</p>
+          <p className="muted">{t("profile.vault_empty")}</p>
         ) : (
           <ul className="workspace-imports">
             {vaultKeys.map((key) => (
               <li key={key}>
-                <span><strong>{key}</strong><small className="muted"> · encrypted locally</small></span>
+                <span><strong>{key}</strong><small className="muted"> · {t("profile.encrypted_locally")}</small></span>
                 {confirmDeleteKey === key ? (
                   <div className="actions">
                     <button
@@ -159,24 +151,24 @@ export default function ProfilePage() {
                         void deleteVaultEnvelope(key)
                           .then(async () => {
                             setConfirmDeleteKey(null);
-                            setStatus(`Removed saved check "${key}" from this browser.`);
+                            setStatus(t("profile.removed_check").replace("{key}", key));
                             await refreshLocal();
                           })
                           .catch(() => {
                             setConfirmDeleteKey(null);
-                            setStatus(`Could not remove saved check "${key}".`);
+                            setStatus(t("profile.remove_failed").replace("{key}", key));
                           });
                       }}
                     >
-                      Confirm delete
+                      {t("profile.confirm_delete")}
                     </button>
                     <button type="button" className="secondary" onClick={() => setConfirmDeleteKey(null)}>
-                      Cancel
+                      {t("profile.cancel")}
                     </button>
                   </div>
                 ) : (
                   <button type="button" className="secondary" onClick={() => { setConfirmClearAll(false); setConfirmDeleteKey(key); }}>
-                    Delete
+                    {t("profile.delete")}
                   </button>
                 )}
               </li>

@@ -426,7 +426,7 @@ setFacets(page.facets);
       <div className="catalog-results" aria-busy={loading}>
         {bundleOnly && (
           <div className="checker-message" role="status">
-            <span>Offline: showing verified regional bundle programs. The online directory is unreachable.</span>{" "}
+            <span>{t("catalog.offline_bundle_banner")}</span>{" "}
             <button
               type="button"
               className="secondary"

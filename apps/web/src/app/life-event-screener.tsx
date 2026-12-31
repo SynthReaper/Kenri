@@ -405,7 +405,7 @@ export function LifeEventScreener() {
               }
             }}
           />
-          <span>Reuse my answers on program pages for this tab</span>
+          <span>{t("screener.reuse_answers")}</span>
         </label>
         <div className="actions">
           <button className="primary" type="submit" disabled={loading || !engineReady}>
@@ -455,7 +455,7 @@ export function LifeEventScreener() {
               {t("screener.results_heading")}
             </h3>
             <p className="result-count" role="status">
-              {screenedCount} {screenedCount === 1 ? "program screened" : t("screener.programs_screened")}
+              {screenedCount} {t(screenedCount === 1 ? "screener.program_screened_singular" : "screener.programs_screened")}
             </p>
             {result.errors.length > 0 && (
               <p className="checker-message" role="alert">
@@ -465,10 +465,10 @@ export function LifeEventScreener() {
             {screenedCount === 0 ? (
               <div className="panel empty">
                 <h4>{t("screener.empty")}</h4>
-                <p className="muted">Browse all live official benefit guides right now, or publish rulepacks from the workspace to enable instant local screening here.</p>
+                <p className="muted">{t("screener.empty_body")}</p>
                 <div className="actions">
-                  <Link className="button primary" href="/programs/">Browse all programs <Icon name="arrow" /></Link>
-                  {workspaceKey && <Link className="button secondary" href="/workspace/" prefetch={false}>Open workspace</Link>}
+                  <Link className="button primary" href="/programs/">{t("screener.browse_all_programs")} <Icon name="arrow" /></Link>
+                  {workspaceKey && <Link className="button secondary" href="/workspace/" prefetch={false}>{t("catalog.open_workspace")}</Link>}
                 </div>
               </div>
             ) : (

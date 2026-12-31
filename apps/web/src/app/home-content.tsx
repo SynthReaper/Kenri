@@ -19,7 +19,7 @@ export function HomeContent({ showWorkspace }: { showWorkspace: boolean }) {
           <div className="hero-actions">
             <Link className="button primary" href="/screen/">{t("home.screen")} <Icon name="arrow" /></Link>
             <Link className="quiet-link" href="/programs/">{t("home.explore")} <Icon name="arrow" /></Link>
-            <Link className="quiet-link" href="/profile/">My profile <Icon name="arrow" /></Link>
+            <Link className="quiet-link" href="/profile/">{t("home.my_profile")} <Icon name="arrow" /></Link>
           </div>
           <p className="hero-meta">
             {t("home.meta_live")} <span aria-hidden="true">·</span> {t("home.meta_wasm")}
@@ -64,52 +64,52 @@ export function HomeContent({ showWorkspace }: { showWorkspace: boolean }) {
       <div className="shell content">
         <section className="how-it-works" aria-labelledby="how-heading">
           <div className="section-heading">
-            <p className="eyebrow">How Kenri works</p>
-            <h2 id="how-heading">From finding support to applying on the official site</h2>
+            <p className="eyebrow">{t("home.how_eyebrow")}</p>
+            <h2 id="how-heading">{t("home.how_heading")}</h2>
           </div>
           <ol className="steps-grid">
             <li className="panel step-card">
               <span className="step-num" aria-hidden="true">01</span>
-              <h3>Find programs for your region</h3>
-              <p className="muted">Browse verified government benefits, scholarships, healthcare, and housing support by country and need.</p>
+              <h3>{t("home.step1_title")}</h3>
+              <p className="muted">{t("home.step1_body")}</p>
             </li>
             <li className="panel step-card">
               <span className="step-num" aria-hidden="true">02</span>
-              <h3>Check privately in your browser</h3>
-              <p className="muted">Where an interactive rulepack is available, answers stay inside your tab and run locally via WebAssembly.</p>
+              <h3>{t("home.step2_title")}</h3>
+              <p className="muted">{t("home.step2_body")}</p>
             </li>
             <li className="panel step-card">
               <span className="step-num" aria-hidden="true">03</span>
-              <h3>Apply directly with the agency</h3>
-              <p className="muted">Follow the cited official source link and print your document checklist. Kenri never collects applications.</p>
+              <h3>{t("home.step3_title")}</h3>
+              <p className="muted">{t("home.step3_body")}</p>
             </li>
           </ol>
         </section>
 
         <section id="browse" className="home-hub-section" aria-labelledby="browse-heading">
           <div className="section-heading">
-            <p className="eyebrow">Explore Kenri</p>
-            <h2 id="browse-heading">Dedicated pages for every task</h2>
-            <p>Each workflow now opens on its own clean, full-width page.</p>
+            <p className="eyebrow">{t("home.hub_eyebrow")}</p>
+            <h2 id="browse-heading">{t("home.hub_heading")}</h2>
+            <p>{t("home.hub_subtitle")}</p>
           </div>
           <div className="profile-hub-grid">
             <article id="screen" className="panel hub-card" aria-labelledby="screen-heading">
               <span className="category-icon"><Icon name="shield" /></span>
-              <h3 id="screen-heading">Eligibility screener</h3>
-              <p className="muted">Answer one shared profile to check every matching regional program privately in your browser.</p>
-              <Link className="button primary" href="/screen/">Open screener <Icon name="arrow" /></Link>
+              <h3 id="screen-heading">{t("home.hub_screener_title")}</h3>
+              <p className="muted">{t("home.hub_screener_body")}</p>
+              <Link className="button primary" href="/screen/">{t("home.hub_screener_cta")} <Icon name="arrow" /></Link>
             </article>
             <article className="panel hub-card">
               <span className="category-icon"><Icon name="search" /></span>
-              <h3>Global programs directory</h3>
-              <p className="muted">Search, filter by country and category, and open official source guides and checklists.</p>
-              <Link className="button secondary" href="/programs/">Browse programs <Icon name="arrow" /></Link>
+              <h3>{t("home.hub_directory_title")}</h3>
+              <p className="muted">{t("home.hub_directory_body")}</p>
+              <Link className="button secondary" href="/programs/">{t("home.hub_directory_cta")} <Icon name="arrow" /></Link>
             </article>
             <article className="panel hub-card">
               <span className="category-icon"><Icon name="check" /></span>
-              <h3>My profile &amp; saved checks</h3>
-              <p className="muted">Manage your local device session, offline signed bundles, and optional saved shortlist.</p>
-              <Link className="button secondary" href="/profile/">Open profile <Icon name="arrow" /></Link>
+              <h3>{t("home.hub_profile_title")}</h3>
+              <p className="muted">{t("home.hub_profile_body")}</p>
+              <Link className="button secondary" href="/profile/">{t("home.hub_profile_cta")} <Icon name="arrow" /></Link>
             </article>
           </div>
         </section>

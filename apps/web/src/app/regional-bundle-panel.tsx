@@ -30,7 +30,7 @@ type BundleMessage = {
 };
 
 export function RegionalBundlePanel() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [bundles, setBundles] = useState<CachedRegionalBundle[]>([]);
   const [online, setOnline] = useState(true);
   const [message, setMessage] = useState<BundleMessage | null>(null);
@@ -106,7 +106,7 @@ export function RegionalBundlePanel() {
             : t("bundle.wasm_unavailable");
         return <article key={bundle.id} className="checker-message">
           <h3>{formatTemplate(t("bundle.rulepacks_heading"), { region: signedBundleRegion(bundle), count: bundle.manifest.rulepacks.length })}</h3>
-          <p>{formatTemplate(t("bundle.verification_detail"), { region: bundle.region })} {t("bundle.last_synced")} <time dateTime={bundle.last_synced_at}>{new Date(bundle.last_synced_at).toLocaleString()}</time>. {formatTemplate(t("bundle.wasm_cached"), { status: wasmStatus })}</p>
+          <p>{formatTemplate(t("bundle.verification_detail"), { region: bundle.region })} {t("bundle.last_synced")} <time dateTime={bundle.last_synced_at}>{new Date(bundle.last_synced_at).toLocaleString(locale)}</time>. {formatTemplate(t("bundle.wasm_cached"), { status: wasmStatus })}</p>
           <ul>{bundle.manifest.rulepacks.map((r) => <li key={`${r.id}-${r.version ?? ""}`}>{r.id}{r.version ? ` ${r.version}` : ""}</li>)}</ul>
           <div className="actions">
             <button type="button" className="secondary" onClick={() => triggerBlobDownload(`kenri-${signedBundleRegion(bundle)}-regional-bundle.json`, "application/json", serializeRegionalBundle(bundle))}>{t("bundle.export")}</button>

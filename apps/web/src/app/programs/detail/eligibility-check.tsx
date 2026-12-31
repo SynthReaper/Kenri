@@ -302,9 +302,9 @@ export function EligibilityCheck({ vaultId, program, programTitle, programSource
         </header>
         {published && !expired && prefilledIds.length > 0 && (
           <div className="checker-message" role="status">
-            <p>Some answers were pre-filled from your screener in this tab.</p>
+            <p>{t("checker.prefill_notice")}</p>
             <button type="button" className="secondary" onClick={clearPrefilledAnswers}>
-              Clear pre-filled answers
+              {t("checker.prefill_clear")}
             </button>
           </div>
         )}
