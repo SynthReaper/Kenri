@@ -92,6 +92,7 @@ type Rulepack struct {
 	Parameters    []ParameterSpec   `json:"parameters,omitempty" yaml:"parameters,omitempty"`
 	Derived       []DerivedSpec     `json:"derived,omitempty" yaml:"derived,omitempty"`
 	Criteria      []Criterion       `json:"criteria" yaml:"criteria"`
+	Interactions  []Interaction     `json:"interactions,omitempty" yaml:"interactions,omitempty"`
 }
 
 // Inputs maps input field IDs to typed values.

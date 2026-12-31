@@ -198,6 +198,31 @@ func ScreenJSON(rulepacksJSON, jurisdiction, inputsJSON, asOf, optionsJSON strin
 	return string(out)
 }
 
+// EvaluateBundleJSON runs the interaction graph over serialized rulepacks and inputs.
+func EvaluateBundleJSON(rulepacksJSON, inputsJSON, asOf, optionsJSON string) string {
+	var rulepacks []*engine.Rulepack
+	if err := decodeJSONUseNumber([]byte(rulepacksJSON), &rulepacks); err != nil || rulepacks == nil {
+		return MarshalError("invalid rulepacks json")
+	}
+	var in engine.Inputs
+	if err := decodeJSONUseNumber([]byte(inputsJSON), &in); err != nil {
+		return MarshalError("invalid inputs json")
+	}
+	opts, err := parseOptionsJSON(optionsJSON)
+	if err != nil {
+		return MarshalError("invalid options json")
+	}
+	decisions, err := engine.EvaluateBundle(rulepacks, in, asOf, opts)
+	if err != nil {
+		return MarshalError(err.Error())
+	}
+	out, err := json.Marshal(decisions)
+	if err != nil {
+		return MarshalError("failed to serialize bundle decisions")
+	}
+	return string(out)
+}
+
 // SimulateJSON runs engine.Simulate over serialized Rulepack and Inputs JSON.
 func SimulateJSON(rulepackJSON, inputsJSON, from, to, step string) string {
 	key, compiled, hit := sharedCompiledCache.lookup([]byte(rulepackJSON))

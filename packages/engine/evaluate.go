@@ -25,6 +25,10 @@ func Evaluate(rp *Rulepack, in Inputs, asOf string, opt Options) (Decision, erro
 // Evaluate runs a compiled rulepack against Inputs at an ISO date
 // (YYYY-MM-DD), validating provided values against the declared input specs.
 func (c *CompiledRulepack) Evaluate(in Inputs, asOf string, opt Options) (Decision, error) {
+	return c.evaluate(in, asOf, opt, bundleEffects{})
+}
+
+func (c *CompiledRulepack) evaluate(in Inputs, asOf string, opt Options, effects bundleEffects) (Decision, error) {
 	rp := c.rp
 	if _, _, _, err := parseISODate(asOf); err != nil {
 		return Decision{}, errors.New("as_of must be YYYY-MM-DD")
@@ -102,17 +106,30 @@ func (c *CompiledRulepack) Evaluate(in Inputs, asOf string, opt Options) (Decisi
 		active:  make(map[string]bool, len(c.derived)),
 	}
 	missingSet := make(map[string]struct{})
-	hasIneligible := false
-	hasUnknown := false
+	hasIneligible := effects.blockers.state == TriTrue
+	hasUnknown := effects.blockers.state == TriUnknown
+	for field := range effects.blockers.missing {
+		missingSet[field] = struct{}{}
+	}
 
 	for _, cc := range c.criteria {
 		crit := cc.criterion
 		if crit.Kind == "verify" {
 			continue
 		}
-		kv, err := ctx.eval(cc.ast)
-		if err != nil {
-			return Decision{}, err
+		passport := effects.passports[crit.ID]
+		var kv k3Val
+		if passport.state == TriTrue {
+			kv = knownVal(true)
+		} else {
+			var err error
+			kv, err = ctx.eval(cc.ast)
+			if err != nil {
+				return Decision{}, err
+			}
+			if passport.state == TriUnknown && kv.known && kv.val == false {
+				kv = unknownVal()
+			}
 		}
 
 		var tri Tri
@@ -124,6 +141,9 @@ func (c *CompiledRulepack) Evaluate(in Inputs, asOf string, opt Options) (Decisi
 				if _, isDerived := c.derived[k]; !isDerived && k != "as_of" {
 					missingSet[k] = struct{}{}
 				}
+			}
+			for field := range passport.missing {
+				missingSet[field] = struct{}{}
 			}
 		} else {
 			b, ok := kv.val.(bool)

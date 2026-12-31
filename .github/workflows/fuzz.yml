@@ -24,13 +24,14 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: .go-version
-      - name: Fuzz engine parser, evaluator, decimal, and date helpers (30s each)
+      - name: Fuzz engine parser, evaluator, helpers, and interaction graph (30s each)
         working-directory: packages/engine
         run: |
           go test -run='^$' -fuzz='^FuzzParseExpr$' -fuzztime=30s .
           go test -run='^$' -fuzz='^FuzzEvaluate$' -fuzztime=30s .
           go test -run='^$' -fuzz='^FuzzParseDecimal$' -fuzztime=30s .
           go test -run='^$' -fuzz='^FuzzParseISODate$' -fuzztime=30s .
+          go test -run='^$' -fuzz='^FuzzInteractionGraph$' -fuzztime=30s .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:

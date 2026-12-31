@@ -56,6 +56,18 @@ func main() {
 		)
 	}))
 
+	js.Global().Set("kenriEvaluateBundle", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) < 3 {
+			return wasmbridge.MarshalError("expected (rulepacksJson, inputsJson, asOf[, optionsJson])")
+		}
+		return wasmbridge.EvaluateBundleJSON(
+			args[0].String(),
+			args[1].String(),
+			args[2].String(),
+			optionalArgString(args, 3),
+		)
+	}))
+
 	js.Global().Set("kenriSimulate", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 4 {
 			return wasmbridge.MarshalError("expected (rulepackJson, inputsJson, from, to[, step])")

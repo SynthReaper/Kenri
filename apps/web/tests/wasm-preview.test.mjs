@@ -108,6 +108,36 @@ test("the exported Go WASM evaluates benefit-specific rules", async (t) => {
   );
   assert.match(simErr.error, /from must be on or before to/);
 
+  await t.test("shared JSON interaction bundle conformance", async (t) => {
+    const fixture = JSON.parse(readFileSync(
+      new URL("../../../spec/conformance/bundles/v1-interactions.json", import.meta.url),
+      "utf8",
+    ));
+    assert.ok(fixture.vectors.length > 0, "Missing bundle vectors");
+    const evaluateBundle = (rulepacks, inputs, asOf) => JSON.parse(
+      globalThis.kenriEvaluateBundle(JSON.stringify(rulepacks), JSON.stringify(inputs), asOf),
+    );
+    for (const vector of fixture.vectors) {
+      await t.test(vector.name, () => {
+        const result = evaluateBundle(fixture.rulepacks, vector.inputs, vector.as_of);
+        assert.ok(Array.isArray(result), result.error);
+        assert.deepEqual(result.map(({ scheme_id, outcome, missing_inputs, interactions }) => ({
+          scheme_id, outcome, missing_inputs,
+          ...(interactions ? { interactions } : {}),
+        })), vector.expected);
+        assert.deepEqual(
+          evaluateBundle([...fixture.rulepacks].reverse(), vector.inputs, vector.as_of),
+          result,
+        );
+      });
+    }
+    const [a, b] = fixture.rulepacks.slice(0, 2).map((rp) => ({ ...rp }));
+    a.interactions = [{ type: "excludes", scheme_id: b.id }];
+    b.interactions = [{ type: "excludes", scheme_id: a.id }];
+    assert.match(evaluateBundle([a, b], {}, "2026-06-30").error, /interaction cycle/);
+    assert.match(evaluateBundle([a], {}, "2026-06-30").error, /missing scheme/);
+  });
+
   await t.test("shared JSON decision conformance", async (t) => {
     const conformanceDir = new URL("../../../spec/conformance/", import.meta.url);
     const fixtureNames = readdirSync(conformanceDir).filter((name) => name.endsWith(".json")).sort();

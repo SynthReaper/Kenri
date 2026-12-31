@@ -70,6 +70,33 @@
         }
       }
     },
+    "interactions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "scheme_id"],
+        "properties": {
+          "type": { "enum": ["excludes", "passported_by", "requires_not", "offset_note"] },
+          "scheme_id": { "type": "string", "pattern": "^[a-z]{2}\\.[a-z0-9-]+\\.[a-z0-9-]+$" },
+          "criterion_id": { "type": "string", "minLength": 1 },
+          "note": { "type": "string", "pattern": "\\S" }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "type": { "const": "passported_by" } } },
+            "then": { "required": ["criterion_id"] },
+            "else": { "not": { "required": ["criterion_id"] } }
+          },
+          {
+            "if": { "properties": { "type": { "const": "offset_note" } } },
+            "then": { "required": ["note"] },
+            "else": { "not": { "required": ["note"] } }
+          }
+        ]
+      }
+    },
     "tests": {
       "type": "array",
       "minItems": 1,

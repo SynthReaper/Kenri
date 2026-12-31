@@ -15,6 +15,7 @@ ADRs record the constraints, trade-offs and decision that shaped Kenri. An accep
 | [0009](0009-wocs-operating-policy.md) | Keep issue assignment, scoring and review policy auditable |
 | [0010](0010-licensing-apache2-ccby4-dco.md) | License code and rulepack data separately |
 | [0011](0011-dynamic-cloud-directory-and-byok-ai.md) | Serve global schemes dynamically from Supabase with moderator and browser-memory BYOK AI |
+| [0012](0012-benefit-interaction-bundles.md) | Evaluate opt-in scheme interactions in a deterministic bundle |
 
 ## Record a decision
 

@@ -109,6 +109,18 @@ func Load(path string) (*Document, error) {
 
 			case "review_by":
 				doc.ReviewBy = unquote(v)
+			case "interactions":
+				if v != "" && v != "[]" {
+					return nil, fmt.Errorf("%s:%d: interactions must be a block list or []", path, idx+1)
+				}
+				if v == "" {
+					next, err := loadInteractions(doc, lines, idx+1)
+					if err != nil {
+						return nil, err
+					}
+					idx = next - 1
+				}
+				section = ""
 			case "effective", "sources", "provenance", "inputs", "parameters", "derived", "criteria", "tests":
 				section = k
 			default:
@@ -444,6 +456,9 @@ func Lint(doc *Document) []string {
 	if _, err := engine.Compile(&doc.Rulepack); err != nil {
 		errs = append(errs, fmt.Sprintf("compile: %v", err))
 	}
+	if err := engine.ValidateInteractions(&doc.Rulepack); err != nil {
+		errs = append(errs, err.Error())
+	}
 	return errs
 }
 
@@ -566,6 +581,9 @@ func LintCorpus(docs []*Document) []string {
 				}
 			}
 		}
+	}
+	if len(errs) == 0 {
+		errs = append(errs, lintInteractionCycles(docs)...)
 	}
 	return errs
 }

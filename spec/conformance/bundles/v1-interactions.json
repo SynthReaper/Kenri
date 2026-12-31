@@ -1,0 +1,448 @@
+{
+  "rulepacks": [
+    {
+      "schema_version": 1,
+      "id": "xx.test.dependent",
+      "version": "1.0.0",
+      "status": "draft",
+      "jurisdiction": "XX",
+      "authority": "Synthetic",
+      "effective": {
+        "from": "2025-01-01"
+      },
+      "inputs": [
+        {
+          "id": "local_path",
+          "type": "bool"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "qualifies",
+          "kind": "require",
+          "when": "local_path",
+          "source": "synthetic",
+          "clause": "test"
+        }
+      ],
+      "interactions": [
+        {
+          "type": "passported_by",
+          "scheme_id": "xx.test.anchor",
+          "criterion_id": "qualifies"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "xx.test.offset",
+      "version": "1.0.0",
+      "status": "draft",
+      "jurisdiction": "XX",
+      "authority": "Synthetic",
+      "effective": {
+        "from": "2025-01-01"
+      },
+      "inputs": [],
+      "criteria": [
+        {
+          "id": "qualifies",
+          "kind": "require",
+          "when": "true",
+          "source": "synthetic",
+          "clause": "test"
+        }
+      ],
+      "interactions": [
+        {
+          "type": "offset_note",
+          "scheme_id": "xx.test.dependent",
+          "note": "Check the award offset with the issuing authority."
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "xx.test.fallback",
+      "version": "1.0.0",
+      "status": "draft",
+      "jurisdiction": "XX",
+      "authority": "Synthetic",
+      "effective": {
+        "from": "2025-01-01"
+      },
+      "inputs": [],
+      "criteria": [
+        {
+          "id": "qualifies",
+          "kind": "require",
+          "when": "true",
+          "source": "synthetic",
+          "clause": "test"
+        }
+      ],
+      "interactions": [
+        {
+          "type": "requires_not",
+          "scheme_id": "xx.test.dependent"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "xx.test.alternative",
+      "version": "1.0.0",
+      "status": "draft",
+      "jurisdiction": "XX",
+      "authority": "Synthetic",
+      "effective": {
+        "from": "2025-01-01"
+      },
+      "inputs": [],
+      "criteria": [
+        {
+          "id": "qualifies",
+          "kind": "require",
+          "when": "true",
+          "source": "synthetic",
+          "clause": "test"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "xx.test.anchor",
+      "version": "1.0.0",
+      "status": "draft",
+      "jurisdiction": "XX",
+      "authority": "Synthetic",
+      "effective": {
+        "from": "2025-01-01",
+        "to": "2026-06-30"
+      },
+      "inputs": [
+        {
+          "id": "anchor_ok",
+          "type": "bool"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "qualifies",
+          "kind": "require",
+          "when": "anchor_ok",
+          "source": "synthetic",
+          "clause": "test"
+        }
+      ],
+      "interactions": [
+        {
+          "type": "excludes",
+          "scheme_id": "xx.test.alternative"
+        }
+      ]
+    }
+  ],
+  "vectors": [
+    {
+      "name": "passport and exclusion at inclusive end",
+      "as_of": "2026-06-30",
+      "inputs": {
+        "anchor_ok": true,
+        "local_path": false
+      },
+      "expected": [
+        {
+          "scheme_id": "xx.test.alternative",
+          "outcome": "ineligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "excludes",
+              "scheme_id": "xx.test.anchor",
+              "result": 1
+            }
+          ]
+        },
+        { "scheme_id": "xx.test.anchor", "outcome": "eligible", "missing_inputs": [] },
+        {
+          "scheme_id": "xx.test.dependent",
+          "outcome": "eligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "passported_by",
+              "scheme_id": "xx.test.anchor",
+              "criterion_id": "qualifies",
+              "result": 1
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.fallback",
+          "outcome": "ineligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "requires_not",
+              "scheme_id": "xx.test.dependent",
+              "result": 1
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.offset",
+          "outcome": "eligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "offset_note",
+              "scheme_id": "xx.test.dependent",
+              "note": "Check the award offset with the issuing authority.",
+              "result": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "expired anchor leaves both alternatives open",
+      "as_of": "2026-07-01",
+      "inputs": {
+        "anchor_ok": true,
+        "local_path": false
+      },
+      "expected": [
+        {
+          "scheme_id": "xx.test.alternative",
+          "outcome": "eligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "excludes",
+              "scheme_id": "xx.test.anchor",
+              "result": 0
+            }
+          ]
+        },
+        { "scheme_id": "xx.test.anchor", "outcome": "not_in_force", "missing_inputs": [] },
+        {
+          "scheme_id": "xx.test.dependent",
+          "outcome": "ineligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "passported_by",
+              "scheme_id": "xx.test.anchor",
+              "criterion_id": "qualifies",
+              "result": 0
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.fallback",
+          "outcome": "eligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "requires_not",
+              "scheme_id": "xx.test.dependent",
+              "result": 0
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.offset",
+          "outcome": "eligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "offset_note",
+              "scheme_id": "xx.test.dependent",
+              "note": "Check the award offset with the issuing authority.",
+              "result": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unresolved dependencies propagate missing inputs",
+      "as_of": "2026-06-30",
+      "inputs": {},
+      "expected": [
+        {
+          "scheme_id": "xx.test.alternative",
+          "outcome": "needs_info",
+          "missing_inputs": ["anchor_ok"],
+          "interactions": [
+            {
+              "type": "excludes",
+              "scheme_id": "xx.test.anchor",
+              "result": 2
+            }
+          ]
+        },
+        { "scheme_id": "xx.test.anchor", "outcome": "needs_info", "missing_inputs": ["anchor_ok"] },
+        {
+          "scheme_id": "xx.test.dependent",
+          "outcome": "needs_info",
+          "missing_inputs": ["anchor_ok", "local_path"],
+          "interactions": [
+            {
+              "type": "passported_by",
+              "scheme_id": "xx.test.anchor",
+              "criterion_id": "qualifies",
+              "result": 2
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.fallback",
+          "outcome": "needs_info",
+          "missing_inputs": ["anchor_ok", "local_path"],
+          "interactions": [
+            {
+              "type": "requires_not",
+              "scheme_id": "xx.test.dependent",
+              "result": 2
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.offset",
+          "outcome": "eligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "offset_note",
+              "scheme_id": "xx.test.dependent",
+              "note": "Check the award offset with the issuing authority.",
+              "result": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "local eligibility settles an unknown passport",
+      "as_of": "2026-06-30",
+      "inputs": {
+        "local_path": true
+      },
+      "expected": [
+        {
+          "scheme_id": "xx.test.alternative",
+          "outcome": "needs_info",
+          "missing_inputs": ["anchor_ok"],
+          "interactions": [
+            {
+              "type": "excludes",
+              "scheme_id": "xx.test.anchor",
+              "result": 2
+            }
+          ]
+        },
+        { "scheme_id": "xx.test.anchor", "outcome": "needs_info", "missing_inputs": ["anchor_ok"] },
+        {
+          "scheme_id": "xx.test.dependent",
+          "outcome": "eligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "passported_by",
+              "scheme_id": "xx.test.anchor",
+              "criterion_id": "qualifies",
+              "result": 2
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.fallback",
+          "outcome": "ineligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "requires_not",
+              "scheme_id": "xx.test.dependent",
+              "result": 1
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.offset",
+          "outcome": "eligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "offset_note",
+              "scheme_id": "xx.test.dependent",
+              "note": "Check the award offset with the issuing authority.",
+              "result": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "definite local failure remains unknown with an unresolved passport",
+      "as_of": "2026-06-30",
+      "inputs": {
+        "local_path": false
+      },
+      "expected": [
+        {
+          "scheme_id": "xx.test.alternative",
+          "outcome": "needs_info",
+          "missing_inputs": ["anchor_ok"],
+          "interactions": [
+            {
+              "type": "excludes",
+              "scheme_id": "xx.test.anchor",
+              "result": 2
+            }
+          ]
+        },
+        { "scheme_id": "xx.test.anchor", "outcome": "needs_info", "missing_inputs": ["anchor_ok"] },
+        {
+          "scheme_id": "xx.test.dependent",
+          "outcome": "needs_info",
+          "missing_inputs": ["anchor_ok"],
+          "interactions": [
+            {
+              "type": "passported_by",
+              "scheme_id": "xx.test.anchor",
+              "criterion_id": "qualifies",
+              "result": 2
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.fallback",
+          "outcome": "needs_info",
+          "missing_inputs": ["anchor_ok"],
+          "interactions": [
+            {
+              "type": "requires_not",
+              "scheme_id": "xx.test.dependent",
+              "result": 2
+            }
+          ]
+        },
+        {
+          "scheme_id": "xx.test.offset",
+          "outcome": "eligible",
+          "missing_inputs": [],
+          "interactions": [
+            {
+              "type": "offset_note",
+              "scheme_id": "xx.test.dependent",
+              "note": "Check the award offset with the issuing authority.",
+              "result": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
