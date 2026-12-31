@@ -136,6 +136,13 @@ test("the exported Go WASM evaluates benefit-specific rules", async (t) => {
     b.interactions = [{ type: "excludes", scheme_id: a.id }];
     assert.match(evaluateBundle([a, b], {}, "2026-06-30").error, /interaction cycle/);
     assert.match(evaluateBundle([a], {}, "2026-06-30").error, /missing scheme/);
+    a.effective = { from: "2025-01-01", to: "2026-06-30" };
+    b.effective = { from: "2026-07-01" };
+    const disjoint = evaluateBundle([b, a], { local_path: true }, "2026-06-30");
+    assert.deepEqual(disjoint.map(({ outcome, interactions }) => [outcome, interactions[0].result]), [
+      ["eligible", 0],
+      ["not_in_force", 1],
+    ]);
   });
 
   await t.test("shared JSON decision conformance", async (t) => {

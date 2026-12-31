@@ -51,7 +51,7 @@ func (c *CompiledRulepack) evaluate(in Inputs, asOf string, opt Options, effects
 	}
 
 	// 1. Check effective interval.
-	if asOf < rp.Effective.From || (rp.Effective.To != nil && asOf > *rp.Effective.To) {
+	if !rp.Effective.contains(asOf) {
 		dec.Outcome = OutcomeNotInForce
 		dec.DecisionDigest = computeDecisionDigest(c.digest, in, asOf, &dec)
 		return dec, nil

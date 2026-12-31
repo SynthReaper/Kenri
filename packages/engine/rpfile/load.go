@@ -649,6 +649,10 @@ func stripComment(s string) string {
 	inSingle, inDouble := false, false
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
+		case '\\':
+			if inDouble {
+				i++
+			}
 		case '\'':
 			if !inDouble {
 				inSingle = !inSingle

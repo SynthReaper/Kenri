@@ -63,7 +63,7 @@ interactions:
 
 Bundle eligibility models schemes considered together. An `eligible` result is a screening result. Actual receipt can be supplied as a separate rulepack input when official policy requires it. An `ineligible` or `not_in_force` scheme counts as false for downstream relationships. `needs_info` contributes an unknown and passes unresolved inputs downstream when they can still affect the outcome. A definite blocking condition takes precedence over missing data. Each returned relationship identifies the other scheme and gives its eligibility as `result` (`0`, `1`, `2`). An `offset_note` uses the combined eligibility of both schemes.
 
-Eligibility dependencies must be acyclic. Catalog lint checks co-effective rulepack versions and bundle evaluation checks the supplied graph. Offset notes are evaluated after eligibility. Regular single-scheme evaluation continues to apply only the scheme's criteria.
+Eligibility dependencies must be acyclic. Catalog lint checks co-effective versions, and bundle evaluation checks schemes in force on the requested date. Offset notes are evaluated after eligibility. Regular single-scheme evaluation continues to apply only the scheme's criteria.
 
 ## Outcomes
 
@@ -78,6 +78,6 @@ Kleene three-valued evaluation preserves unknowns until a known fact settles the
 
 ## Decision and reproducibility
 
-A decision includes scheme ID, version, effective query date, condition results and applicable verification items. Criterion results carry their source ID and clause. The current evaluator creates digests from the evaluated pack and the input map, date and outcome. Treat a decision digest as an integrity and comparison value, since it derives from user inputs. It does not attest to official approval or policy correctness.
+A decision includes scheme ID, version, effective query date, condition results and applicable verification items. Criterion results carry their source ID and clause. The evaluator creates digests from the evaluated pack, input map, date and outcome. A bundle decision digest also covers the final missing inputs and evaluated relationships, including offset notes. Treat a decision digest as an integrity and comparison value, since it derives from user inputs. It does not attest to official approval or policy correctness.
 
 Use the [conformance vectors](conformance/v0-basic.json) for native outcomes and the [exported WASM test](../apps/web/tests/wasm-preview.test.mjs) for browser-engine coverage.

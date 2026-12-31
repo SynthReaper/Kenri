@@ -325,6 +325,14 @@ func structuralLines(oldDoc, newDoc *rpfile.Document) []string {
 		func(v engine.Criterion) string {
 			return fmt.Sprintf("kind=%s when=%q source=%s clause=%s", v.Kind, v.When, v.Source, v.Clause)
 		})...)
+	lines = append(lines, diffByID("INTERACTION", o.Interactions, n.Interactions,
+		func(v engine.Interaction) string {
+			if v.CriterionID != "" {
+				return fmt.Sprintf("%s %q criterion=%q", v.Type, v.SchemeID, v.CriterionID)
+			}
+			return fmt.Sprintf("%s %q", v.Type, v.SchemeID)
+		},
+		func(v engine.Interaction) string { return fmt.Sprintf("note=%q", v.Note) })...)
 	return lines
 }
 

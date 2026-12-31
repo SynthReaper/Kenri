@@ -37,6 +37,8 @@ type BundleDecision struct {
 	Interactions []InteractionResult `json:"interactions,omitempty"`
 }
 
+const bundleDecisionDigestDomain = "kenri:bundle_decision_digest:v1\x00"
+
 // ValidateInteractions checks one pack's declarations, including self cycles.
 func ValidateInteractions(rp *Rulepack) error {
 	if len(rp.Interactions) == 0 {
@@ -90,13 +92,15 @@ func ValidateInteractions(rp *Rulepack) error {
 // ValidateInteractionGraph checks for cycles among the supplied packs.
 // References outside this set are allowed when linting a partial corpus.
 func ValidateInteractionGraph(rulepacks []*Rulepack) error {
-	_, err := buildInteractionGraph(rulepacks, false)
+	_, err := buildInteractionGraph(rulepacks, "", false)
 	return err
 }
 
 type interactionNode struct {
 	rp       *Rulepack
 	incoming []Interaction
+	offsets  []Interaction
+	inForce  bool
 }
 
 type interactionGraph struct {
@@ -105,7 +109,8 @@ type interactionGraph struct {
 	order []string
 }
 
-func buildInteractionGraph(rulepacks []*Rulepack, requireReferences bool) (interactionGraph, error) {
+// An empty asOf checks the supplied graph without filtering by date.
+func buildInteractionGraph(rulepacks []*Rulepack, asOf string, requireReferences bool) (interactionGraph, error) {
 	g := interactionGraph{nodes: make(map[string]*interactionNode, len(rulepacks))}
 	for _, rp := range rulepacks {
 		if rp == nil || strings.TrimSpace(rp.ID) == "" {
@@ -114,7 +119,7 @@ func buildInteractionGraph(rulepacks []*Rulepack, requireReferences bool) (inter
 		if g.nodes[rp.ID] != nil {
 			return g, fmt.Errorf("duplicate scheme %q in bundle", rp.ID)
 		}
-		g.nodes[rp.ID] = &interactionNode{rp: rp}
+		g.nodes[rp.ID] = &interactionNode{rp: rp, inForce: asOf == "" || rp.Effective.contains(asOf)}
 		g.ids = append(g.ids, rp.ID)
 	}
 	sort.Strings(g.ids)
@@ -131,11 +136,14 @@ func buildInteractionGraph(rulepacks []*Rulepack, requireReferences bool) (inter
 				}
 				continue
 			}
-			if rel.Type == InteractionExcludes {
+			switch rel.Type {
+			case InteractionExcludes:
 				// The declaring scheme blocks the named scheme.
 				rel.SchemeID = id
 				other.incoming = append(other.incoming, rel)
-			} else {
+			case InteractionOffsetNote:
+				node.offsets = append(node.offsets, rel)
+			default:
 				node.incoming = append(node.incoming, rel)
 			}
 		}
@@ -143,8 +151,9 @@ func buildInteractionGraph(rulepacks []*Rulepack, requireReferences bool) (inter
 	dependents := make(map[string][]string)
 	remaining := make(map[string]int)
 	for _, id := range g.ids {
-		for _, rel := range g.nodes[id].incoming {
-			if rel.Type == InteractionOffsetNote {
+		node := g.nodes[id]
+		for _, rel := range node.incoming {
+			if !g.dependsOn(node, rel) {
 				continue
 			}
 			dependents[rel.SchemeID] = append(dependents[rel.SchemeID], id)
@@ -174,6 +183,10 @@ func buildInteractionGraph(rulepacks []*Rulepack, requireReferences bool) (inter
 	return g, nil
 }
 
+func (g interactionGraph) dependsOn(node *interactionNode, rel Interaction) bool {
+	return node.inForce && g.nodes[rel.SchemeID].inForce
+}
+
 // EvaluateBundle evaluates one version per scheme with a shared input map.
 // All referenced schemes must be present. Results are sorted by scheme ID.
 // Single-scheme counterfactual hints are disabled for bundle evaluations.
@@ -181,12 +194,12 @@ func EvaluateBundle(rulepacks []*Rulepack, in Inputs, asOf string, opt Options) 
 	if _, _, _, err := parseISODate(asOf); err != nil {
 		return nil, errors.New("as_of must be YYYY-MM-DD")
 	}
-	graph, err := buildInteractionGraph(rulepacks, true)
+	graph, err := buildInteractionGraph(rulepacks, asOf, true)
 	if err != nil {
 		return nil, err
 	}
 	opt.IncludeHints = false
-	decisions := make(map[string]BundleDecision, len(rulepacks))
+	decisions := make(map[string]Decision, len(rulepacks))
 	for _, id := range graph.order {
 		node := graph.nodes[id]
 		compiled, err := Compile(node.rp)
@@ -194,32 +207,35 @@ func EvaluateBundle(rulepacks []*Rulepack, in Inputs, asOf string, opt Options) 
 			return nil, fmt.Errorf("scheme %q: %w", id, err)
 		}
 		var effects bundleEffects
-		var results []InteractionResult
 		for _, rel := range node.incoming {
-			if rel.Type == InteractionOffsetNote {
+			if !graph.dependsOn(node, rel) {
 				continue
 			}
 			dependency := decisions[rel.SchemeID]
-			state := eligibility(dependency.Outcome)
-			effects.add(rel, state, dependency.MissingInputs)
-			results = append(results, InteractionResult{Interaction: rel, Result: state})
+			effects.add(rel, eligibility(dependency.Outcome), dependency.MissingInputs)
 		}
 		decision, err := compiled.evaluate(in, asOf, opt, effects)
 		if err != nil {
 			return nil, fmt.Errorf("scheme %q: %w", id, err)
 		}
-		decisions[id] = BundleDecision{Decision: decision, Interactions: results}
+		decisions[id] = decision
 	}
 
 	out := make([]BundleDecision, 0, len(graph.ids))
 	for _, id := range graph.ids {
-		decision := decisions[id]
-		for _, rel := range graph.nodes[id].incoming {
-			if rel.Type == InteractionOffsetNote {
-				state := bothEligible(eligibility(decision.Outcome), eligibility(decisions[rel.SchemeID].Outcome))
-				decision.Interactions = append(decision.Interactions, InteractionResult{Interaction: rel, Result: state})
-			}
+		node := graph.nodes[id]
+		decision := BundleDecision{Decision: decisions[id]}
+		for _, rel := range node.incoming {
+			state := eligibility(decisions[rel.SchemeID].Outcome)
+			decision.Interactions = append(decision.Interactions, InteractionResult{Interaction: rel, Result: state})
 		}
+		for _, rel := range node.offsets {
+			state := bothEligible(eligibility(decision.Outcome), eligibility(decisions[rel.SchemeID].Outcome))
+			decision.Interactions = append(decision.Interactions, InteractionResult{Interaction: rel, Result: state})
+		}
+		// Bind the completed bundle output and the original decision digest,
+		// which already binds the inputs and date.
+		decision.DecisionDigest = sha256HexDomainJSON(bundleDecisionDigestDomain, decision)
 		out = append(out, decision)
 	}
 	return out, nil

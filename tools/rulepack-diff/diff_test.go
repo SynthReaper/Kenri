@@ -91,6 +91,32 @@ func TestDiffPropagatesEvaluateErrors(t *testing.T) {
 	}
 }
 
+func TestDiffReportsInteractionOnlyChanges(t *testing.T) {
+	oldDoc, newDoc := doc(100, nil), doc(100, nil)
+	oldDoc.Rulepack.Interactions = []engine.Interaction{
+		{Type: engine.InteractionOffsetNote, SchemeID: "in.example.y", Note: "Old note"},
+		{Type: engine.InteractionExcludes, SchemeID: "in.example.z"},
+	}
+	newDoc.Rulepack.Interactions = []engine.Interaction{
+		{Type: engine.InteractionOffsetNote, SchemeID: "in.example.y", Note: "New note"},
+		{Type: engine.InteractionRequiresNot, SchemeID: "in.example.z"},
+	}
+	report, err := diffDocuments(oldDoc, newDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(report.Lines, "\n")
+	for _, want := range []string{
+		"CHANGED INTERACTION offset_note \"in.example.y\": note=\"Old note\" -> note=\"New note\"",
+		"REMOVED INTERACTION excludes \"in.example.z\"",
+		"ADDED INTERACTION requires_not \"in.example.z\"",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in:\n%s", want, joined)
+		}
+	}
+}
+
 func TestDiffIdenticalIsQuiet(t *testing.T) {
 	d := doc(100, []rpfile.TestCase{tc("at cap", 100, "eligible")})
 	report, err := diffDocuments(d, d)

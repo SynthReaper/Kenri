@@ -28,7 +28,7 @@ interactions:
   -
     type: offset_note
     scheme_id: xx.test.offset
-    note: "See clause #12: award offset." # citation
+    note: "See \"award #12\": confirm." # citation
 criteria:
   - id: qualifies
     kind: require
@@ -49,7 +49,7 @@ tests:
 		{Type: engine.InteractionExcludes, SchemeID: "xx.test.alternative"},
 		{Type: engine.InteractionRequiresNot, SchemeID: "xx.test.fallback"},
 		{Type: engine.InteractionPassportedBy, SchemeID: "xx.test.anchor", CriterionID: "qualifies"},
-		{Type: engine.InteractionOffsetNote, SchemeID: "xx.test.offset", Note: "See clause #12: award offset."},
+		{Type: engine.InteractionOffsetNote, SchemeID: "xx.test.offset", Note: "See \"award #12\": confirm."},
 	}
 	if !reflect.DeepEqual(doc.Rulepack.Interactions, want) {
 		t.Fatalf("loaded interactions: %+v", doc.Rulepack.Interactions)
@@ -75,6 +75,17 @@ tests:
 				t.Errorf("lint = %v, want %q", errs, tc.want)
 			}
 		})
+	}
+}
+
+func TestLoadRejectsUnsupportedInteractionEscape(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rulepack.yaml")
+	raw := "id: xx.test.primary\ninteractions:\n  - type: offset_note\n    scheme_id: xx.test.offset\n    note: \"Invalid \\q escape.\"\n"
+	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "invalid interaction field \"note\"") {
+		t.Fatalf("expected invalid note error, got %v", err)
 	}
 }
 

@@ -83,6 +83,77 @@ func TestBundleRejectsInvalidGraphs(t *testing.T) {
 	}
 }
 
+func TestBundleOrdersOnlyCoEffectiveDependencies(t *testing.T) {
+	end := "2025-12-31"
+	a := &Rulepack{
+		ID: "a", Effective: EffectiveInterval{From: "2025-01-01", To: &end},
+		Interactions: []Interaction{{Type: InteractionExcludes, SchemeID: "b"}},
+	}
+	b := &Rulepack{
+		ID: "b", Effective: EffectiveInterval{From: "2026-01-01"},
+		Interactions: []Interaction{{Type: InteractionExcludes, SchemeID: "a"}},
+	}
+	for _, date := range []string{end, b.Effective.From} {
+		t.Run(date, func(t *testing.T) {
+			got, err := EvaluateBundle([]*Rulepack{b, a}, nil, date, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			active, inactive := got[0], got[1]
+			if date == b.Effective.From {
+				active, inactive = got[1], got[0]
+			}
+			if active.Outcome != OutcomeEligible || inactive.Outcome != OutcomeNotInForce {
+				t.Fatalf("unexpected outcomes: %+v", got)
+			}
+			if active.Interactions[0].Result != TriFalse || inactive.Interactions[0].Result != TriTrue {
+				t.Fatalf("unexpected exclusion results: %+v", got)
+			}
+		})
+	}
+	b.Effective.From = end
+	if _, err := EvaluateBundle([]*Rulepack{a, b}, nil, end, Options{}); err == nil || !strings.Contains(err.Error(), "interaction cycle") {
+		t.Fatalf("expected a cycle at the inclusive boundary, got %v", err)
+	}
+}
+
+func TestBundleDigestCoversDependencyResults(t *testing.T) {
+	anchor := &Rulepack{ID: "anchor", Criteria: []Criterion{{ID: "qualifies", Kind: "require", When: "old_answer"}}}
+	dependent := &Rulepack{
+		ID:       "dependent",
+		Criteria: []Criterion{{ID: "qualifies", Kind: "require", When: "false"}},
+		Interactions: []Interaction{
+			{Type: InteractionPassportedBy, SchemeID: anchor.ID, CriterionID: "qualifies"},
+		},
+	}
+	offset := &Rulepack{
+		ID: "offset",
+		Interactions: []Interaction{
+			{Type: InteractionOffsetNote, SchemeID: anchor.ID, Note: "Confirm award amount."},
+		},
+	}
+	evaluate := func() []BundleDecision {
+		t.Helper()
+		got, err := EvaluateBundle([]*Rulepack{anchor, dependent, offset}, nil, "2026-01-01", Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	original := evaluate()
+	anchor.Criteria[0].When = "new_answer"
+	renamed := evaluate()
+	if !slices.Equal(renamed[1].MissingInputs, []string{"new_answer"}) ||
+		original[1].DecisionDigest == renamed[1].DecisionDigest {
+		t.Fatalf("dependent digest should change with missing inputs: %+v", renamed[1])
+	}
+	anchor.Criteria[0].When = "true"
+	eligible := evaluate()
+	if eligible[2].Interactions[0].Result != TriTrue || renamed[2].DecisionDigest == eligible[2].DecisionDigest {
+		t.Fatalf("offset digest should change with applicability: %+v", eligible[2])
+	}
+}
+
 func TestBundlePassportKeepsOtherCriteriaAndPrecedence(t *testing.T) {
 	anchor := &Rulepack{ID: "anchor"}
 	unresolved := &Rulepack{ID: "unresolved", Criteria: []Criterion{{ID: "other", Kind: "require", When: "other_input"}}}

@@ -1,6 +1,7 @@
 package rpfile
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -38,7 +39,10 @@ func loadInteractions(doc *Document, lines []string, start int) (int, error) {
 			return i, fmt.Errorf("%s:%d: missing value or duplicate field %q in interaction", doc.Path, i+1, key)
 		}
 		seen[key] = true
-		value = unquote(value)
+		value, err := interactionScalar(value)
+		if err != nil {
+			return i, fmt.Errorf("%s:%d: invalid interaction field %q: %w", doc.Path, i+1, key, err)
+		}
 		switch key {
 		case "type":
 			current.Type = engine.InteractionType(value)
@@ -53,6 +57,25 @@ func loadInteractions(doc *Document, lines []string, start int) (int, error) {
 		}
 	}
 	return len(lines), nil
+}
+
+func interactionScalar(value string) (string, error) {
+	switch value[0] {
+	case '"':
+		var decoded string
+		err := json.Unmarshal([]byte(value), &decoded)
+		return decoded, err
+	case '\'':
+		if len(value) >= 2 && value[len(value)-1] == '\'' {
+			inner := value[1 : len(value)-1]
+			if !strings.ContainsRune(strings.ReplaceAll(inner, "''", ""), '\'') {
+				return strings.ReplaceAll(inner, "''", "'"), nil
+			}
+		}
+		return "", fmt.Errorf("expected a single-quoted string with any apostrophes doubled")
+	default:
+		return value, nil
+	}
 }
 
 // An eligibility cycle can first appear only when a participating version

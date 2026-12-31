@@ -32,6 +32,10 @@ type EffectiveInterval struct {
 	To   *string `json:"to,omitempty" yaml:"to,omitempty"`
 }
 
+func (e EffectiveInterval) contains(asOf string) bool {
+	return e.From <= asOf && (e.To == nil || asOf <= *e.To)
+}
+
 // Criterion defines a single machine-checkable or authority-verified rule.
 type Criterion struct {
 	ID        string `json:"id" yaml:"id"`
