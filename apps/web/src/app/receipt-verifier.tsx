@@ -48,10 +48,12 @@ export function ReceiptVerifier({ onFragmentLoaded }: { onFragmentLoaded?: () =>
   const [decryptMessageKey, setDecryptMessageKey] = useState("");
   const [generatedKeys, setGeneratedKeys] = useState<{ publicJwk: string; privateJwk: string } | null>(null);
   const [batchInput, setBatchInput] = useState("");
+  const [batchBusy, setBatchBusy] = useState(false);
   const [batchSummary, setBatchSummary] = useState<BatchReceiptVerificationSummary | null>(null);
   const [batchMessageKey, setBatchMessageKey] = useState("");
   const verifyRevision = useRef(0);
   const batchRevision = useRef(0);
+  const batchRunIdRef = useRef(0);
   const trustedKeyRef = useRef(trustedKey);
   trustedKeyRef.current = trustedKey;
   const onFragmentLoadedRef = useRef(onFragmentLoaded);
@@ -276,13 +278,14 @@ export function ReceiptVerifier({ onFragmentLoaded }: { onFragmentLoaded?: () =>
 
   async function verifyBatch() {
     const revision = ++batchRevision.current;
+    const runId = ++batchRunIdRef.current;
     setBatchMessageKey("");
     setBatchSummary(null);
     if (!batchInput.trim()) {
       setBatchMessageKey("receipt.batch_empty");
       return;
     }
-    setBusy(true);
+    setBatchBusy(true);
     try {
       const summary = await verifyReceiptBatch(batchInput, trustedKeyRef.current, MAX_BATCH_RECEIPTS);
       if (revision !== batchRevision.current) return;
@@ -292,8 +295,8 @@ export function ReceiptVerifier({ onFragmentLoaded }: { onFragmentLoaded?: () =>
       }
       setBatchSummary(summary);
     } finally {
-      if (revision === batchRevision.current) {
-        setBusy(false);
+      if (runId === batchRunIdRef.current) {
+        setBatchBusy(false);
       }
     }
   }
@@ -349,8 +352,11 @@ export function ReceiptVerifier({ onFragmentLoaded }: { onFragmentLoaded?: () =>
           value={trustedKey}
           onChange={(event) => {
             verifyRevision.current += 1;
+            batchRevision.current += 1;
             setTrustedKey(event.target.value);
             setVerificationKey("");
+            setBatchSummary(null);
+            setBatchMessageKey("");
           }}
           rows={3}
           autoComplete="off"
@@ -382,7 +388,7 @@ export function ReceiptVerifier({ onFragmentLoaded }: { onFragmentLoaded?: () =>
           <button
             type="button"
             className="secondary"
-            disabled={busy || !batchInput.trim()}
+            disabled={busy || batchBusy || !batchInput.trim()}
             onClick={() => void verifyBatch()}
           >
             {t("receipt.batch_verify_button")}
