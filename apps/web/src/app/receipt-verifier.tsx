@@ -30,6 +30,13 @@ const BATCH_STATUS_KEYS: Record<BatchReceiptStatus, string> = {
   parse_failed: "receipt.batch_status_parse_failed",
 };
 
+const OUTCOME_LABEL_KEYS: Record<string, string> = {
+  eligible: "timeline.outcome_eligible",
+  ineligible: "timeline.outcome_ineligible",
+  needs_info: "timeline.outcome_needs_info",
+  not_in_force: "timeline.outcome_not_in_force",
+};
+
 export function ReceiptVerifier({ onFragmentLoaded }: { onFragmentLoaded?: () => void }) {
   const { t } = useI18n();
   const idPrefix = useId();
@@ -416,7 +423,13 @@ export function ReceiptVerifier({ onFragmentLoaded }: { onFragmentLoaded?: () =>
             {batchSummary.results.map((item) => (
               <li key={`${item.index}-${item.status}`}>
                 <strong>#{item.index}</strong>
-                {item.schemeId ? ` (${item.schemeId}${item.outcome ? ` · ${item.outcome}` : ""})` : ""}:{" "}
+                {item.schemeId
+                  ? ` (${item.schemeId}${
+                      item.outcome
+                        ? ` · ${Object.hasOwn(OUTCOME_LABEL_KEYS, item.outcome) ? t(OUTCOME_LABEL_KEYS[item.outcome]) : item.outcome}`
+                        : ""
+                    })`
+                  : ""}:{" "}
                 {t(BATCH_STATUS_KEYS[item.status])}
               </li>
             ))}
