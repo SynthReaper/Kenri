@@ -4,7 +4,7 @@ import { createClient, type Session, type SupabaseClient } from "@supabase/supab
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { programDetailHref, workspaceKey, type LiveProgram } from "../../lib/cloud-programs";
 import type { BulkSchemeRow } from "../../lib/byok-ai";
-import { changeMemberView, fetchMemberPage, memberPageSize, type MemberView } from "../../lib/workspace-members";
+import { changeMemberView, fetchMemberPage, memberPageSize, roleTotalText, type MemberView, type RoleTotals } from "../../lib/workspace-members";
 import { attachNavigationGuards, createLeaveController } from "../../lib/workspace-leave-guard";
 import {
   buildSaveRpcCall,
@@ -154,6 +154,7 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
   const [memberSearchInput, setMemberSearchInput] = useState("");
   const [memberCount, setMemberCount] = useState(0);
   const [memberMatches, setMemberMatches] = useState(0);
+  const [roleTotals, setRoleTotals] = useState<RoleTotals>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [outsideQueue, setOutsideQueue] = useState<Proposal | null>(null);
   const [livePrograms, setLivePrograms] = useState<LiveProgram[]>([]);
@@ -251,8 +252,14 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
       if (staged.error) setError(staged.error.message);
       else setInbox(staged.data as Candidate[]);
       if (isAdmin(current.role)) {
-        const people = await fetchMemberPage<Member>(client, memberView);
+        const [people, roleCounts] = await Promise.all([
+          fetchMemberPage<Member>(client, memberView),
+          client.rpc("workspace_team_role_counts"),
+        ]);
         if (!active) return;
+        if (roleCounts.error) setError(roleCounts.error.message);
+        setRoleTotals(roleCounts.error ? null
+          : Object.fromEntries((roleCounts.data as Array<{ role: Role; total: number }>).map(({ role, total }) => [role, total])));
         if (people.error) setError(people.error.message);
         else {
           setMembers(people.data);
@@ -1248,8 +1255,8 @@ function Dashboard({ client, pendingProgram, onClearProgram }: {
           <p>{t("workspace.team_description")}</p>
           <div className="actions">
             {roleOptions.map((r) => (
-              <span key={r} className="tag" title="Count on current page">
-                {t(`workspace.role_${r}_label`)}: {members.filter((m) => m.role === r).length} (page)
+              <span key={r} className="tag">
+                {t(`workspace.role_${r}_label`)}: {roleTotalText(roleTotals, r)}
               </span>
             ))}
           </div>

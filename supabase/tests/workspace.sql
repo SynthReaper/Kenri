@@ -1214,4 +1214,76 @@ begin
     raise exception 'Reviewer self-approved own submission via bulk triage';
   end if;
 end $$;
+
+-- Team role totals cover every member and are visible to admins only (#541).
+-- .001 = user, .002 = contributor, .004 = reviewer, .005 = admin, .006 = master_admin
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000005',true);
+select set_config('test.role_totals_before',
+  (select jsonb_object_agg(c.role, c.total) from public.workspace_team_role_counts() c)::text, true);
+
+-- Add 30 contributors (one page of the Team tab holds 25) and one or more of every other role.
+reset role;
+create temporary table new_members on commit drop as
+select gen_random_uuid() as id, r.role
+from (values ('user', 3), ('contributor', 30), ('moderator', 2), ('reviewer', 4), ('admin', 1), ('master_admin', 1))
+  as r(role, amount), generate_series(1, r.amount);
+insert into auth.users(id) select id from new_members;
+insert into public.workspace_members(id, display_name, role) select id, 'Totals ' || role, role from new_members;
+select set_config('test.totals_moderator', (select id from new_members where role = 'moderator' limit 1)::text, true);
+
+set local role authenticated;
+do $$
+declare
+  before_totals jsonb := current_setting('test.role_totals_before')::jsonb;
+  after_totals jsonb;
+  expected record;
+  caller text;
+begin
+  -- An admin and a master admin both see the true totals.
+  foreach caller in array array['20000000-0000-4000-8000-000000000005', '20000000-0000-4000-8000-000000000006']
+  loop
+    perform set_config('request.jwt.claim.sub', caller, true);
+    select jsonb_object_agg(c.role, c.total) into after_totals from public.workspace_team_role_counts() c;
+    for expected in select * from (values ('user', 3), ('contributor', 30), ('moderator', 2), ('reviewer', 4),
+      ('admin', 1), ('master_admin', 1)) as e(role, added)
+    loop
+      if (after_totals ->> expected.role)::integer
+         is distinct from coalesce((before_totals ->> expected.role)::integer, 0) + expected.added then
+        raise exception 'Wrong % total: before %, after %', expected.role, before_totals, after_totals;
+      end if;
+    end loop;
+  end loop;
+
+  -- A role change moves one member from one total to the other.
+  perform public.workspace_set_role('20000000-0000-4000-8000-000000000002', 'moderator');
+  if (select c.total from public.workspace_team_role_counts() c where c.role = 'moderator')
+       <> (after_totals ->> 'moderator')::integer + 1
+     or (select c.total from public.workspace_team_role_counts() c where c.role = 'contributor')
+       <> (after_totals ->> 'contributor')::integer - 1 then
+    raise exception 'Role totals did not follow a role change';
+  end if;
+  perform public.workspace_set_role('20000000-0000-4000-8000-000000000002', 'contributor');
+
+  -- Every other role, a signed-in account without a profile, and a missing user id are refused.
+  foreach caller in array array[
+    '20000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002',
+    '20000000-0000-4000-8000-000000000004', current_setting('test.totals_moderator'),
+    '29999999-0000-4000-8000-000000000000', '']
+  loop
+    perform set_config('request.jwt.claim.sub', caller, true);
+    begin
+      perform public.workspace_team_role_counts();
+      raise sqlstate 'P0004' using message = 'A caller who is not an admin read the role totals: ' || caller;
+    exception when raise_exception then null;
+    end;
+  end loop;
+end $$;
+
+set local role anon;
+do $$
+begin
+  perform public.workspace_team_role_counts();
+  raise exception 'Anonymous user can read the role totals';
+exception when insufficient_privilege then null;
+end $$;
 rollback;

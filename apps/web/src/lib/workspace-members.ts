@@ -9,6 +9,14 @@ export interface MemberView<Role extends string = string> {
   page: number;
 }
 
+/** Members per role across the whole workspace, or null while the totals are not known. */
+export type RoleTotals = Partial<Record<string, number>> | null;
+
+/** Shows a dash for unknown totals, so 0 always means that nobody has the role. */
+export function roleTotalText(totals: RoleTotals, role: string): string {
+  return totals ? String(totals[role] ?? 0) : "—";
+}
+
 /** Changing the search text or the role always returns to the first page. */
 export function changeMemberView<Role extends string>(
   view: MemberView<Role>,

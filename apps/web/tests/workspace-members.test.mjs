@@ -8,6 +8,7 @@ import {
   fetchMemberPage,
   memberNamePattern,
   memberPageSize,
+  roleTotalText,
 } from "../src/lib/workspace-members.ts";
 
 function recordingClient() {
@@ -72,6 +73,22 @@ test("an unchanged filter keeps the current page", () => {
   const onThirdPage = { search: "asha", role: "admin", page: 2 };
   assert.equal(changeMemberView(onThirdPage, { search: "asha" }), onThirdPage);
   assert.equal(changeMemberView(onThirdPage, { role: "admin" }), onThirdPage);
+});
+
+test("role totals show a dash until they are known, and 0 only for an unused role", () => {
+  assert.equal(roleTotalText(null, "reviewer"), "—");
+  assert.equal(roleTotalText({ reviewer: 31 }, "reviewer"), "31");
+  assert.equal(roleTotalText({ reviewer: 31 }, "moderator"), "0");
+});
+
+test("the team tab shows workspace-wide role totals, not counts from the loaded page", () => {
+  const root = fileURLToPath(new URL("../../..", import.meta.url));
+  const source = readFileSync(`${root}apps/web/src/app/workspace/workspace.tsx`, "utf8");
+  const host = readFileSync(`${root}scripts/configure-workspace-host.mjs`, "utf8");
+  assert.match(source, /client\.rpc\("workspace_team_role_counts"\)/);
+  assert.match(source, /roleTotalText\(roleTotals, r\)/);
+  assert.doesNotMatch(source, /members\.filter\(\(m\) => m\.role === r\)/);
+  assert.match(host, /"rest\/v1\/rpc\/workspace_team_role_counts"/);
 });
 
 test("the admin team panel uses the server-side member query and the page reset", () => {
