@@ -142,7 +142,7 @@
   "screener.eval_failed": "This program could not be evaluated locally.",
   "screener.incomplete_warning": "Some programs could not be evaluated. The results below are incomplete.",
   "screener.builtin_checker_unavailable": "A live checker page is not available for this built-in result.",
-  "screener.missing_heading": "Questions that unlock this program",
+  "screener.missing_heading": "Questions still needed for this program",
   "screener.open_checker": "Open this program’s checker",
   "screener.optional_hint": "Leave any answer blank. Missing details are listed per program.",
   "screener.catalog_link": "Screen every matching program with one profile",
