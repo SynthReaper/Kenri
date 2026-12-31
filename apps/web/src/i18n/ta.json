@@ -557,5 +557,16 @@
   "diff.errors_heading": "கட்டமைக்கப்பட்ட தொகுப்பு / மதிப்பீட்டு பிழைகள்",
   "diff.persona_low": "அடிப்படை (குறைந்த மதிப்புகள்)",
   "diff.persona_high": "அடிப்படை (அதிக மதிப்புகள்)",
-  "diff.persona_missing": "முழுமையற்ற குடும்பம் (இல்லாத உள்ளீடுகள்)"
+  "diff.persona_missing": "முழுமையற்ற குடும்பம் (இல்லாத உள்ளீடுகள்)",
+  "receipt.batch_heading": "ரசீதுகளை ஆஃப்லைனில் தொகுப்பாகச் சரிபார்க்கவும்",
+  "receipt.batch_description": "வரிக்கு ஒன்றாக அதிகபட்சம் 25 ரசீது JSON அல்லது #receipt= இணைப்புகளை ஒட்டவும். அனைத்தும் WebCrypto மூலம் உள்ளூரிலேயே சரிபார்க்கப்படுகின்றன; எதுவும் பதிவேற்றப்படாது.",
+  "receipt.batch_input_label": "தொகுப்பு ரசீதுகள் (வரிக்கு ஒரு JSON அல்லது #receipt= இணைப்பு)",
+  "receipt.batch_verify_button": "தொகுப்பைச் சரிபார்",
+  "receipt.batch_summary": "{total} ரசீது(கள்) சரிபார்க்கப்பட்டன: {passed} வெற்றி, {failed} தோல்வி.",
+  "receipt.batch_truncated": "முதல் {max} உருப்படிகள் மட்டுமே சரிபார்க்கப்பட்டன ({skipped} கூடுதல் தவிர்க்கப்பட்டன).",
+  "receipt.batch_empty": "குறைந்தது ஒரு ரசீது JSON அல்லது #receipt= இணைப்பை ஒட்டவும்.",
+  "receipt.batch_status_trusted_ok": "செல்லுபடியாகும் (நம்பகமான விசை)",
+  "receipt.batch_status_embedded_ok": "செல்லுபடியாகும் (உட்பொதிக்கப்பட்ட விசை மட்டும் — கையொப்பமிட்டவர் நம்பப்படவில்லை)",
+  "receipt.batch_status_invalid": "தவறான கையொப்பம் அல்லது மாற்றப்பட்ட ரசீது",
+  "receipt.batch_status_parse_failed": "தவறான ரசீது அல்லது விசை வடிவம்"
 }

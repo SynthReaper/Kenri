@@ -557,5 +557,16 @@
   "diff.errors_heading": "أخطاء الترجمة / التقييم المهيكلة",
   "diff.persona_low": "الأساس (قيم منخفضة)",
   "diff.persona_high": "الأساس (قيم مرتفعة)",
-  "diff.persona_missing": "أسرة غير مكتملة (مدخلات مفقودة)"
+  "diff.persona_missing": "أسرة غير مكتملة (مدخلات مفقودة)",
+  "receipt.batch_heading": "التحقق من الإيصالات دفعة واحدة دون اتصال",
+  "receipt.batch_description": "الصق ما يصل إلى 25 كائن JSON لإيصالات أو روابط #receipt= في أسطر منفصلة. يتم التحقق من كل عنصر محليًا باستخدام WebCrypto دون رفع أي بيانات.",
+  "receipt.batch_input_label": "دفعة الإيصالات (كائن JSON واحد أو رابط #receipt= في كل سطر)",
+  "receipt.batch_verify_button": "التحقق من الدفعة",
+  "receipt.batch_summary": "تم فحص {total} إيصال(ات): نجح {passed}، فشل {failed}.",
+  "receipt.batch_truncated": "تم فحص أول {max} عنصرًا فقط (تم تخطي {skipped} إضافية).",
+  "receipt.batch_empty": "الصق كائن JSON لإيصال واحد أو رابط #receipt= على الأقل.",
+  "receipt.batch_status_trusted_ok": "صالح (مفتاح موثوق)",
+  "receipt.batch_status_embedded_ok": "صالح (المفتاح المضمّن فقط — المُوقّع غير موثوق)",
+  "receipt.batch_status_invalid": "توقيع غير صالح أو إيصال معدّل",
+  "receipt.batch_status_parse_failed": "تنسيق إيصال أو مفتاح غير صالح"
 }

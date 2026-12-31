@@ -557,5 +557,16 @@
   "diff.errors_heading": "संरचित संकलन / मूल्यांकन त्रुटियां",
   "diff.persona_low": "आधारभूत (न्यूनतम मान)",
   "diff.persona_high": "आधारभूत (उच्च मान)",
-  "diff.persona_missing": "अपूर्ण परिवार (अनुपलब्ध इनपुट)"
+  "diff.persona_missing": "अपूर्ण परिवार (अनुपलब्ध इनपुट)",
+  "receipt.batch_heading": "रसीदों का ऑफ़लाइन बैच सत्यापन करें",
+  "receipt.batch_description": "एक पंक्ति में एक करके अधिकतम 25 रसीद JSON या #receipt= लिंक पेस्ट करें। हर आइटम WebCrypto से स्थानीय रूप से जाँचा जाता है; कुछ भी अपलोड नहीं होता।",
+  "receipt.batch_input_label": "बैच रसीदें (प्रति पंक्ति एक JSON या #receipt= लिंक)",
+  "receipt.batch_verify_button": "बैच सत्यापित करें",
+  "receipt.batch_summary": "{total} रसीद(ों) की जाँच हुई: {passed} सफल, {failed} असफल।",
+  "receipt.batch_truncated": "केवल पहले {max} आइटम जाँचे गए ({skipped} अतिरिक्त छोड़ दिए गए)।",
+  "receipt.batch_empty": "कम से कम एक रसीद JSON या #receipt= लिंक पेस्ट करें।",
+  "receipt.batch_status_trusted_ok": "मान्य (विश्वसनीय कुंजी)",
+  "receipt.batch_status_embedded_ok": "मान्य (केवल अंतर्निहित कुंजी — हस्ताक्षरकर्ता विश्वसनीय नहीं)",
+  "receipt.batch_status_invalid": "अमान्य हस्ताक्षर या बदली हुई रसीद",
+  "receipt.batch_status_parse_failed": "अमान्य रसीद या कुंजी प्रारूप"
 }

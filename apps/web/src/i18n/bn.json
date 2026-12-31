@@ -557,5 +557,16 @@
   "diff.errors_heading": "কাঠামোগত সংকলন / মূল্যায়ন ত্রুটি",
   "diff.persona_low": "মূল ভিত্তি (নিম্ন মান)",
   "diff.persona_high": "মূল ভিত্তি (উচ্চ মান)",
-  "diff.persona_missing": "অসম্পূর্ণ পরিবার (অনুপস্থিত ইনপুট)"
+  "diff.persona_missing": "অসম্পূর্ণ পরিবার (অনুপস্থিত ইনপুট)",
+  "receipt.batch_heading": "অফলাইনে একসাথে একাধিক রসিদ যাচাই করুন",
+  "receipt.batch_description": "প্রতি লাইনে একটি করে সর্বোচ্চ ২৫টি রসিদ JSON বা #receipt= লিংক পেস্ট করুন। প্রতিটি আইটেম WebCrypto দিয়ে স্থানীয়ভাবে যাচাই হয়; কিছু আপলোড হয় না।",
+  "receipt.batch_input_label": "ব্যাচ রসিদ (প্রতি লাইনে একটি JSON বা #receipt= লিংক)",
+  "receipt.batch_verify_button": "ব্যাচ যাচাই করুন",
+  "receipt.batch_summary": "{total}টি রসিদ যাচাই হয়েছে: {passed}টি সফল, {failed}টি ব্যর্থ।",
+  "receipt.batch_truncated": "শুধু প্রথম {max}টি আইটেম যাচাই করা হয়েছে ({skipped}টি অতিরিক্ত বাদ দেওয়া হয়েছে)।",
+  "receipt.batch_empty": "অন্তত একটি রসিদ JSON বা #receipt= লিংক পেস্ট করুন।",
+  "receipt.batch_status_trusted_ok": "বৈধ (বিশ্বস্ত কী)",
+  "receipt.batch_status_embedded_ok": "বৈধ (শুধু সংযুক্ত কী — স্বাক্ষরকারী বিশ্বস্ত নয়)",
+  "receipt.batch_status_invalid": "অবৈধ স্বাক্ষর বা পরিবর্তিত রসিদ",
+  "receipt.batch_status_parse_failed": "অবৈধ রসিদ বা কী ফরম্যাট"
 }
