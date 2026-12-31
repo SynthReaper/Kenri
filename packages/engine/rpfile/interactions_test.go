@@ -78,6 +78,68 @@ tests:
 	}
 }
 
+func TestLoadIndentlessInteractionList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rulepack.yaml")
+	raw := `schema_version: 1
+id: xx.test.primary
+status: draft
+effective:
+  from: 2025-01-01
+interactions:
+- type: excludes
+  scheme_id: xx.test.alternative
+criteria:
+  - id: qualifies
+    kind: require
+    when: "true"
+tests:
+  - name: example
+    as_of: 2025-01-01
+    expect: eligible
+`
+	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := Lint(doc); len(errs) != 0 {
+		t.Fatalf("valid pack failed lint: %v", errs)
+	}
+	alternative := &engine.Rulepack{ID: "xx.test.alternative"}
+	bundle, err := engine.EvaluateBundle([]*engine.Rulepack{&doc.Rulepack, alternative}, nil, "2025-01-01", engine.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bundle[0].Outcome != engine.OutcomeIneligible || bundle[1].Outcome != engine.OutcomeEligible {
+		t.Fatalf("indentless exclusion was not applied: %+v", bundle)
+	}
+}
+
+func TestLoadInteractionPlainNotes(t *testing.T) {
+	const prefix = "id: xx.test.primary\ninteractions:\n  - type: offset_note\n    scheme_id: xx.test.offset\n    note: "
+	for _, tc := range []struct{ name, raw, want string }{
+		{"fragment", "See https://example.org/award#section-12. # citation", "See https://example.org/award#section-12."},
+		{"apostrophe", "Applicant's award. # author-only comment", "Applicant's award."},
+		{"embedded quote", `Confirm the "supplemental award. # author-only comment`, `Confirm the "supplemental award.`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "rulepack.yaml")
+			if err := os.WriteFile(path, []byte(prefix+tc.raw+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			doc, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(doc.Rulepack.Interactions) != 1 || doc.Rulepack.Interactions[0].Note != tc.want {
+				t.Fatalf("loaded interactions = %+v, want note %q", doc.Rulepack.Interactions, tc.want)
+			}
+		})
+	}
+}
+
 func TestLoadRejectsUnsupportedInteractionEscape(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rulepack.yaml")
 	raw := "id: xx.test.primary\ninteractions:\n  - type: offset_note\n    scheme_id: xx.test.offset\n    note: \"Invalid \\q escape.\"\n"

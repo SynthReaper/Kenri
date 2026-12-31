@@ -12,29 +12,36 @@ import (
 func loadInteractions(doc *Document, lines []string, start int) (int, error) {
 	var current *engine.Interaction
 	var seen map[string]bool
+	itemIndent := 0
 	for i := start; i < len(lines); i++ {
-		line := stripComment(lines[i])
+		line := lines[i]
 		content := strings.TrimSpace(line)
-		if content == "" {
+		if content == "" || strings.HasPrefix(content, "#") {
 			continue
 		}
 		indent := countIndent(line)
-		if indent == 0 {
+		isItem := content == "-" || strings.HasPrefix(content, "- ") || strings.HasPrefix(content, "-\t")
+		if indent == 0 && !isItem {
 			return i, nil
 		}
-		if indent == 2 && (content == "-" || strings.HasPrefix(content, "- ")) {
+		if isItem && (indent == 0 || indent == 2) {
+			if current != nil && indent != itemIndent {
+				return i, fmt.Errorf("%s:%d: inconsistent indentation for interaction list item", doc.Path, i+1)
+			}
+			itemIndent = indent
 			doc.Rulepack.Interactions = append(doc.Rulepack.Interactions, engine.Interaction{})
 			current = &doc.Rulepack.Interactions[len(doc.Rulepack.Interactions)-1]
 			seen = make(map[string]bool)
-			content = strings.TrimSpace(strings.TrimPrefix(content, "-"))
-			if content == "" {
+			content = strings.TrimSpace(content[1:])
+			if content == "" || strings.HasPrefix(content, "#") {
 				continue
 			}
-		} else if indent != 4 || current == nil {
+		} else if current == nil || indent != itemIndent+2 {
 			return i, fmt.Errorf("%s:%d: expected an interaction list item or field", doc.Path, i+1)
 		}
 
 		key, value := splitKV(content)
+		value = stripInteractionComment(value)
 		if seen[key] || value == "" {
 			return i, fmt.Errorf("%s:%d: missing value or duplicate field %q in interaction", doc.Path, i+1, key)
 		}
@@ -57,6 +64,18 @@ func loadInteractions(doc *Document, lines []string, start int) (int, error) {
 		}
 	}
 	return len(lines), nil
+}
+
+func stripInteractionComment(value string) string {
+	if strings.HasPrefix(value, "\"") || strings.HasPrefix(value, "'") {
+		return strings.TrimSpace(stripComment(value))
+	}
+	for i := 0; i < len(value); i++ {
+		if value[i] == '#' && (i == 0 || value[i-1] == ' ' || value[i-1] == '\t') {
+			return strings.TrimSpace(value[:i])
+		}
+	}
+	return value
 }
 
 func interactionScalar(value string) (string, error) {
