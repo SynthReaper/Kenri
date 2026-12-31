@@ -50,6 +50,12 @@ var blockedPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("fe80::/10"),       // RFC 4291 IPv6 link-local
 	netip.MustParsePrefix("ff00::/8"),        // RFC 4291 IPv6 multicast
 	netip.MustParsePrefix("2001:db8::/32"),   // RFC 3849 IPv6 documentation
+	// IPv6 transition/translation prefixes embed an IPv4 address, so a
+	// public-looking IPv6 literal can still reach a private IPv4 target.
+	netip.MustParsePrefix("64:ff9b::/96"),   // RFC 6052 NAT64 well-known prefix
+	netip.MustParsePrefix("64:ff9b:1::/48"), // RFC 8215 local-use NAT64 prefix
+	netip.MustParsePrefix("2002::/16"),      // RFC 3056 6to4
+	netip.MustParsePrefix("2001::/32"),      // RFC 4380 Teredo
 }
 
 // Fetcher performs allowlisted, SSRF-safe HTTP fetches of official source pages.

@@ -321,6 +321,15 @@ func TestIsBlockedIPBlocksReservedAndAllowsPublic(t *testing.T) {
 		"2001:db8::1",
 		"::ffff:100.64.0.1",
 		"::ffff:127.0.0.1",
+		// IPv6 transition/translation prefixes embedding an IPv4 target.
+		"64:ff9b::7f00:1",                      // NAT64 well-known, embeds 127.0.0.1
+		"64:ff9b::a9fe:a9fe",                   // NAT64 well-known, embeds 169.254.169.254
+		"64:ff9b:1::1",                         // local-use NAT64
+		"64:ff9b:1:ffff::1",                    // local-use NAT64, edge of the /48
+		"2002:7f00:1::1",                       // 6to4, embeds 127.0.0.1
+		"2002:a9fe:a9fe::1",                    // 6to4, embeds 169.254.169.254
+		"2001::1",                              // Teredo
+		"2001:0:4136:e378:8000:63bf:3fff:fdd2", // Teredo
 	}
 	for _, raw := range blocked {
 		ip := net.ParseIP(raw)
@@ -340,6 +349,8 @@ func TestIsBlockedIPBlocksReservedAndAllowsPublic(t *testing.T) {
 		"198.17.255.255",
 		"198.20.0.1",
 		"2606:4700:4700::1111",
+		"2001:4860:4860::8888", // public IPv6 outside the Teredo /32
+		"2003::1",              // public IPv6 outside the 6to4 /16
 	}
 	for _, raw := range allowed {
 		ip := net.ParseIP(raw)

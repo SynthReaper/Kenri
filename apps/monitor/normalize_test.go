@@ -163,3 +163,93 @@ func TestIsAllowedByRobots(t *testing.T) {
 		t.Fatal("expected /public/doc.pdf to be allowed")
 	}
 }
+
+func TestRobotsSpecificUserAgentGroup(t *testing.T) {
+	tests := []struct {
+		name    string
+		robots  string
+		path    string
+		allowed bool
+	}{
+		{
+			name:    "specific disallow overrides star allow",
+			robots:  "User-agent: *\nAllow: /\n\nUser-agent: KenriSourceMonitor\nDisallow: /private/\n",
+			path:    "/private/doc.pdf",
+			allowed: false,
+		},
+		{
+			name:    "specific group leaves other paths allowed",
+			robots:  "User-agent: *\nAllow: /\n\nUser-agent: KenriSourceMonitor\nDisallow: /private/\n",
+			path:    "/public/doc.pdf",
+			allowed: true,
+		},
+		{
+			name:    "specific allow overrides star disallow",
+			robots:  "User-agent: *\nDisallow: /\n\nUser-agent: KenriSourceMonitor\nAllow: /\n",
+			path:    "/private/doc.pdf",
+			allowed: true,
+		},
+		{
+			name:    "specific group before star group still wins",
+			robots:  "User-agent: KenriSourceMonitor\nDisallow: /private/\n\nUser-agent: *\nAllow: /\n",
+			path:    "/private/doc.pdf",
+			allowed: false,
+		},
+		{
+			name:    "product token match is case-insensitive",
+			robots:  "User-agent: *\nAllow: /\n\nuser-agent: kenrisourcemonitor\nDisallow: /private/\n",
+			path:    "/private/doc.pdf",
+			allowed: false,
+		},
+		{
+			name:    "version suffix still names the product token",
+			robots:  "User-agent: *\nAllow: /\n\nUser-agent: KenriSourceMonitor/0.1\nDisallow: /private/\n",
+			path:    "/private/doc.pdf",
+			allowed: false,
+		},
+		{
+			name:    "specific group without allow or disallow overrides star disallow",
+			robots:  "User-agent: KenriSourceMonitor\nCrawl-delay: 10\n\nUser-agent: *\nDisallow: /\n",
+			path:    "/private/doc.pdf",
+			allowed: true,
+		},
+		{
+			name:    "multiple specific groups are combined",
+			robots:  "User-agent: KenriSourceMonitor\nDisallow: /a/\n\nUser-agent: *\nAllow: /\n\nUser-agent: KenriSourceMonitor\nDisallow: /b/\n",
+			path:    "/b/doc.pdf",
+			allowed: false,
+		},
+		{
+			name:    "group naming both star and specific applies",
+			robots:  "User-agent: *\nUser-agent: KenriSourceMonitor\nDisallow: /private/\n",
+			path:    "/private/doc.pdf",
+			allowed: false,
+		},
+		{
+			name:    "other bot group is ignored in favour of star",
+			robots:  "User-agent: OtherBot\nDisallow: /\n\nUser-agent: *\nDisallow: /private/\n",
+			path:    "/public/doc.pdf",
+			allowed: true,
+		},
+		{
+			name:    "similar product name does not match",
+			robots:  "User-agent: KenriSourceMonitorBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n",
+			path:    "/private/doc.pdf",
+			allowed: true,
+		},
+		{
+			name:    "star group still applies without a specific group",
+			robots:  "User-agent: OtherBot\nAllow: /\n\nUser-agent: *\nDisallow: /private/\n",
+			path:    "/private/doc.pdf",
+			allowed: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsAllowedByRobots(tt.robots, tt.path); got != tt.allowed {
+				t.Fatalf("IsAllowedByRobots(%q, %q) = %v, want %v", tt.robots, tt.path, got, tt.allowed)
+			}
+		})
+	}
+}

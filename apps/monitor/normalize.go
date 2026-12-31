@@ -104,10 +104,12 @@ func isUnreservedByte(char byte) bool {
 		char == '-' || char == '.' || char == '_' || char == '~'
 }
 
-func isAllowedByRules(path string, rules []struct {
+type robotsRule struct {
 	path  string
 	allow bool
-}) bool {
+}
+
+func isAllowedByRules(path string, rules []robotsRule) bool {
 	var bestAllowLen, bestDisallowLen int
 	hasAllow, hasDisallow := false, false
 
@@ -138,56 +140,83 @@ func isAllowedByRules(path string, rules []struct {
 	return true
 }
 
-// isAllowedByRobotsRules checks Allow and Disallow rules for User-agent: * (#67).
+// robotsProductToken is the product token of our User-Agent header, derived
+// from UserAgent so the two cannot drift apart. RFC 9309 group matching is
+// by product token, case-insensitively.
+var robotsProductToken = strings.ToLower(strings.SplitN(UserAgent, "/", 2)[0])
+
+// matchesRobotsProductToken reports whether a User-agent group value names
+// this crawler. A version suffix ("KenriSourceMonitor/0.1") still names the
+// same product token; a merely similar name ("KenriSourceMonitorBot") does not.
+func matchesRobotsProductToken(agent string) bool {
+	agent = strings.TrimSpace(strings.ToLower(agent))
+	agent = strings.SplitN(agent, "/", 2)[0]
+	return agent == robotsProductToken
+}
+
+// isAllowedByRobotsRules checks Allow and Disallow rules for this crawler.
+// Per RFC 9309 section 2.2.1, a group naming our product token
+// (KenriSourceMonitor) takes precedence over the "*" group: when such a
+// group exists, only its rules apply, even if it carries no rules at all.
+// Rules from multiple groups for the same token are combined.
 func isAllowedByRobotsRules(robotsTxt, path string) bool {
-	inStar := false
-	hasRules := false
-	rules := []struct {
-		path  string
-		allow bool
-	}{}
+	var specificRules, starRules []robotsRule
+	sawSpecificGroup := false
+	// Membership of the group currently being read. Consecutive User-agent
+	// lines form one group; the next User-agent line after any directive
+	// starts a new group.
+	groupSpecific, groupStar, groupHasDirectives := false, false, false
 	for _, raw := range strings.Split(strings.ReplaceAll(robotsTxt, "\r\n", "\n"), "\n") {
 		line := raw
 		if i := strings.Index(line, "#"); i >= 0 {
 			line = line[:i]
 		}
 		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
+		if line == "" {
 			continue
 		}
 		lower := strings.ToLower(line)
 		if strings.HasPrefix(lower, "user-agent:") {
-			agent := strings.TrimSpace(lower[len("user-agent:"):])
-			if hasRules {
-				inStar = false
-				hasRules = false
+			if groupHasDirectives {
+				groupSpecific, groupStar, groupHasDirectives = false, false, false
 			}
-			if agent == "*" {
-				inStar = true
+			agent := strings.TrimSpace(line[len("user-agent:"):])
+			switch {
+			case matchesRobotsProductToken(agent):
+				groupSpecific = true
+				sawSpecificGroup = true
+			case agent == "*":
+				groupStar = true
 			}
 			continue
 		}
-		if strings.HasPrefix(lower, "allow:") ||
-			strings.HasPrefix(lower, "disallow:") {
-			hasRules = true
-			if inStar && strings.HasPrefix(lower, "allow:") {
-				rule := strings.TrimSpace(line[len("allow:"):])
-				if rule != "" {
-					rules = append(rules, struct {
-						path  string
-						allow bool
-					}{path: rule, allow: true})
-				}
-			} else if inStar && strings.HasPrefix(lower, "disallow:") {
-				rule := strings.TrimSpace(line[len("disallow:"):])
-				if rule != "" {
-					rules = append(rules, struct {
-						path  string
-						allow bool
-					}{path: rule})
-				}
-			}
+		if !strings.Contains(line, ":") {
+			continue
+		}
+		groupHasDirectives = true
+		var rule robotsRule
+		switch {
+		case strings.HasPrefix(lower, "allow:"):
+			rule = robotsRule{path: strings.TrimSpace(line[len("allow:"):]), allow: true}
+		case strings.HasPrefix(lower, "disallow:"):
+			rule = robotsRule{path: strings.TrimSpace(line[len("disallow:"):])}
+		default:
+			// Other directives (Crawl-delay, Sitemap, ...) do not
+			// affect allow/disallow evaluation.
+			continue
+		}
+		if rule.path == "" {
+			continue
+		}
+		switch {
+		case groupSpecific:
+			specificRules = append(specificRules, rule)
+		case groupStar:
+			starRules = append(starRules, rule)
 		}
 	}
-	return isAllowedByRules(path, rules)
+	if sawSpecificGroup {
+		return isAllowedByRules(path, specificRules)
+	}
+	return isAllowedByRules(path, starRules)
 }
