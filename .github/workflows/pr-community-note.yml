@@ -1,0 +1,71 @@
+name: pr-community-note
+
+on:
+  workflow_run:
+    workflows: [wocs-guard-trigger]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: pr-community-note-${{ github.event.workflow_run.head_branch || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  comment:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      pull-requests: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: pr
+          run-id: "${{ github.event.workflow_run.id }}"
+          github-token: "${{ github.token }}"
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const fs = require('fs');
+            const prNumber = Number(fs.readFileSync('pr.txt', 'utf8').trim());
+            if (!Number.isInteger(prNumber) || prNumber <= 0) {
+              core.setFailed('Invalid PR number');
+              return;
+            }
+            const { owner, repo } = context.repo;
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+
+            // Skip bot PRs; greet every human contributor (including returning and fork PRs).
+            if (pr.user.type === 'Bot' || pr.state !== 'open') return;
+
+            const marker = '<!-- kenri-community-invite -->';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: prNumber,
+              per_page: 100,
+            });
+            if (comments.some((c) => (c.body || '').includes(marker))) return;
+
+            const author = pr.user.login;
+            const body = [
+              marker,
+              `Thanks for opening this PR, @${author}.`,
+              '',
+              '- Make sure `Closes #<issue>` links your assigned issue and `node scripts/verify.mjs` passes.',
+              '- **Program claim commands:** `/claim-wocs` or `/assign-wocs` for **WOCS** (`wocs` + `level 1`/`2`/`3`), `/claim-swoc27` or `/assign-swoc27` for **SWoC 2027** (`SWoC27` + `easy`/`medium`/`hard`).',
+              '- **Need help with reviews, CI errors, or wrong labels?** Join the Kenri WhatsApp community for announcements and quick support: https://chat.whatsapp.com/Ju1NtoqYYXq0p2l4Nm4ICS',
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: prNumber,
+              body,
+            });
