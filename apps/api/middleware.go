@@ -343,6 +343,8 @@ func (rl *RateLimiter) AllowWithInfo(ip string) (allowed bool, remaining int, re
 }
 
 // TrustedProxies holds CIDRs whose X-Forwarded-For header may be trusted.
+// List every proxy in front of the API. The nearest proxy that is not listed
+// is taken as the client, so everyone behind it shares one rate limit.
 type TrustedProxies struct {
 	nets []*net.IPNet
 }
@@ -392,14 +394,26 @@ func (tp *TrustedProxies) trusts(ip string) bool {
 
 // clientIPForRequest returns the peer IP, honouring X-Forwarded-For only
 // when the direct peer is a configured trusted proxy.
+//
+// Proxies append to the right, so entries are read from right to left. Trusted
+// proxies are skipped and the first other IP is the client. Everything left of
+// it may be made up by the client. A malformed entry hides who sent the
+// request, so the walk stops there and the peer IP is used.
 func clientIPForRequest(r *http.Request, trusted *TrustedProxies) string {
 	peer := clientIP(r.RemoteAddr)
-	if trusted.trusts(peer) {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			first := strings.TrimSpace(strings.Split(xff, ",")[0])
-			if ip := net.ParseIP(first); ip != nil {
-				return ip.String()
-			}
+	if !trusted.trusts(peer) {
+		return peer
+	}
+
+	// Several X-Forwarded-For lines count as one list, in order.
+	entries := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(entries) - 1; i >= 0; i-- {
+		ip := net.ParseIP(strings.TrimSpace(entries[i]))
+		if ip == nil {
+			break
+		}
+		if !trusted.trusts(ip.String()) {
+			return ip.String()
 		}
 	}
 	return peer

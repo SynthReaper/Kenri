@@ -495,6 +495,83 @@ func TestTrustedProxyClientIP(t *testing.T) {
 	}
 }
 
+func TestClientIPForRequestForwardedChain(t *testing.T) {
+	trusted, err := ParseTrustedProxies("10.0.0.0/8, 2001:db8:ffff::/48")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 203.0.113.9 is the real client and 198.51.100.66 is a fake address it
+	// typed into the header. 10.x.x.x addresses are our own proxies.
+	tests := []struct {
+		name    string
+		peer    string
+		headers []string
+		trusted *TrustedProxies
+		want    string
+	}{
+		{"spoofed leftmost entry", "10.0.0.1:1234", []string{"198.51.100.66, 203.0.113.9"}, trusted, "203.0.113.9"},
+		{"spoofed entry inside a trusted range", "10.0.0.1:1234", []string{"10.9.9.9, 203.0.113.9"}, trusted, "203.0.113.9"},
+		{"several trusted hops", "10.0.0.1:1234", []string{"198.51.100.66, 203.0.113.9, 10.0.0.3, 10.0.0.2"}, trusted, "203.0.113.9"},
+		{"several header lines", "10.0.0.1:1234", []string{"198.51.100.66", "203.0.113.9, 10.0.0.3", "10.0.0.2"}, trusted, "203.0.113.9"},
+		{"malformed entry left of the client", "10.0.0.1:1234", []string{"unknown, 203.0.113.9"}, trusted, "203.0.113.9"},
+		{"malformed entry stops the walk", "10.0.0.1:1234", []string{"198.51.100.66, unknown, 10.0.0.2"}, trusted, "10.0.0.1"},
+		{"empty entry stops the walk", "10.0.0.1:1234", []string{"198.51.100.66, , 10.0.0.2"}, trusted, "10.0.0.1"},
+		{"extra spaces", "10.0.0.1:1234", []string{"  203.0.113.9  ,10.0.0.2 "}, trusted, "203.0.113.9"},
+		{"every entry trusted", "10.0.0.1:1234", []string{"10.0.0.3, 10.0.0.2"}, trusted, "10.0.0.1"},
+		{"no header", "10.0.0.1:1234", nil, trusted, "10.0.0.1"},
+		{"empty header", "10.0.0.1:1234", []string{""}, trusted, "10.0.0.1"},
+		{"IPv6", "[2001:db8:ffff::1]:1234", []string{"2001:db8:1::66, 2001:db8:2::9, 2001:db8:ffff::2"}, trusted, "2001:db8:2::9"},
+		{"untrusted peer", "203.0.113.9:1234", []string{"198.51.100.66"}, trusted, "203.0.113.9"},
+		{"nil trusted proxies", "10.0.0.1:1234", []string{"198.51.100.66"}, nil, "10.0.0.1"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.RemoteAddr = tt.peer
+			for _, value := range tt.headers {
+				req.Header.Add("X-Forwarded-For", value)
+			}
+			if got := clientIPForRequest(req, tt.trusted); got != tt.want {
+				t.Fatalf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRateLimitNotBypassedBySpoofedForwardedFor(t *testing.T) {
+	trusted, err := ParseTrustedProxies("10.0.0.0/8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const limit = 2
+	rl := NewRateLimiter(limit)
+	handler := WrapWithMiddlewareOptions(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}), rl, &Metrics{}, nil, trusted)
+
+	// Same client every time, with a new fake leftmost address per request.
+	for i := 1; i <= 5; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/v1/schemes", nil)
+		req.RemoteAddr = "10.0.0.1:1234"
+		req.Header.Set("X-Forwarded-For", "198.51.100."+strconv.Itoa(i)+", 203.0.113.9")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		want := http.StatusOK
+		if i > limit {
+			want = http.StatusTooManyRequests
+		}
+		if rec.Code != want {
+			t.Errorf("request %d: got %d, want %d", i, rec.Code, want)
+		}
+	}
+	if len(rl.buckets) != 1 {
+		t.Errorf("one client must use one bucket, got %d", len(rl.buckets))
+	}
+}
+
 func TestRateLimitExemptions(t *testing.T) {
 	rl := NewRateLimiter(1)
 	handler := WrapWithMiddleware(NewMux("../../rulepacks"), rl, &Metrics{}, nil)
