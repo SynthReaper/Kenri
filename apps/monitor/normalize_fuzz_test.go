@@ -13,6 +13,8 @@ func FuzzNormalizeAndHash(f *testing.F) {
 	f.Add("<div unclosed")
 	f.Add("   \n\t  ")
 	f.Add("<script>x</script><script>y</script>")
+	f.Add("<!-- a > b --><p>x</p><!--><!-- c --!>")
+	f.Add("<!-- unclosed <p>x</p>")
 
 	f.Fuzz(func(t *testing.T, input string) {
 		first := NormalizeAndHash(input)

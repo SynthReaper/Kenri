@@ -10,14 +10,19 @@ import (
 var (
 	reScript = regexp.MustCompile(`(?is)<script[^>]*>.*?</script>`)
 	reStyle  = regexp.MustCompile(`(?is)<style[^>]*>.*?</style>`)
-	reTags   = regexp.MustCompile(`<[^>]+>`)
-	reSpace  = regexp.MustCompile(`\s+`)
+	// Browsers also end a comment at "--!>" and treat "<!-->" and "<!--->" as
+	// empty comments. Matching those stops a comment from hiding real text.
+	reComment = regexp.MustCompile(`(?s)<!--(?:-?>|.*?--!?>)`)
+	reTags    = regexp.MustCompile(`<[^>]+>`)
+	reSpace   = regexp.MustCompile(`\s+`)
 )
 
-// NormalizeAndHash strips scripts, styles, and tags before SHA-256 hashing (#66).
+// NormalizeAndHash strips scripts, styles, comments, and tags before SHA-256 hashing (#66).
+// Scripts and styles go first because their code may contain "<!--".
 func NormalizeAndHash(html string) string {
 	s := reScript.ReplaceAllString(html, " ")
 	s = reStyle.ReplaceAllString(s, " ")
+	s = reComment.ReplaceAllString(s, " ")
 	s = reTags.ReplaceAllString(s, " ")
 	s = strings.TrimSpace(reSpace.ReplaceAllString(s, " "))
 	sum := sha256.Sum256([]byte(s))

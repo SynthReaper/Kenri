@@ -24,6 +24,34 @@ func TestNormalizeAndRobots(t *testing.T) {
 	}
 }
 
+func TestNormalizeAndHashStripsComments(t *testing.T) {
+	tests := []struct {
+		name string
+		html string
+		want string
+	}{
+		{"no comment", `<p>Income cap: 800000</p>`, "Income cap: 800000"},
+		{"simple comment", `<p>Income cap: 800000</p><!-- build 123 -->`, "Income cap: 800000"},
+		{"comment containing an arrow", `<!-- v1 -> v2 build 123 --><p>Income cap: 800000</p>`, "Income cap: 800000"},
+		{"comment wrapping tags", `<p>Income cap: 800000</p><!-- <b>build</b> 123 -->`, "Income cap: 800000"},
+		{"multi-line comment", "<!--\n<p>commit</p>\nabc123\n--><p>Income cap: 800000</p>", "Income cap: 800000"},
+		{"comment wrapping a script", `<!-- <script>var a = 1;</script> > 123 --><p>Income cap: 800000</p>`, "Income cap: 800000"},
+		{"text between comments is kept", `<!-- a > b --><p>Income cap: 800000</p><!-- c > d -->`, "Income cap: 800000"},
+		{"comment opener inside a script", `<script>var a = "<!--";</script><p>Income cap: 800000</p><!-- x -->`, "Income cap: 800000"},
+		{"empty comment does not hide text", `<!--><p>Income cap: 800000</p><!-- x -->`, "Income cap: 800000"},
+		{"empty dashed comment does not hide text", `<!---><p>Income cap: 800000</p><!-- x -->`, "Income cap: 800000"},
+		{"comment closed with a bang", `<!-- x --!><p>Income cap: 800000</p><!-- y -->`, "Income cap: 800000"},
+		{"unclosed comment does not hide text", `<!-- x <p>Income cap: 800000</p>`, "Income cap: 800000"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, want := NormalizeAndHash(tt.html), rawSHA256Hex(tt.want); got != want {
+				t.Fatalf("NormalizeAndHash(%q) = %s, want hash of %q (%s)", tt.html, got, tt.want, want)
+			}
+		})
+	}
+}
+
 func TestRobotsMostSpecificRule(t *testing.T) {
 	tests := []struct {
 		name    string

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -256,5 +257,50 @@ func TestRunLiveModePersistsAndRestoresWatchState(t *testing.T) {
 	stderr.Reset()
 	if code := run([]string{"--input", inputPath, "--live", "--state", corruptPath, "--json"}, &stdout, &stderr, f3); code != 1 {
 		t.Fatalf("corrupt state exit code = %d, want 1", code)
+	}
+}
+
+func TestRunWarnsWhenStateIsIgnoredWithoutLive(t *testing.T) {
+	const warning = "--state is ignored without --live"
+	const sourceURL = "https://example.gov/benefit"
+	inputPath := writeProgramsFixture(t, []monitor.LiveProgram{
+		{ID: "p1", Slug: "p1", Title: "Benefit", Source: sourceURL},
+	})
+	fetcher := &cliTestFetcher{digest: monitor.NormalizeAndHash("<p>ok</p>")}
+
+	tests := []struct {
+		name      string
+		args      []string
+		withState bool
+		wantWarn  bool
+	}{
+		{name: "state without live", args: []string{"--input", inputPath, "--json"}, withState: true, wantWarn: true},
+		{name: "no state", args: []string{"--input", inputPath, "--json"}},
+		{name: "state with live", args: []string{"--input", inputPath, "--json", "--live"}, withState: true},
+		{name: "urls mode uses state without live", args: []string{"--urls", sourceURL, "--allowed-hosts", "example.gov"}, withState: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append([]string{"--per-host-delay", "0s"}, tt.args...)
+			statePath := filepath.Join(t.TempDir(), "state.json")
+			if tt.withState {
+				args = append(args, "--state", statePath)
+			}
+			var stdout, stderr bytes.Buffer
+			if code := run(args, &stdout, &stderr, fetcher); code != 0 {
+				t.Fatalf("exit code = %d, want 0 (stderr=%s)", code, stderr.String())
+			}
+			if got := strings.Contains(stderr.String(), warning); got != tt.wantWarn {
+				t.Errorf("warning shown = %v, want %v (stderr=%q)", got, tt.wantWarn, stderr.String())
+			}
+			// The warning must not end up in the JSON report on stdout.
+			if !json.Valid(stdout.Bytes()) {
+				t.Errorf("stdout is not valid JSON: %s", stdout.String())
+			}
+			_, err := os.Stat(statePath)
+			if saved, want := err == nil, tt.withState && !tt.wantWarn; saved != want {
+				t.Errorf("state file saved = %v, want %v", saved, want)
+			}
+		})
 	}
 }

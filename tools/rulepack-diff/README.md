@@ -92,7 +92,7 @@ The `snapshot_sha256` field must use the same digest algorithm as `monitor.Fetch
 - HTML (`text/html` and `application/xhtml+xml`): SHA-256 of normalized content produced by `monitor.NormalizeAndHash`.
 - Non-HTML documents, including PDFs and JSON: SHA-256 of the raw response bytes.
 
-HTML normalization removes scripts, styles, HTML tags, and redundant whitespace to reduce false alerts caused by cosmetic page changes.
+HTML normalization removes scripts, styles, HTML comments, HTML tags, and redundant whitespace to reduce false alerts caused by cosmetic page changes.
 
 Existing raw HTML snapshots must be reviewed and migrated to the normalized digest format before comparison. Snapshot baselines should only be updated after a maintainer has reviewed the source content.
 

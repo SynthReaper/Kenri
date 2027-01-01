@@ -26,6 +26,8 @@ const (
 	DefaultMaxRetries      = 2
 	DefaultBaseRetryDelay  = 100 * time.Millisecond
 	DefaultMaxRetryDelay   = 2 * time.Second
+	maxRetryDrainBytes     = 4 << 10 // 4 KiB
+	maxRetryDrainTime      = 500 * time.Millisecond
 	UserAgent              = "KenriSourceMonitor/0.1 (+https://github.com/SynthReaper/Kenri)"
 )
 
@@ -295,6 +297,16 @@ func (f *Fetcher) retryLimits() (maxRetries int, baseDelay, maxDelay time.Durati
 	return maxRetries, baseDelay, maxDelay
 }
 
+// drainAndClose reads a small leftover body before closing it, so the retry can
+// reuse the connection. The timer closes a stalled body, so a slow server
+// cannot hold up the retry.
+func drainAndClose(body io.ReadCloser) {
+	timer := time.AfterFunc(maxRetryDrainTime, func() { body.Close() })
+	defer timer.Stop()
+	_, _ = io.CopyN(io.Discard, body, maxRetryDrainBytes)
+	body.Close()
+}
+
 func (f *Fetcher) doWithRetry(ctx context.Context, buildReq func() (*http.Request, error)) (*http.Response, error) {
 	if f.Client == nil {
 		return nil, fmt.Errorf("fetcher has no HTTP client")
@@ -321,7 +333,7 @@ func (f *Fetcher) doWithRetry(ctx context.Context, buildReq func() (*http.Reques
 			return resp, nil
 		}
 		wait := retryAfterDelayWithJitter(resp.Header.Get("Retry-After"), attempt, baseDelay, maxDelay, jitterFn)
-		resp.Body.Close()
+		drainAndClose(resp.Body)
 		if wait > 0 {
 			timer := time.NewTimer(wait)
 			select {

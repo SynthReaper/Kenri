@@ -62,7 +62,7 @@ func runWithContext(
 	jsonOut := fs.Bool("json", false, "Emit JSON report instead of text")
 	failOnAlerts := fs.Bool("fail-on-alerts", false, "Exit non-zero when stale or changed programs are flagged")
 	failOnAlert := fs.Bool("fail-on-alert", false, "Alias of --fail-on-alerts (CI watchtower mode)")
-	statePath := fs.String("state", "", "JSON state file of baseline digests and validators for diff alerts")
+	statePath := fs.String("state", "", "JSON state file of baseline digests and validators for diff alerts (live-programs mode also needs --live)")
 	workers := fs.Int("workers", 4, "Bounded concurrent workers for source checks")
 	perHostDelay := fs.Duration("per-host-delay", 250*time.Millisecond, "Minimum spacing between requests to the same host")
 
@@ -102,6 +102,9 @@ func runWithContext(
 
 	var state *monitor.WatchState
 	trimmedStatePath := strings.TrimSpace(*statePath)
+	if !*live && trimmedStatePath != "" {
+		fmt.Fprintln(stderr, "warning: --state is ignored without --live; no baseline is loaded or saved")
+	}
 	if *live && trimmedStatePath != "" {
 		state, err = monitor.LoadWatchState(trimmedStatePath)
 		if err != nil {
