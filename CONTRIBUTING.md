@@ -8,7 +8,7 @@ Kenri welcomes contributions to the checker, engine, rulepacks, documentation an
 
 1. Search [open issues](https://github.com/SynthReaper/Kenri/issues), including issues tagged [good first issue](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Check the assignee and recent comments before volunteering.
 2. Comment with the behavior you plan to change, the files you expect to touch and the check you will use. Ask a concrete question if the acceptance criteria are unclear.
-3. Star `SynthReaper/Kenri` and comment `/claim` on an unassigned issue to claim it automatically. Contributors may hold **at most 2 open assigned issues** at a time.
+3. Star `SynthReaper/Kenri` and comment `/claim-wocs` (or `/assign-wocs`) for **WOCS**, or `/claim-swoc27` (or `/assign-swoc27`) for **SWoC 2027** on an unassigned issue to claim it automatically. Use `/unclaim` or `/unassign` to release it. Contributors may hold **at most 2 open assigned issues** at a time.
 4. For new work, use the [issue forms](https://github.com/SynthReaper/Kenri/issues/new/choose). Open a design discussion before changing the DSL, decision semantics, privacy boundaries or major workflows. See [governance](GOVERNANCE.md).
 
 WOCS and **SWoC 2027 (`SWoC27`)** contributors follow the same development process. Filter open issues by [`wocs`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3Awocs), [`SWoC27`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3ASWoC27), difficulty (`easy`, `medium`, `hard` / `difficulty/*`), or area (`area/*`). The [program guide](docs/wocs/README.md) adds registration, assignment and scoring details.

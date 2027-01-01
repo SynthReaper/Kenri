@@ -144,13 +144,34 @@ jobs:
                     } catch {}
                   }
 
+                  let claimedProgram = null;
+                  if (isAssignedToAuthor) {
+                    try {
+                      const issueComments = await github.paginate(github.rest.issues.listComments, {
+                        owner, repo, issue_number: issueNumbers[0], per_page: 100,
+                      });
+                      const markerRe = new RegExp(`<!-- kenri-program:(wocs|SWoC27):${author.toLowerCase()} -->`, 'i');
+                      for (let i = issueComments.length - 1; i >= 0; i--) {
+                        const match = (issueComments[i].body || '').match(markerRe);
+                        if (match) {
+                          claimedProgram = match[1].toLowerCase() === 'swoc27' ? 'SWoC27' : 'wocs';
+                          break;
+                        }
+                      }
+                    } catch {}
+                  }
+
                   if (!isMaintainerOrCoi && (issueLabels.includes('wocs') || issueLabels.includes('SWoC27')) && levelLabel && isAssignedToAuthor) {
-                    if (issueLabels.includes('wocs')) desired.add('wocs');
-                    if (issueLabels.includes('SWoC27')) {
+                    const useWocs = claimedProgram === 'wocs' || (!claimedProgram && issueLabels.includes('wocs'));
+                    const useSwoc = claimedProgram === 'SWoC27' || (!claimedProgram && issueLabels.includes('SWoC27'));
+                    if (useWocs) {
+                      desired.add('wocs');
+                      desired.add(levelLabel);
+                    }
+                    if (useSwoc) {
                       desired.add('SWoC27');
                       if (swocDiffLabel) desired.add(swocDiffLabel);
                     }
-                    desired.add(levelLabel);
                   } else if (!isMaintainerOrCoi && !isAssignedToAuthor) {
                     const comments = await github.paginate(github.rest.issues.listComments, {
                       owner, repo, issue_number: prNumber, per_page: 100,
@@ -160,7 +181,7 @@ jobs:
                         owner,
                         repo,
                         issue_number: prNumber,
-                        body: `<!-- kenri-wocs-pr-guide -->\nHi @${author}! To qualify for WOCS / SWoC 2027 scoring and automated PR labels on this repo:\n1. **Star** \`${owner}/${repo}\`.\n2. Comment \`/claim\` on #${issueNumbers[0]} (contributors may hold at most **2 open assigned issues** at a time).\n3. Keep \`Closes #${issueNumbers[0]}\` in this PR description.\n\nOnce assigned, push a commit or edit this PR description to re-run automated labeling and checks.`,
+                        body: `<!-- kenri-wocs-pr-guide -->\nHi @${author}! To qualify for WOCS / SWoC 2027 scoring and automated PR labels on this repo:\n1. **Star** \`${owner}/${repo}\`.\n2. Comment \`/claim-wocs\` or \`/claim-swoc27\` on #${issueNumbers[0]} (contributors may hold at most **2 open assigned issues** at a time).\n3. Keep \`Closes #${issueNumbers[0]}\` in this PR description.\n\nOnce assigned, push a commit or edit this PR description to re-run automated labeling and checks.`,
                       });
                     }
                   }
@@ -185,7 +206,7 @@ jobs:
                     owner,
                     repo,
                     issue_number: prNumber,
-                    body: `<!-- kenri-wocs-pr-guide -->\nHi @${author}! Please link the open issue this PR resolves by adding \`Closes #<issue-number>\` to the PR description.\n\nFor WOCS / SWoC 2027 scoring:\n1. **Star** \`${owner}/${repo}\`.\n2. Claim an open issue by commenting \`/claim\` on it (max **2 open assigned issues** per contributor).`,
+                    body: `<!-- kenri-wocs-pr-guide -->\nHi @${author}! Please link the open issue this PR resolves by adding \`Closes #<issue-number>\` to the PR description.\n\nFor WOCS / SWoC 2027 scoring:\n1. **Star** \`${owner}/${repo}\`.\n2. Claim an open issue by commenting \`/claim-wocs\` or \`/claim-swoc27\` on it (max **2 open assigned issues** per contributor).`,
                   });
                 }
               }

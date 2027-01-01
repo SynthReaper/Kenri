@@ -15,7 +15,7 @@ env:
 
 jobs:
   claim:
-    if: ${{ !github.event.issue.pull_request && (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/assign') || startsWith(github.event.comment.body, '/unclaim') || startsWith(github.event.comment.body, '/status')) }}
+    if: ${{ !github.event.issue.pull_request && (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/assign') || startsWith(github.event.comment.body, '/unclaim') || startsWith(github.event.comment.body, '/unassign') || startsWith(github.event.comment.body, '/status')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -23,7 +23,7 @@ jobs:
       # listStargazersForRepo requires contents: write for GitHub Actions tokens (403 with read).
       contents: write
     steps:
-      - name: Handle /claim, /unclaim, and /status
+      - name: Handle program-specific /claim, /assign, /unclaim, /unassign, and /status
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
@@ -32,6 +32,12 @@ jobs:
             const issueNumber = context.payload.issue.number;
             const body = (context.payload.comment.body || '').trim();
             const cmd = body.split(/\s+/)[0].toLowerCase();
+
+            const SWOC_BY_DIFFICULTY = {
+              'difficulty/beginner': 'easy',
+              'difficulty/intermediate': 'medium',
+              'difficulty/advanced': 'hard',
+            };
 
             async function hasStarredRepo(username) {
               for await (const response of github.paginate.iterator(
@@ -51,52 +57,6 @@ jobs:
                 { owner, repo, state: 'open', assignee: username, per_page: 100 }
               );
               return openAssigned.filter(i => !i.pull_request);
-            }
-
-            const assignees = context.payload.issue.assignees || [];
-
-            // /status
-            if (cmd === '/status') {
-              const starred = await hasStarredRepo(actor);
-              const openIssues = await getOpenAssignedIssues(actor);
-              const assigneeText = assignees.length > 0 ? assignees.map(a => `@${a.login}`).join(', ') : 'Unassigned';
-              await github.rest.issues.createComment({
-                owner,
-                repo,
-                issue_number: issueNumber,
-                body: `Status for @${actor}:\n- **Issue assignee:** ${assigneeText}\n- **Repo starred (\`${owner}/${repo}\`):** ${starred ? 'Yes' : 'No'}\n- **Your open WOCS / SWoC27 issues:** ${openIssues.length}/2`
-              });
-              return;
-            }
-
-            // /unclaim
-            if (cmd === '/unclaim') {
-              const isAssigned = assignees.some(a => a.login.toLowerCase() === actor.toLowerCase());
-              if (!isAssigned) {
-                await github.rest.issues.createComment({
-                  owner,
-                  repo,
-                  issue_number: issueNumber,
-                  body: `@${actor} You are not currently assigned to this issue.`
-                });
-                return;
-              }
-              await github.rest.issues.removeAssignees({
-                owner,
-                repo,
-                issue_number: issueNumber,
-                assignees: [actor]
-              });
-              try {
-                await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name: 'status/stale' });
-              } catch { /* Label may not be present. */ }
-              await github.rest.issues.createComment({
-                owner,
-                repo,
-                issue_number: issueNumber,
-                body: `@${actor} released this issue (\`kenri-unclaim\`). Your WOCS / SWoC27 slot is now free.`
-              });
-              return;
             }
 
             async function replyOncePerHour(key, message) {
@@ -127,7 +87,70 @@ jobs:
               });
             }
 
-            // /claim or /assign
+            const assignees = context.payload.issue.assignees || [];
+
+            // /status
+            if (cmd === '/status') {
+              const starred = await hasStarredRepo(actor);
+              const openIssues = await getOpenAssignedIssues(actor);
+              const assigneeText = assignees.length > 0 ? assignees.map(a => `@${a.login}`).join(', ') : 'Unassigned';
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body: `Status for @${actor}:\n- **Issue assignee:** ${assigneeText}\n- **Repo starred (\`${owner}/${repo}\`):** ${starred ? 'Yes' : 'No'}\n- **Your open WOCS / SWoC27 issues:** ${openIssues.length}/2`
+              });
+              return;
+            }
+
+            // /unclaim, /unassign (with optional -wocs or -swoc27 suffix)
+            if (['/unclaim', '/unassign', '/unclaim-wocs', '/unassign-wocs', '/unclaim-swoc27', '/unassign-swoc27'].includes(cmd)) {
+              const isAssigned = assignees.some(a => a.login.toLowerCase() === actor.toLowerCase());
+              if (!isAssigned) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: issueNumber,
+                  body: `@${actor} You are not currently assigned to this issue.`
+                });
+                return;
+              }
+              await github.rest.issues.removeAssignees({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                assignees: [actor]
+              });
+              try {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name: 'status/stale' });
+              } catch { /* Label may not be present. */ }
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body: `@${actor} released this issue (\`kenri-unclaim\`). Your WOCS / SWoC27 slot is now free.`
+              });
+              return;
+            }
+
+            // Prompt contributors who use bare /claim or /assign without a program suffix
+            if (cmd === '/claim' || cmd === '/assign') {
+              await replyOncePerHour(
+                `program-required-${issueNumber}`,
+                `@${actor} Please specify your program when claiming this issue:\n- **WOCS:** \`/claim-wocs\` or \`/assign-wocs\`\n- **SWoC 2027:** \`/claim-swoc27\` or \`/assign-swoc27\`\n\nMake sure you have **starred** \`${owner}/${repo}\` first (max **2 open assigned issues** per contributor).`
+              );
+              return;
+            }
+
+            let program = null;
+            if (cmd === '/claim-wocs' || cmd === '/assign-wocs') {
+              program = 'wocs';
+            } else if (cmd === '/claim-swoc27' || cmd === '/assign-swoc27') {
+              program = 'SWoC27';
+            } else {
+              return;
+            }
+
             const issueLabels = (context.payload.issue.labels || []).map(l => (typeof l === 'string' ? l : l.name));
             if (issueLabels.includes('status/needs-triage') || (!issueLabels.includes('status/ready') && !issueLabels.includes('wocs') && !issueLabels.includes('SWoC27'))) {
               await replyOncePerHour(
@@ -150,7 +173,7 @@ jobs:
             if (!starred) {
               await replyOncePerHour(
                 'unstarred',
-                `@${actor} Please **star** this repository (\`${owner}/${repo}\`) before claiming an issue, then comment \`/claim\` again.`
+                `@${actor} Please **star** this repository (\`${owner}/${repo}\`) before claiming an issue, then comment \`${cmd}\` again.`
               );
               return;
             }
@@ -172,9 +195,26 @@ jobs:
               assignees: [actor]
             });
 
+            // Auto-apply the chosen program label (and SWoC27 difficulty label when applicable)
+            const labelsToAdd = [];
+            if (!issueLabels.includes(program)) labelsToAdd.push(program);
+            if (program === 'SWoC27') {
+              const difficulty = issueLabels.find(x => x.startsWith('difficulty/'));
+              const swocDiff = difficulty ? SWOC_BY_DIFFICULTY[difficulty] : undefined;
+              if (swocDiff && !issueLabels.includes(swocDiff)) labelsToAdd.push(swocDiff);
+            }
+            if (labelsToAdd.length > 0) {
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                labels: labelsToAdd
+              });
+            }
+
             await github.rest.issues.createComment({
               owner,
               repo,
               issue_number: issueNumber,
-              body: `Assigned to @${actor} (${openIssuesOnly.length + 1}/2 open issues used; <!-- kenri-auto-claim -->).\n\n- Link this issue with \`Closes #${issueNumber}\` in your PR description and run \`node scripts/verify.mjs\`.\n- Inactive assignments receive a reminder at **3 days** and expire after **5 days** if no linked PR is opened.\n- Need to step back? Comment \`/unclaim\` anytime.`
+              body: `Assigned to @${actor} for **${program}** (${openIssuesOnly.length + 1}/2 open issues used; <!-- kenri-auto-claim --> <!-- kenri-program:${program}:${actor.toLowerCase()} -->).\n\n- Link this issue with \`Closes #${issueNumber}\` in your PR description and run \`node scripts/verify.mjs\`.\n- Inactive assignments receive a reminder at **3 days** and expire after **5 days** if no linked PR is opened.\n- Need to step back? Comment \`/unclaim\` or \`/unassign\` anytime.`
             });
