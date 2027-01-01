@@ -467,9 +467,17 @@ test('dual-slot vault v4 binds data AAD, validates DEK length, and stays compati
     data: { nonce: b64(dataNonce), ciphertext: b64(dataCt) },
     slots: { prf: { kdf: 'HKDF-SHA256-PRF', iterations: 0, salt: b64(salt), nonce: b64(wrapNonce4), wrapped_dek: b64(wrappedDek4) } },
   };
-  await assert.rejects(() => decryptVaultDualSlotWithPRF(prf, v4MissingDataAad));
+  // Require WebCrypto's own authentication failure: "something threw" is not the
+  // same claim as "authentication failed" (#612).
+  await assert.rejects(
+    () => decryptVaultDualSlotWithPRF(prf, v4MissingDataAad),
+    (error) => error.name === 'OperationError',
+    'the data AAD mismatch must fail WebCrypto authentication, not an earlier check',
+  );
 
-  // A v4 wrapped DEK of wrong length (16 bytes instead of 32 bytes) must be rejected in unwrapRawDEK.
+  // A v4 wrapped DEK of wrong length (16 bytes instead of 32 bytes) is rejected by
+  // the envelope preflight, which raises the same DEK-length diagnostic before any
+  // derivation (#612).
   const shortDEK = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const wrapNonceShort = globalThis.crypto.getRandomValues(new Uint8Array(12));
   const wrappedShort = await subtle.encrypt(
@@ -624,9 +632,34 @@ test('a bad passphrase slot is rejected before the key derivation', async () => 
     data: { nonce: b64(new Uint8Array(12)), ciphertext: b64(new Uint8Array(16)) },
     slots: { passphrase: { kdf: 'PBKDF2-HMAC-SHA256', iterations: 1, salt: b64(new Uint8Array(16)), nonce: b64(new Uint8Array(12)), wrapped_dek: b64(new Uint8Array(48)) } },
   };
-  const started = Date.now();
-  await assert.rejects(() => decryptVaultDualSlotWithPassphrase('correct horse', envelope), /iterations/);
-  assert.ok(Date.now() - started < 1000, 'the slot was checked before deriving');
+  // Count the derivation rather than timing it: a one-second deadline passes
+  // even when the derivation runs, so it proves nothing (#612).
+  const realCrypto = globalThis.crypto;
+  let deriveCalls = 0;
+  const spy = new Proxy(realCrypto, {
+    get(target, prop) {
+      if (prop === 'subtle') {
+        return new Proxy(target.subtle, {
+          get(inner, innerProp) {
+            if (innerProp === 'deriveKey') {
+              return async () => { deriveCalls += 1; throw new Error('DERIVATION_ATTEMPTED'); };
+            }
+            const value = inner[innerProp];
+            return typeof value === 'function' ? value.bind(inner) : value;
+          },
+        });
+      }
+      const value = target[prop];
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  Object.defineProperty(globalThis, 'crypto', { value: spy, configurable: true });
+  try {
+    await assert.rejects(() => decryptVaultDualSlotWithPassphrase('correct horse', envelope), /iterations/);
+    assert.equal(deriveCalls, 0, 'the slot was checked before deriving');
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', { value: realCrypto, configurable: true });
+  }
 
   await assert.rejects(
     () => decryptVaultDualSlotWithPassphrase('correct horse', { ...envelope, slots: { passphrase: { ...envelope.slots.passphrase, kdf: 'scrypt' } } }),
@@ -647,4 +680,341 @@ test('a Luhn-valid SIN that is also a plausible SSN is reported as CA_SIN (#524)
   // Neither rule matches.
   assert.equal(looksLikeNationalId('000123456'), null);
   assert.equal(looksLikeNationalId('123450000'), null);
+});
+
+// #612: the structural checks that can be decided from the envelope must run
+// before the derivation, on both unlock routes. The derivation itself is
+// intercepted here, so a regression costs nothing and the failure names the
+// attempt instead of spending 600,000 rounds.
+test('a rejected envelope never reaches the key derivation on either unlock route (#612)', async () => {
+  const realCrypto = globalThis.crypto;
+  const enc = new TextEncoder();
+  const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+  const lp = (bytes) => {
+    const out = new Uint8Array(4 + bytes.byteLength);
+    new DataView(out.buffer).setUint32(0, bytes.byteLength, false);
+    out.set(bytes, 4);
+    return out;
+  };
+  const slotAad = (version, kdf, iterations, saltBytes) => {
+    const parts = [lp(enc.encode(String(version))), lp(enc.encode(kdf)), lp(enc.encode(String(iterations))), lp(saltBytes)];
+    const out = new Uint8Array(parts.reduce((sum, p) => sum + p.byteLength, 0));
+    let off = 0;
+    for (const p of parts) { out.set(p, off); off += p.byteLength; }
+    return out;
+  };
+
+  const passphrase = 'correct horse battery staple';
+  const prf = new Uint8Array(32).fill(9);
+  const iterations = MIN_PBKDF2_ITERATIONS;
+  const profile = { dob: '2005-03-02' };
+  // The same ceiling apps/web/src/lib/vault-backup.ts applies, written out here so
+  // this test states the bound rather than importing the constant it checks.
+  const CAP = 100_000_000;
+
+  // A genuine legacy v3 passphrase envelope: slot AAD bound to version 3, data with no AAD.
+  const rawDEK = realCrypto.getRandomValues(new Uint8Array(32));
+  const dek = await realCrypto.subtle.importKey('raw', rawDEK, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const dataNonce = realCrypto.getRandomValues(new Uint8Array(12));
+  const dataCt = await realCrypto.subtle.encrypt({ name: 'AES-GCM', iv: dataNonce }, dek, enc.encode(JSON.stringify(profile)));
+  const salt = realCrypto.getRandomValues(new Uint8Array(16));
+  const wrapNonce = realCrypto.getRandomValues(new Uint8Array(12));
+  const wrapKey = await deriveVaultKey(passphrase, salt, iterations);
+  const wrappedDek = await realCrypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: wrapNonce, additionalData: slotAad(VAULT_VERSION_DUAL, 'PBKDF2-HMAC-SHA256', iterations, salt) },
+    wrapKey,
+    rawDEK,
+  );
+  const legacyV3 = {
+    version: VAULT_VERSION_DUAL,
+    data: { nonce: b64(dataNonce), ciphertext: b64(dataCt) },
+    slots: { passphrase: { kdf: 'PBKDF2-HMAC-SHA256', iterations, salt: b64(salt), nonce: b64(wrapNonce), wrapped_dek: b64(wrappedDek) } },
+  };
+
+  // A genuine legacy v3 envelope that carries a PRF slot, so the PRF route is
+  // exercised against the same legacy gate.
+  const prfSalt = realCrypto.getRandomValues(new Uint8Array(16));
+  const prfWrapNonce = realCrypto.getRandomValues(new Uint8Array(12));
+  const prfWrapKey = await deriveVaultKeyFromPRF(prf, prfSalt);
+  const prfWrappedDek = await realCrypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: prfWrapNonce, additionalData: slotAad(VAULT_VERSION_DUAL, 'HKDF-SHA256-PRF', 0, prfSalt) },
+    prfWrapKey,
+    rawDEK,
+  );
+  const legacyV3Prf = {
+    version: VAULT_VERSION_DUAL,
+    data: { nonce: b64(dataNonce), ciphertext: b64(dataCt) },
+    slots: { prf: { kdf: 'HKDF-SHA256-PRF', iterations: 0, salt: b64(prfSalt), nonce: b64(prfWrapNonce), wrapped_dek: b64(prfWrappedDek) } },
+  };
+
+  const v4 = await encryptVaultDualSlot(profile, { passphrase, prfOutputBytes: prf });
+  const passphraseCases = [
+    ['unapproved legacy v3 envelope', legacyV3, /allowLegacyV3/],
+    ['malformed base64 data.nonce', { ...v4, data: { ...v4.data, nonce: 'not base64!!' } }, /Invalid base64 encoding for nonce/],
+    ['short data.nonce', { ...v4, data: { ...v4.data, nonce: b64(new Uint8Array(5)) } }, /Invalid nonce length/],
+    ['tag-only data.ciphertext', { ...v4, data: { ...v4.data, ciphertext: b64(new Uint8Array(16)) } }, /Invalid ciphertext length/],
+    ['iterations above the cap', { ...v4, slots: { ...v4.slots, passphrase: { ...v4.slots.passphrase, iterations: CAP + 1 } } }, /<= 100000000/],
+    ['short slot nonce', { ...v4, slots: { ...v4.slots, passphrase: { ...v4.slots.passphrase, nonce: b64(new Uint8Array(4)) } } }, /Invalid nonce length/],
+    ['malformed base64 wrapped_dek', { ...v4, slots: { ...v4.slots, passphrase: { ...v4.slots.passphrase, wrapped_dek: '***' } } }, /Invalid base64 encoding for wrapped_dek/],
+    ['wrapped_dek of the wrong length', { ...v4, slots: { ...v4.slots, passphrase: { ...v4.slots.passphrase, wrapped_dek: b64(new Uint8Array(32)) } } }, /Invalid DEK length: expected 32 bytes/],
+  ];
+  const prfCases = [
+    ['PRF route, unapproved legacy v3 envelope', legacyV3Prf, /allowLegacyV3/],
+    ['PRF route, malformed base64 data.nonce', { ...v4, data: { ...v4.data, nonce: 'not base64!!' } }, /Invalid base64 encoding for nonce/],
+    ['PRF route, short slot nonce', { ...v4, slots: { ...v4.slots, prf: { ...v4.slots.prf, nonce: b64(new Uint8Array(4)) } } }, /Invalid nonce length/],
+    ['PRF route, wrong wrapped_dek length', { ...v4, slots: { ...v4.slots, prf: { ...v4.slots.prf, wrapped_dek: b64(new Uint8Array(32)) } } }, /Invalid DEK length: expected 32 bytes/],
+    ['PRF route, non-zero iterations', { ...v4, slots: { ...v4.slots, prf: { ...v4.slots.prf, iterations: 1 } } }, /Invalid PRF slot iterations/],
+  ];
+
+  let deriveCalls = 0;
+  const spy = new Proxy(realCrypto, {
+    get(target, prop) {
+      if (prop === 'subtle') {
+        return new Proxy(target.subtle, {
+          get(inner, innerProp) {
+            if (innerProp === 'deriveKey') {
+              return async () => { deriveCalls += 1; throw new Error('DERIVATION_ATTEMPTED'); };
+            }
+            const value = inner[innerProp];
+            return typeof value === 'function' ? value.bind(inner) : value;
+          },
+        });
+      }
+      const value = target[prop];
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  Object.defineProperty(globalThis, 'crypto', { value: spy, configurable: true });
+  try {
+    for (const [label, envelope, expected] of passphraseCases) {
+      deriveCalls = 0;
+      await assert.rejects(() => decryptVaultDualSlotWithPassphrase(passphrase, envelope), expected, label);
+      assert.equal(deriveCalls, 0, `${label} must fail before the key derivation`);
+    }
+    for (const [label, envelope, expected] of prfCases) {
+      deriveCalls = 0;
+      await assert.rejects(() => decryptVaultDualSlotWithPRF(prf, envelope), expected, label);
+      assert.equal(deriveCalls, 0, `${label} must fail before the key derivation`);
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', { value: realCrypto, configurable: true });
+  }
+});
+
+// #612: the checks that already preempted the derivation before this change keep
+// doing so, and a structurally valid envelope still derives exactly once.
+test('the pre-derivation controls keep their behaviour (#612)', async () => {
+  const realCrypto = globalThis.crypto;
+  const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+  const passphrase = 'correct horse battery staple';
+  const prf = new Uint8Array(32).fill(9);
+  const profile = { dob: '2005-03-02' };
+  const v4 = await encryptVaultDualSlot(profile, { passphrase, prfOutputBytes: prf });
+
+  let deriveCalls = 0;
+  const spy = new Proxy(realCrypto, {
+    get(target, prop) {
+      if (prop === 'subtle') {
+        return new Proxy(target.subtle, {
+          get(inner, innerProp) {
+            if (innerProp === 'deriveKey') {
+              return async (...args) => { deriveCalls += 1; return inner.deriveKey(...args); };
+            }
+            const value = inner[innerProp];
+            return typeof value === 'function' ? value.bind(inner) : value;
+          },
+        });
+      }
+      const value = target[prop];
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  Object.defineProperty(globalThis, 'crypto', { value: spy, configurable: true });
+  try {
+    // Already preempted before this change: a bad kdf name, a bad salt, and a
+    // below-minimum iteration count.
+    for (const [label, envelope, expected] of [
+      ['bad kdf name', { ...v4, slots: { ...v4.slots, passphrase: { ...v4.slots.passphrase, kdf: 'scrypt' } } }, /Invalid vault key slot/],
+      ['bad salt encoding', { ...v4, slots: { ...v4.slots, passphrase: { ...v4.slots.passphrase, salt: '***' } } }, /Invalid base64 encoding for salt/],
+      ['iterations below the floor', { ...v4, slots: { ...v4.slots, passphrase: { ...v4.slots.passphrase, iterations: MIN_PBKDF2_ITERATIONS - 1 } } }, /PBKDF2 iterations/],
+    ]) {
+      deriveCalls = 0;
+      await assert.rejects(() => decryptVaultDualSlotWithPassphrase(passphrase, envelope), expected, label);
+      assert.equal(deriveCalls, 0, `${label} must fail before the key derivation`);
+    }
+
+    // Controls: a legitimate envelope derives exactly once, and a wrong passphrase
+    // still derives once because authentication is the thing that rejects it.
+    deriveCalls = 0;
+    assert.deepEqual(await decryptVaultDualSlotWithPassphrase(passphrase, v4), profile);
+    assert.equal(deriveCalls, 1, 'a legitimate v4 envelope derives exactly once');
+    deriveCalls = 0;
+    assert.deepEqual(await decryptVaultDualSlotWithPRF(prf, v4), profile);
+    assert.equal(deriveCalls, 1, 'a legitimate PRF unlock derives exactly once');
+    deriveCalls = 0;
+    await assert.rejects(() => decryptVaultDualSlotWithPassphrase('wrong passphrase', v4));
+    assert.equal(deriveCalls, 1, 'a wrong passphrase still derives once to discover the auth failure');
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', { value: realCrypto, configurable: true });
+  }
+});
+
+// #612, Dotu's trap: the preflight must cover only the slot being used. A damaged
+// unused slot must not block recovery through the other one, which is the whole
+// point of a dual-slot vault.
+test('a damaged unused slot does not block recovery through the other slot (#612)', async () => {
+  const passphrase = 'correct horse battery staple';
+  const prf = new Uint8Array(32).fill(7);
+  const profile = { dob: '2005-03-02' };
+  const envelope = await encryptVaultDualSlot(profile, { passphrase, prfOutputBytes: prf });
+
+  const damagedPrf = {
+    ...envelope,
+    slots: { ...envelope.slots, prf: { ...envelope.slots.prf, wrapped_dek: 'not base64!!' } },
+  };
+  assert.deepEqual(await decryptVaultDualSlotWithPassphrase(passphrase, damagedPrf), profile);
+
+  const damagedPassphrase = {
+    ...envelope,
+    slots: { ...envelope.slots, passphrase: { ...envelope.slots.passphrase, iterations: 1 } },
+  };
+  assert.deepEqual(await decryptVaultDualSlotWithPRF(prf, damagedPassphrase), profile);
+
+  // The same rule for a sibling slot that is not an object at all: it must never be
+  // inspected, so recovery through the other slot still works.
+  const nonObjectPrf = { ...envelope, slots: { ...envelope.slots, prf: 'not a slot' } };
+  assert.deepEqual(await decryptVaultDualSlotWithPassphrase(passphrase, nonObjectPrf), profile);
+  const nonObjectPassphrase = { ...envelope, slots: { ...envelope.slots, passphrase: 'not a slot' } };
+  assert.deepEqual(await decryptVaultDualSlotWithPRF(prf, nonObjectPassphrase), profile);
+});
+
+// #612: the unlock reads the live envelope once and derives from what it captured,
+// so a getter that answers differently on a second read cannot make the derived
+// values differ from the validated ones.
+test('the unlock reads version and iterations once and uses the captured values (#612)', async () => {
+  const passphrase = 'correct horse battery staple';
+  const profile = { dob: '2005-03-02' };
+  const envelope = await encryptVaultDualSlot(profile, { passphrase });
+
+  let versionReads = 0;
+  let iterationReads = 0;
+  const slot = { ...envelope.slots.passphrase };
+  Object.defineProperty(slot, 'iterations', {
+    get() { iterationReads += 1; return envelope.slots.passphrase.iterations; },
+    enumerable: true,
+    configurable: true,
+  });
+  const instrumented = { data: envelope.data, slots: { passphrase: slot } };
+  Object.defineProperty(instrumented, 'version', {
+    get() { versionReads += 1; return envelope.version; },
+    enumerable: true,
+    configurable: true,
+  });
+
+  assert.deepEqual(await decryptVaultDualSlotWithPassphrase(passphrase, instrumented), profile);
+  assert.equal(versionReads, 1, 'the version must be read once and then captured');
+  assert.equal(iterationReads, 1, 'the iteration count must be read once and then captured');
+});
+
+// #612: the ceiling lives at the shared derivation boundary, so it is asserted
+// there directly rather than only through the slot preflight.
+test('the shared derivation refuses an iteration count above the ceiling (#612)', async () => {
+  const realCrypto = globalThis.crypto;
+  const CAP = 100_000_000;
+  let deriveCalls = 0;
+  const spy = new Proxy(realCrypto, {
+    get(target, prop) {
+      if (prop === 'subtle') {
+        return new Proxy(target.subtle, {
+          get(inner, innerProp) {
+            if (innerProp === 'deriveKey') {
+              return async () => { deriveCalls += 1; throw new Error('DERIVATION_ATTEMPTED'); };
+            }
+            const value = inner[innerProp];
+            return typeof value === 'function' ? value.bind(inner) : value;
+          },
+        });
+      }
+      const value = target[prop];
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  Object.defineProperty(globalThis, 'crypto', { value: spy, configurable: true });
+  try {
+    for (const [label, call] of [
+      ['deriveVaultKey above the ceiling', () => deriveVaultKey('pw', new Uint8Array(16), CAP + 1)],
+      ['deriveVaultKey below the floor', () => deriveVaultKey('pw', new Uint8Array(16), MIN_PBKDF2_ITERATIONS - 1)],
+      ['deriveVaultKey with a fractional count', () => deriveVaultKey('pw', new Uint8Array(16), MIN_PBKDF2_ITERATIONS + 0.5)],
+      ['encryptVault above the ceiling', () => encryptVault('pw', { a: 1 }, CAP + 1)],
+      ['encryptVaultDualSlot above the ceiling', () => encryptVaultDualSlot({ a: 1 }, { passphrase: 'pw', iterations: CAP + 1 })],
+    ]) {
+      deriveCalls = 0;
+      await assert.rejects(call, /PBKDF2 iterations/, label);
+      assert.equal(deriveCalls, 0, `${label} must be refused before any derivation`);
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', { value: realCrypto, configurable: true });
+  }
+});
+
+// #612: rejection at the gate is not the same claim as successful authenticated
+// recovery through it, and a metadata failure must not look like the gate working.
+test('an approved legacy v3 passphrase envelope unlocks, and its slot AAD is still authenticated (#612)', async () => {
+  const realCrypto = globalThis.crypto;
+  const enc = new TextEncoder();
+  const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+  const lp = (bytes) => {
+    const out = new Uint8Array(4 + bytes.byteLength);
+    new DataView(out.buffer).setUint32(0, bytes.byteLength, false);
+    out.set(bytes, 4);
+    return out;
+  };
+  const slotAad = (version, kdf, iterations, saltBytes) => {
+    const parts = [lp(enc.encode(String(version))), lp(enc.encode(kdf)), lp(enc.encode(String(iterations))), lp(saltBytes)];
+    const out = new Uint8Array(parts.reduce((sum, p) => sum + p.byteLength, 0));
+    let off = 0;
+    for (const p of parts) { out.set(p, off); off += p.byteLength; }
+    return out;
+  };
+  const passphrase = 'correct horse battery staple';
+  const iterations = MIN_PBKDF2_ITERATIONS;
+  const profile = { dob: '2005-03-02' };
+
+  const rawDEK = realCrypto.getRandomValues(new Uint8Array(32));
+  const dek = await realCrypto.subtle.importKey('raw', rawDEK, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const dataNonce = realCrypto.getRandomValues(new Uint8Array(12));
+  const dataCt = await realCrypto.subtle.encrypt({ name: 'AES-GCM', iv: dataNonce }, dek, enc.encode(JSON.stringify(profile)));
+  const salt = realCrypto.getRandomValues(new Uint8Array(16));
+  const wrapNonce = realCrypto.getRandomValues(new Uint8Array(12));
+  const wrapKey = await deriveVaultKey(passphrase, salt, iterations);
+  const wrappedDek = await realCrypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: wrapNonce, additionalData: slotAad(VAULT_VERSION_DUAL, 'PBKDF2-HMAC-SHA256', iterations, salt) },
+    wrapKey,
+    rawDEK,
+  );
+  const legacyV3 = {
+    version: VAULT_VERSION_DUAL,
+    data: { nonce: b64(dataNonce), ciphertext: b64(dataCt) },
+    slots: { passphrase: { kdf: 'PBKDF2-HMAC-SHA256', iterations, salt: b64(salt), nonce: b64(wrapNonce), wrapped_dek: b64(wrappedDek) } },
+  };
+
+  // Opted in, the envelope recovers the profile.
+  assert.deepEqual(await decryptVaultDualSlotWithPassphrase(passphrase, legacyV3, { allowLegacyV3: true }), profile);
+
+  // Opted in, but the wrapped DEK was bound to the v4 slot AAD: authentication
+  // fails on its own terms, which is not the gate rejecting the envelope.
+  const wrappedForV4 = await realCrypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: wrapNonce, additionalData: slotAad(VAULT_VERSION_DUAL_AAD, 'PBKDF2-HMAC-SHA256', iterations, salt) },
+    wrapKey,
+    rawDEK,
+  );
+  const wrongSlotAad = {
+    ...legacyV3,
+    slots: { passphrase: { ...legacyV3.slots.passphrase, wrapped_dek: b64(wrappedForV4) } },
+  };
+  await assert.rejects(
+    () => decryptVaultDualSlotWithPassphrase(passphrase, wrongSlotAad, { allowLegacyV3: true }),
+    (error) => error.name === 'OperationError',
+    'the slot AAD mismatch must fail WebCrypto authentication, not the gate or an earlier check',
+  );
 });

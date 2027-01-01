@@ -34,6 +34,7 @@ export interface DualSlotOptions {
 }
 
 export declare const MIN_PBKDF2_ITERATIONS: number;
+export declare const MAX_PBKDF2_ITERATIONS: number;
 export declare const VAULT_VERSION_AAD: number;
 export declare const VAULT_VERSION_DUAL: number;
 export declare const VAULT_VERSION_DUAL_AAD: number;
