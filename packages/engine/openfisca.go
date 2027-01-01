@@ -18,6 +18,11 @@ type OpenFiscaRequest struct {
 
 // EvaluateOpenFisca adapts an OpenFisca-style entity/period payload into Kenri Inputs.
 func EvaluateOpenFisca(rp *Rulepack, req OpenFiscaRequest, asOf string) (Decision, error) {
+	return EvaluateOpenFiscaWithOptions(rp, req, asOf, Options{IncludeHints: true})
+}
+
+// EvaluateOpenFiscaWithOptions requires an explicit person for multi-person requests.
+func EvaluateOpenFiscaWithOptions(rp *Rulepack, req OpenFiscaRequest, asOf string, opts Options) (Decision, error) {
 	if rp == nil {
 		return Decision{}, errors.New("openfisca rulepack is nil")
 	}
@@ -30,15 +35,13 @@ func EvaluateOpenFisca(rp *Rulepack, req OpenFiscaRequest, asOf string) (Decisio
 		if err := mapOpenFiscaEntity(in, vars, req.Period, asOf); err != nil {
 			return Decision{}, err
 		}
-	} else if len(req.Persons) > 0 {
-		personID := ""
-		for k := range req.Persons {
-			if personID == "" || k < personID {
-				personID = k
+	} else if len(req.Persons) > 1 {
+		return Decision{}, errors.New("openfisca payload has multiple persons: specify person")
+	} else if len(req.Persons) == 1 {
+		for _, vars := range req.Persons {
+			if err := mapOpenFiscaEntity(in, vars, req.Period, asOf); err != nil {
+				return Decision{}, err
 			}
-		}
-		if err := mapOpenFiscaEntity(in, req.Persons[personID], req.Period, asOf); err != nil {
-			return Decision{}, err
 		}
 	} else if !(req.Household != "" && rulepackUsesGroupInputs(rp)) {
 		return Decision{}, errors.New("openfisca payload has no persons")
@@ -54,7 +57,7 @@ func EvaluateOpenFisca(rp *Rulepack, req OpenFiscaRequest, asOf string) (Decisio
 		}
 	}
 
-	return Evaluate(rp, in, asOf, Options{IncludeHints: true})
+	return Evaluate(rp, in, asOf, opts)
 }
 
 func rulepackUsesGroupInputs(rp *Rulepack) bool {

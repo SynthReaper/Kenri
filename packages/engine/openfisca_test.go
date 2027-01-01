@@ -140,3 +140,30 @@ func householdRulepack() *Rulepack {
 		},
 	}
 }
+
+func TestOpenFiscaPersonSelectionAndOptions(t *testing.T) {
+	rp := sampleRulepack()
+	const date = "2026-06-01"
+	req := OpenFiscaRequest{Period: date, Persons: map[string]map[string]map[string]any{
+		"other": {},
+		"selected": {
+			"dob":                  {date: "2007-01-01"},
+			"annual_family_income": {date: 800001},
+			"enrolled":             {date: true},
+		},
+	}}
+	if _, err := EvaluateOpenFisca(rp, req, date); err == nil || !strings.Contains(err.Error(), "multiple persons") {
+		t.Fatalf("expected ambiguous person error, got %v", err)
+	}
+	req.Person = "selected"
+	dec, err := EvaluateOpenFisca(rp, req, date)
+	if err != nil || dec.Outcome != OutcomeIneligible || len(dec.Hints) != 1 {
+		t.Fatalf("explicit selection with default hints: %+v, %v", dec, err)
+	}
+	delete(req.Persons, "other")
+	req.Person = ""
+	plain, err := EvaluateOpenFiscaWithOptions(rp, req, date, Options{})
+	if err != nil || plain.Outcome != dec.Outcome || len(plain.Hints) != 0 {
+		t.Fatalf("implicit single person without hints: %+v, %v", plain, err)
+	}
+}
