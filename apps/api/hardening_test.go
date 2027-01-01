@@ -177,6 +177,49 @@ func TestEndpointsRejectTrailingJSON(t *testing.T) {
 	}
 }
 
+// A body over maxBodyBytes is a size problem, not a JSON problem, so it must get
+// 413 payload_too_large. A body of exactly maxBodyBytes is still accepted.
+func TestEndpointsRejectOversizedBody(t *testing.T) {
+	mux := NewMux("../../rulepacks")
+
+	// "{}" is valid JSON, so at the limit each endpoint goes on to its own checks
+	// and answers 422 with its own code for the missing fields.
+	endpoints := []struct {
+		path             string
+		missingFieldCode string
+	}{
+		{"/v1/evaluate", "missing_rulepack"},
+		{"/v1/screen", "invalid_as_of"},
+		{"/v1/packets", "invalid_packet_request"},
+	}
+
+	for _, ep := range endpoints {
+		cases := []struct {
+			name   string
+			body   string
+			status int
+			code   string
+		}{
+			{"value over the limit", `{"as_of":"` + strings.Repeat("a", maxBodyBytes) + `"}`, http.StatusRequestEntityTooLarge, "payload_too_large"},
+			{"whitespace one byte over the limit", "{}" + strings.Repeat(" ", maxBodyBytes-1), http.StatusRequestEntityTooLarge, "payload_too_large"},
+			{"exactly at the limit", "{}" + strings.Repeat(" ", maxBodyBytes-2), http.StatusUnprocessableEntity, ep.missingFieldCode},
+			{"malformed small body", "{bad", http.StatusBadRequest, "invalid_json"},
+			{"trailing data", `{}{"extra":true}`, http.StatusBadRequest, "invalid_json"},
+		}
+		for _, tc := range cases {
+			t.Run(ep.path+"/"+tc.name, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodPost, ep.path, strings.NewReader(tc.body))
+				req.Header.Set("Content-Type", "application/json")
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+				if rec.Code != tc.status || !strings.Contains(rec.Body.String(), `"code":"`+tc.code+`"`) {
+					t.Fatalf("expected %d %s, got %d: %s", tc.status, tc.code, rec.Code, rec.Body.String())
+				}
+			})
+		}
+	}
+}
+
 // The API echoes X-Request-Id on every response, so a browser client must be
 // allowed to send it.
 func TestCORSPreflightAllowsRequestIDHeader(t *testing.T) {

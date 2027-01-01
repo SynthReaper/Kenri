@@ -483,7 +483,7 @@ func NewMuxWithConfig(cfg APIConfig) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 		var req evaluateRequest
 		if err := decodeSingleJSON(r.Body, &req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_json", "malformed request body")
+			writeDecodeError(w, err)
 			return
 		}
 		if req.Rulepack == nil {
@@ -518,12 +518,7 @@ func NewMuxWithConfig(cfg APIConfig) http.Handler {
 			var req screenRequest
 
 			if err := decodeSingleJSON(r.Body, &req); err != nil {
-				writeError(
-					w,
-					http.StatusBadRequest,
-					"invalid_json",
-					"malformed request body",
-				)
+				writeDecodeError(w, err)
 				return
 			}
 
@@ -653,12 +648,7 @@ func NewMuxWithConfig(cfg APIConfig) http.Handler {
 		var req packetRequest
 
 		if err := decodeSingleJSON(r.Body, &req); err != nil {
-			writeError(
-				w,
-				http.StatusBadRequest,
-				"invalid_json",
-				"malformed request body",
-			)
+			writeDecodeError(w, err)
 			return
 		}
 
@@ -854,16 +844,33 @@ func authorizeBearer(expectedToken, header string) bool {
 
 // decodeSingleJSON decodes exactly one JSON value and rejects anything after it,
 // so a body like `{"a":1}{"b":2}` is a bad request instead of silently ignoring
-// the second value.
+// the second value. If the body goes over its size limit, the returned error is
+// the *http.MaxBytesError, even when the limit is hit after the first value.
 func decodeSingleJSON(body io.Reader, dst any) error {
 	dec := json.NewDecoder(body)
 	if err := dec.Decode(dst); err != nil {
 		return err
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return errors.New("unexpected data after the JSON body")
+	_, err := dec.Token()
+	if errors.Is(err, io.EOF) {
+		return nil
 	}
-	return nil
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		return err
+	}
+	return errors.New("unexpected data after the JSON body")
+}
+
+// writeDecodeError answers a decodeSingleJSON error: 413 when the body is over
+// the size limit, 400 for any other bad body.
+func writeDecodeError(w http.ResponseWriter, err error) {
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "request body exceeds size limit")
+		return
+	}
+	writeError(w, http.StatusBadRequest, "invalid_json", "malformed request body")
 }
 
 func parseMetricsAuthToken(raw string) (string, error) {

@@ -792,8 +792,8 @@ func TestEvaluateValidAndBodyLimit(t *testing.T) {
 	bigReq := httptest.NewRequest(http.MethodPost, "/v1/evaluate", big)
 	bigReq.Header.Set("Content-Type", "application/json")
 	mux.ServeHTTP(rec, bigReq)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("oversized body: got %d, want 400", rec.Code)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body: got %d, want 413", rec.Code)
 	}
 }
 

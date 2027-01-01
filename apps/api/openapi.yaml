@@ -189,7 +189,9 @@ paths:
     post:
       summary: Evaluate eligibility for a single scheme
       security: []
-      description: Stateless evaluation without request-body logging.
+      description: >
+        Stateless evaluation without request-body logging.
+        A request body over 1 MiB returns 413 (`payload_too_large`).
       requestBody:
         required: false
         content:
@@ -216,6 +218,8 @@ paths:
                     $ref: "#/components/schemas/Decision"
         "400":
           $ref: "#/components/responses/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/ErrorResponse"
         "415":
           $ref: "#/components/responses/ErrorResponse"
         "422":
@@ -232,6 +236,7 @@ paths:
         A jurisdiction may restrict the search.
         Explicit rulepacks remain supported for backward compatibility.
         Results are ordered by scheme ID and version.
+        A request body over 1 MiB returns 413 (`payload_too_large`).
       requestBody:
         required: false
         content:
@@ -260,6 +265,8 @@ paths:
                       $ref: "#/components/schemas/Decision"
         "400":
           $ref: "#/components/responses/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/ErrorResponse"
         "415":
           $ref: "#/components/responses/ErrorResponse"
         "422":
@@ -286,7 +293,9 @@ paths:
         reports a version conflict or returns a packet rendered from another
         scheme version than the one the request named. A worker that rejects the
         request itself keeps its own status: 400 (`invalid_packet_request`) or
-        413 (`payload_too_large`). Returns 504 (`packet_timeout`) on timeout.
+        413 (`payload_too_large`). This API also returns 413
+        (`payload_too_large`) itself when the request body is over 1 MiB.
+        Returns 504 (`packet_timeout`) on timeout.
         Redirects from the worker are not followed.
       requestBody:
         required: true
