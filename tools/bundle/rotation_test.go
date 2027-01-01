@@ -80,6 +80,13 @@ func TestExpiryRejectsOutOfRangeOffsetsAndClockValues(t *testing.T) {
 		"2027-02-28T23:60:00Z",
 		"2027-02-28T23:59:60Z",
 		"2027-13-01T00:00:00Z",
+		// Shapes time.Parse tolerates but RFC 3339 does not.
+		"2027-02-28T1:00:00Z",
+		"2027-02-28T00:00:00,123Z",
+		"2027-02-28T00:00:00.Z",
+		"2027-02-28T00:00:00+0530",
+		"2027-2-28T00:00:00Z",
+		" 2027-02-28T00:00:00Z",
 	}
 	for _, value := range bad {
 		if _, err := normalizeExpiry(value, now); err == nil {

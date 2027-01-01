@@ -240,24 +240,25 @@ func normalizeExpiry(value string, now time.Time) (string, error) {
 	return at.Format(time.RFC3339), nil
 }
 
-// rfc3339Offset captures a numeric zone offset at the end of an RFC 3339 time.
-var rfc3339Offset = regexp.MustCompile(`[+-](\d{2}):(\d{2})$`)
+// rfc3339Strict is the exact RFC 3339 date-time shape, matching the web
+// verifier: two-digit fields, an uppercase T and Z, an optional fraction
+// after a dot, and a numeric offset with a captured hour and minute.
+// time.Parse alone is looser: it accepts a single-digit hour, a comma before
+// the fraction, and offsets such as +24:00 or +00:60.
+var rfc3339Strict = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$`)
 
-// parseRFC3339Strict parses an RFC 3339 time, rejecting zone offsets that
-// time.Parse accepts but RFC 3339 does not (hours above 23, minutes above
-// 59, such as +24:00 or +00:60). time.Parse already rejects out-of-range
+// parseRFC3339Strict parses an RFC 3339 time only if it has the exact shape
+// above and an offset within ±23:59. time.Parse then rejects out-of-range
 // calendar days and clock fields.
 func parseRFC3339Strict(value string) (time.Time, error) {
-	at, err := time.Parse(time.RFC3339, value)
-	if err != nil {
-		return time.Time{}, err
+	m := rfc3339Strict.FindStringSubmatch(value)
+	if m == nil {
+		return time.Time{}, fmt.Errorf("%q is not an RFC 3339 date-time", value)
 	}
-	if m := rfc3339Offset.FindStringSubmatch(value); m != nil {
-		if m[1] > "23" || m[2] > "59" {
-			return time.Time{}, fmt.Errorf("time zone offset out of range in %q", value)
-		}
+	if m[1] != "" && (m[1] > "23" || m[2] > "59") {
+		return time.Time{}, fmt.Errorf("time zone offset out of range in %q", value)
 	}
-	return at, nil
+	return time.Parse(time.RFC3339, value)
 }
 
 // checkExpiry rejects a bundle whose signed expires_at is malformed or has
