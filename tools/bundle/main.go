@@ -9,9 +9,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -177,6 +179,9 @@ func buildSignedManifest(opts signOptions) (bundleManifest, error) {
 	files, err := rpfile.FindRulepacks(opts.Target)
 	if err != nil {
 		return bundleManifest{}, err
+	}
+	if len(files) == 0 {
+		return bundleManifest{}, fmt.Errorf("no rulepacks found under %s: refusing to sign an empty bundle", opts.Target)
 	}
 	sort.Strings(files)
 
@@ -394,6 +399,28 @@ func verifyBundle(manifestPath, pubKeyPath string) error {
 	if !ecdsa.VerifyASN1(pub, digest[:], sig) {
 		return fmt.Errorf("ECDSA P-256 signature verification failed")
 	}
+	return checkEmbeddedPublicKey(m.PublicKey, pub)
+}
+
+// checkEmbeddedPublicKey rejects a manifest that advertises a different key
+// from the one that verified it. The signature covers public_key_pem, but that
+// alone does not prove the advertised key is the signing key. A manifest
+// without an embedded key has nothing to compare.
+func checkEmbeddedPublicKey(embedded string, pub *ecdsa.PublicKey) error {
+	if embedded == "" {
+		return nil
+	}
+	block, _ := pem.Decode([]byte(embedded))
+	if block == nil {
+		return fmt.Errorf("manifest public_key_pem is not valid PEM")
+	}
+	manifestPub, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return fmt.Errorf("parse manifest public_key_pem: %w", err)
+	}
+	if !pub.Equal(manifestPub) {
+		return fmt.Errorf("manifest public_key_pem does not match the verification key")
+	}
 	return nil
 }
 
@@ -509,17 +536,22 @@ func resolveContained(root, entry string) (string, error) {
 	if err := ensureInside(absRoot, absJoined, entry); err != nil {
 		return "", err
 	}
-	if resolved, err := filepath.EvalSymlinks(absJoined); err == nil {
-		rootResolved, rootErr := filepath.EvalSymlinks(absRoot)
-		if rootErr != nil {
-			rootResolved = absRoot
-		}
-		if err := ensureInside(rootResolved, resolved, entry); err != nil {
-			return "", err
-		}
-		return resolved, nil
+	resolved, err := filepath.EvalSymlinks(absJoined)
+	if errors.Is(err, fs.ErrNotExist) {
+		return absJoined, nil
 	}
-	return absJoined, nil
+	if err != nil {
+		// Containment cannot be proven for a path that cannot be resolved.
+		return "", fmt.Errorf("entry %s: resolve symlinks: %w", entry, err)
+	}
+	rootResolved, err := filepath.EvalSymlinks(absRoot)
+	if err != nil {
+		return "", fmt.Errorf("resolve bundle root: %w", err)
+	}
+	if err := ensureInside(rootResolved, resolved, entry); err != nil {
+		return "", err
+	}
+	return resolved, nil
 }
 
 func ensureInside(root, candidate, entry string) error {
