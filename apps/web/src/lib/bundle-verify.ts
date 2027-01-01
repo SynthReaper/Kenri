@@ -155,6 +155,15 @@ export function configuredPublisherTrust(
   return pem ? pem : undefined;
 }
 
+/**
+ * Whether either trust setting is present, so the UI can enable bundle
+ * import. Pinned keys alone are enough; malformed JSON still counts as
+ * configured so the import fails loudly instead of looking disabled.
+ */
+export function isPublisherTrustConfigured(pinnedKeysJson?: string, singlePublicKeyPem?: string): boolean {
+  return Boolean(pinnedKeysJson?.trim() || singlePublicKeyPem?.trim());
+}
+
 export function parsePinnedPublisherKeys(raw: string): PinnedPublisherKey[] {
   let data: unknown;
   try {
@@ -185,11 +194,26 @@ export function parsePinnedPublisherKeys(raw: string): PinnedPublisherKey[] {
   });
 }
 
-const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const RFC3339 =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/;
 
-/** Parse a strict RFC 3339 timestamp to epoch ms, or null. */
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * Parse a strict RFC 3339 timestamp to epoch ms, or null. Shape alone is not
+ * enough: Date.parse silently rolls 2027-02-30 into March and 24:00 into the
+ * next day, so calendar, clock and offset ranges are checked first.
+ */
 export function parseRfc3339(value: string): number | null {
-  if (!RFC3339.test(value)) return null;
+  const m = RFC3339.exec(value);
+  if (!m) return null;
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+  if (month < 1 || month > 12) return null;
+  if (day < 1 || day > daysInMonth(year, month)) return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  if (m[7] !== undefined && (Number(m[7]) > 23 || Number(m[8]) > 59)) return null;
   const ms = Date.parse(value);
   return Number.isNaN(ms) ? null : ms;
 }

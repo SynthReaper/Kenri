@@ -69,6 +69,44 @@ func TestNormalizeExpiryAcceptsInstantAndDuration(t *testing.T) {
 	}
 }
 
+func TestExpiryRejectsOutOfRangeOffsetsAndClockValues(t *testing.T) {
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	bad := []string{
+		"2027-02-28T00:00:00+24:00",
+		"2027-02-28T00:00:00+00:60",
+		"2027-02-28T00:00:00-99:00",
+		"2027-02-30T00:00:00Z",
+		"2027-02-28T24:00:00Z",
+		"2027-02-28T23:60:00Z",
+		"2027-02-28T23:59:60Z",
+		"2027-13-01T00:00:00Z",
+	}
+	for _, value := range bad {
+		if _, err := normalizeExpiry(value, now); err == nil {
+			t.Errorf("normalizeExpiry accepted %q", value)
+		}
+		if err := checkExpiry(value, now); err == nil || !strings.Contains(err.Error(), "RFC 3339") {
+			t.Errorf("checkExpiry(%q) = %v", value, err)
+		}
+	}
+	for value, want := range map[string]string{
+		"2027-02-28T23:59:59+23:59":      "2027-02-28T00:00:59Z",
+		"2027-02-28T00:00:00-05:30":      "2027-02-28T05:30:00Z",
+		"2028-02-29T12:00:00.123456789Z": "2028-02-29T12:00:00Z",
+	} {
+		got, err := normalizeExpiry(value, now)
+		if err != nil || got != want {
+			t.Errorf("normalizeExpiry(%q) = %q, %v; want %q", value, got, err, want)
+		}
+		if err := checkExpiry(value, now); err != nil {
+			t.Errorf("checkExpiry(%q) = %v", value, err)
+		}
+	}
+	if got, err := normalizeExpiry("48h", now); err != nil || got != "2027-01-03T00:00:00Z" {
+		t.Errorf("duration expiry = %q, %v", got, err)
+	}
+}
+
 func TestSignedBundleRecordsAndBindsExpiry(t *testing.T) {
 	manifestPath, key := signedTestBundle(t, "publisher-2027", "2160h")
 	raw, err := os.ReadFile(manifestPath)

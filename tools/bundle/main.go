@@ -17,6 +17,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -227,7 +228,7 @@ func normalizeExpiry(value string, now time.Time) (string, error) {
 	var at time.Time
 	if d, err := time.ParseDuration(value); err == nil {
 		at = now.Add(d)
-	} else if parsed, err := time.Parse(time.RFC3339, value); err == nil {
+	} else if parsed, err := parseRFC3339Strict(value); err == nil {
 		at = parsed
 	} else {
 		return "", fmt.Errorf("expires: %q is neither an RFC 3339 time nor a duration", value)
@@ -239,13 +240,33 @@ func normalizeExpiry(value string, now time.Time) (string, error) {
 	return at.Format(time.RFC3339), nil
 }
 
+// rfc3339Offset captures a numeric zone offset at the end of an RFC 3339 time.
+var rfc3339Offset = regexp.MustCompile(`[+-](\d{2}):(\d{2})$`)
+
+// parseRFC3339Strict parses an RFC 3339 time, rejecting zone offsets that
+// time.Parse accepts but RFC 3339 does not (hours above 23, minutes above
+// 59, such as +24:00 or +00:60). time.Parse already rejects out-of-range
+// calendar days and clock fields.
+func parseRFC3339Strict(value string) (time.Time, error) {
+	at, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if m := rfc3339Offset.FindStringSubmatch(value); m != nil {
+		if m[1] > "23" || m[2] > "59" {
+			return time.Time{}, fmt.Errorf("time zone offset out of range in %q", value)
+		}
+	}
+	return at, nil
+}
+
 // checkExpiry rejects a bundle whose signed expires_at is malformed or has
 // passed. A bundle without expires_at never expires (older bundles).
 func checkExpiry(expiresAt string, now time.Time) error {
 	if expiresAt == "" {
 		return nil
 	}
-	at, err := time.Parse(time.RFC3339, expiresAt)
+	at, err := parseRFC3339Strict(expiresAt)
 	if err != nil {
 		return fmt.Errorf("bundle expires_at %q is not an RFC 3339 time", expiresAt)
 	}

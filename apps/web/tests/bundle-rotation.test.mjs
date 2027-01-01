@@ -9,6 +9,8 @@ import {
   bundleExpiryError,
   canonicalSignedPayload,
   configuredPublisherTrust,
+  isPublisherTrustConfigured,
+  parseRfc3339,
   parsePinnedPublisherKeys,
   verifyBundle,
   verifyConfiguredBundle,
@@ -77,10 +79,28 @@ test("unexpired bundle verifies; expired, malformed and extended expiries are re
   assert.equal(strippedResult.ok, false);
   assert.match(strippedResult.errors.join("\n"), /signature verification failed/);
 
-  for (const bad of ["2027-02-01", "2027-02-01 00:00:00Z", "tomorrow", "2027-13-01T00:00:00Z"]) {
+  for (const bad of [
+    "2027-02-01",
+    "2027-02-01 00:00:00Z",
+    "tomorrow",
+    "2027-13-01T00:00:00Z",
+    // Date.parse would silently roll these into a different instant.
+    "2027-02-30T00:00:00Z",
+    "2027-02-29T00:00:00Z",
+    "2027-04-31T00:00:00Z",
+    "2027-02-28T24:00:00Z",
+    "2027-02-28T23:60:00Z",
+    "2027-02-28T23:59:60Z",
+    "2027-02-28T00:00:00+24:00",
+    "2027-02-28T00:00:00+00:60",
+  ]) {
     assert.match(bundleExpiryError(bad, NOW) ?? "", /not an RFC 3339 time/, bad);
   }
   assert.equal(bundleExpiryError(undefined, NOW), null);
+  // Valid leap day, offsets at their maximum, and fractional seconds still parse.
+  assert.equal(parseRfc3339("2028-02-29T00:00:00Z"), Date.UTC(2028, 1, 29));
+  assert.equal(parseRfc3339("2027-02-28T23:59:59+23:59"), Date.UTC(2027, 1, 28, 0, 0, 59));
+  assert.equal(parseRfc3339("2027-02-28T00:00:00.250-05:30"), Date.UTC(2027, 1, 28, 5, 30, 0, 250));
   assert.equal(bundleExpiryError("2027-01-15T05:30:01+05:30", NOW), null);
   assert.match(bundleExpiryError("2027-01-15T05:30:00+05:30", NOW) ?? "", /expired/);
 });
@@ -166,6 +186,8 @@ test("parsePinnedPublisherKeys validates deployment config and fails closed", ()
     [JSON.stringify([{ kid: "a", publicKeyPem: "abc" }]), /needs a PEM/],
     [JSON.stringify([{ kid: "a", publicKeyPem }, { kid: "a", publicKeyPem }]), /listed twice/],
     [JSON.stringify([{ kid: "a", publicKeyPem, retiresAt: "2027-02-01" }]), /invalid retiresAt/],
+    [JSON.stringify([{ kid: "a", publicKeyPem, retiresAt: "2027-02-30T00:00:00Z" }]), /invalid retiresAt/],
+    [JSON.stringify([{ kid: "a", publicKeyPem, retiresAt: "2027-02-28T24:00:00Z" }]), /invalid retiresAt/],
   ];
   for (const [raw, pattern] of cases) {
     assert.throws(() => parsePinnedPublisherKeys(raw), pattern, raw);
@@ -176,6 +198,13 @@ test("parsePinnedPublisherKeys validates deployment config and fails closed", ()
   assert.equal(configuredPublisherTrust("", ` ${publicKeyPem} `), publicKeyPem.trim());
   assert.equal(configuredPublisherTrust(undefined, undefined), undefined);
   assert.throws(() => configuredPublisherTrust("[", publicKeyPem), /JSON array/);
+
+  // The import UI is enabled by pinned keys alone, not only the single PEM.
+  assert.equal(isPublisherTrustConfigured(json, undefined), true);
+  assert.equal(isPublisherTrustConfigured(undefined, publicKeyPem), true);
+  assert.equal(isPublisherTrustConfigured("[", undefined), true, "malformed pins must fail on import, not hide it");
+  assert.equal(isPublisherTrustConfigured(" ", ""), false);
+  assert.equal(isPublisherTrustConfigured(undefined, undefined), false);
 });
 
 test("regional bundle import honours pinned keys and expiry", async () => {
