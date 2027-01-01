@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -361,8 +362,14 @@ func readTemplateFile(safePath string) (FormTemplate, error) {
 	}
 
 	var tpl FormTemplate
-	if err := json.Unmarshal(raw, &tpl); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(&tpl); err != nil {
 		return FormTemplate{}, fmt.Errorf("invalid template json: %w", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return FormTemplate{}, errors.New("invalid template json: unexpected data after object")
 	}
 	if tpl.Fields == nil {
 		return FormTemplate{}, errors.New("template missing fields")

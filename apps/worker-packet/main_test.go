@@ -623,11 +623,15 @@ func TestBuildTemplateIndexSymlinkJail(t *testing.T) {
 
 func TestBuildTemplateIndexRejectsMalformedTemplates(t *testing.T) {
 	cases := map[string]string{
-		"missing scheme_id": `{"version":"1.0.0","fields":{"a":{"from":"a"}}}`,
-		"blank scheme_id":   `{"scheme_id":"  ","version":"1.0.0","fields":{"a":{"from":"a"}}}`,
-		"missing version":   `{"scheme_id":"s1","fields":{"a":{"from":"a"}}}`,
-		"empty field from":  `{"scheme_id":"s1","version":"1.0.0","fields":{"a":{"from":""}}}`,
-		"missing fields":    `{"scheme_id":"s1","version":"1.0.0"}`,
+		"missing scheme_id":     `{"version":"1.0.0","fields":{"a":{"from":"a"}}}`,
+		"blank scheme_id":       `{"scheme_id":"  ","version":"1.0.0","fields":{"a":{"from":"a"}}}`,
+		"missing version":       `{"scheme_id":"s1","fields":{"a":{"from":"a"}}}`,
+		"empty field from":      `{"scheme_id":"s1","version":"1.0.0","fields":{"a":{"from":""}}}`,
+		"missing fields":        `{"scheme_id":"s1","version":"1.0.0"}`,
+		"unknown top-level key": `{"scheme_id":"s1","version":"1.0.0","fields":{"a":{"from":"a"}},"extra":true}`,
+		"unknown field key":     `{"scheme_id":"s1","version":"1.0.0","fields":{"a":{"from":"a","requried":true}}}`,
+		"trailing object":       `{"scheme_id":"s1","version":"1.0.0","fields":{"a":{"from":"a"}}}{}`,
+		"trailing garbage":      `{"scheme_id":"s1","version":"1.0.0","fields":{"a":{"from":"a"}}} nope`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
