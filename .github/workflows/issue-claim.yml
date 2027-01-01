@@ -129,6 +129,16 @@ jobs:
               try {
                 await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name: 'status/stale' });
               } catch { /* Label may not be present. */ }
+              // Remove auto-applied program/difficulty labels when releasing a claim
+              const managedOnIssue = ['wocs', 'level 1', 'level 2', 'level 3', 'SWoC27', 'easy', 'medium', 'hard'];
+              const currentLabels = (context.payload.issue.labels || []).map(l => (typeof l === 'string' ? l : l.name));
+              for (const lbl of managedOnIssue) {
+                if (currentLabels.includes(lbl)) {
+                  try {
+                    await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name: lbl });
+                  } catch { /* Ignore already removed label. */ }
+                }
+              }
               await github.rest.issues.createComment({
                 owner,
                 repo,
@@ -161,6 +171,13 @@ jobs:
               await replyOncePerHour(
                 `triage-${issueNumber}`,
                 `@${actor} This issue is waiting for maintainer triage/labels and cannot be claimed yet.`
+              );
+              return;
+            }
+            if (!issueLabels.some(l => l.startsWith('difficulty/'))) {
+              await replyOncePerHour(
+                `difficulty-${issueNumber}`,
+                `@${actor} This issue is missing a \`difficulty/*\` label and needs maintainer triage before it can be claimed.`
               );
               return;
             }

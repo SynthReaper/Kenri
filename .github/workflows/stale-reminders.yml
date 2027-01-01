@@ -43,10 +43,12 @@ jobs:
 
             function parseLinkedIssues(text) {
               if (!text) return [];
+              const withoutFences = text.replace(/```[\s\S]*?```/g, " ");
+              const visibleBody = withoutFences.replace(/<!--[\s\S]*?(?:-->|$)/g, " ");
               const re = /\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\s+#(\d+)\b/gi;
               const nums = new Set();
               let m;
-              while ((m = re.exec(text)) !== null) {
+              while ((m = re.exec(visibleBody)) !== null) {
                 nums.add(Number(m[1]));
               }
               return [...nums];
@@ -95,7 +97,7 @@ jobs:
                   owner,
                   repo,
                   issue_number: issueNumber,
-                  body: `@${authorLogin} was unassigned because ${reason}. This issue is open again — comment \`/claim\` to pick it up.`,
+                  body: `@${authorLogin} was unassigned because ${reason}. This issue is open again — comment \`/claim-wocs\` or \`/claim-swoc27\` to pick it up.`,
                 });
                 return true;
               } catch (err) {
@@ -176,7 +178,7 @@ jobs:
                     owner,
                     repo,
                     issue_number: issue.number,
-                    body: `${assignees.map((a) => `@${a}`).join(" ")} — unassigned after ${idleDays} days without an open linked PR or update so another contributor can pick this up. Comment \`/claim\` if you resume work.`,
+                    body: `${assignees.map((a) => `@${a}`).join(" ")} — unassigned after ${idleDays} days without an open linked PR or update so another contributor can pick this up. Comment \`/claim-wocs\` or \`/claim-swoc27\` if you resume work.`,
                   });
                 }
                 issueRows.push({

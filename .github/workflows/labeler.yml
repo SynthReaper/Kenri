@@ -192,11 +192,18 @@ jobs:
             } else if (issueNumbers.length === 0 && pr.user.type !== 'Bot') {
               let isMaintainerOrCoi = false;
               try {
-                const { data: perm } = await github.rest.repos.getCollaboratorPermissionLevel({
-                  owner, repo, username: author,
-                });
-                if (['admin', 'maintain', 'write'].includes(perm.permission)) isMaintainerOrCoi = true;
+                const coiRaw = fs.readFileSync('.github/coi.json', 'utf8');
+                const coiHandles = JSON.parse(coiRaw).handles.map((h) => h.toLowerCase());
+                if (coiHandles.includes(author.toLowerCase())) isMaintainerOrCoi = true;
               } catch {}
+              if (!isMaintainerOrCoi) {
+                try {
+                  const { data: perm } = await github.rest.repos.getCollaboratorPermissionLevel({
+                    owner, repo, username: author,
+                  });
+                  if (['admin', 'maintain', 'write'].includes(perm.permission)) isMaintainerOrCoi = true;
+                } catch {}
+              }
               if (!isMaintainerOrCoi) {
                 const comments = await github.paginate(github.rest.issues.listComments, {
                   owner, repo, issue_number: prNumber, per_page: 100,
@@ -228,7 +235,7 @@ jobs:
             if (existing.has('ai-assisted') && !desired.has('ai-assisted')) {
               toRemove.push('ai-assisted');
             }
-            if (checkedLinkedIssue || issueNumbers.length === 0 || issueNumbers.length > 1) {
+            if (checkedLinkedIssue || issueNumbers.length !== 1 || !desired.size) {
               for (const name of existing) {
                 if (MANAGED_WOCS.has(name) && !desired.has(name)) {
                   toRemove.push(name);

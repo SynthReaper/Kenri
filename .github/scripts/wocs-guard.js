@@ -10,6 +10,11 @@ const LEVEL_BY_DIFFICULTY = {
   'difficulty/intermediate': 'level 2',
   'difficulty/advanced': 'level 3',
 };
+const SWOC_BY_DIFFICULTY = {
+  'difficulty/beginner': 'easy',
+  'difficulty/intermediate': 'medium',
+  'difficulty/advanced': 'hard',
+};
 
 module.exports = async ({ github, context, core, prNumber, coiPath }) => {
   const { owner, repo } = context.repo;
@@ -65,9 +70,15 @@ module.exports = async ({ github, context, core, prNumber, coiPath }) => {
   }
   const prLabels = (pr.labels || []).map((label) => label.name);
   const levels = prLabels.filter((label) => /^(beginner|intermediate|advanced|level[\s_-]*[123])$/i.test(label));
-  const scoringLabels = prLabels.some((label) => /^wocs$/i.test(label)) || levels.length > 0;
-  if (scoringLabels && (!prLabels.includes('wocs') || levels.length !== 1 || !Object.values(LEVEL_BY_DIFFICULTY).includes(levels[0]))) {
+  const swocDiffs = prLabels.filter((label) => /^(easy|medium|hard)$/i.test(label));
+  const hasWocs = prLabels.some((label) => /^wocs$/i.test(label)) || levels.length > 0;
+  const hasSwoc = prLabels.some((label) => /^swoc27$/i.test(label)) || swocDiffs.length > 0;
+  const scoringLabels = hasWocs || hasSwoc;
+  if (hasWocs && (!prLabels.includes('wocs') || levels.length !== 1 || !Object.values(LEVEL_BY_DIFFICULTY).includes(levels[0]))) {
     failures.push('For WOCS scoring, apply wocs and exactly one of level 1, level 2 or level 3 to the PR.');
+  }
+  if (hasSwoc && (!prLabels.includes('SWoC27') || swocDiffs.length !== 1 || !Object.values(SWOC_BY_DIFFICULTY).includes(swocDiffs[0]))) {
+    failures.push('For SWoC27 scoring, apply SWoC27 and exactly one of easy, medium or hard to the PR.');
   }
   if (scoringLabels && issueNumbers.length !== 1) {
     failures.push('A scored PR must close exactly one assigned issue.');
@@ -91,9 +102,17 @@ module.exports = async ({ github, context, core, prNumber, coiPath }) => {
     }
     const difficulty = names.find((x) => x.startsWith('difficulty/'));
     if (scoringLabels && issueNumbers.length === 1) {
-      const expected = LEVEL_BY_DIFFICULTY[difficulty];
-      if (!expected || levels[0] !== expected) {
-        failures.push(`PR level must match the linked issue's difficulty (${expected || 'unset'}).`);
+      if (hasWocs) {
+        const expected = LEVEL_BY_DIFFICULTY[difficulty];
+        if (!expected || levels[0] !== expected) {
+          failures.push(`PR level must match the linked issue's difficulty (${expected || 'unset'}).`);
+        }
+      }
+      if (hasSwoc) {
+        const expectedSwoc = SWOC_BY_DIFFICULTY[difficulty];
+        if (!expectedSwoc || swocDiffs[0] !== expectedSwoc) {
+          failures.push(`PR SWoC27 difficulty must match the linked issue's difficulty (${expectedSwoc || 'unset'}).`);
+        }
       }
       if (!issue.assignees?.some(({ login }) => login.toLowerCase() === author.toLowerCase())) {
         failures.push('The linked issue must be assigned to the scored PR author.');
