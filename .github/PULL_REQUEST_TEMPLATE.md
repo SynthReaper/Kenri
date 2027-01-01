@@ -55,4 +55,4 @@ Details (if used):
 - [ ] I am assigned to the linked issue (starred `SynthReaper/Kenri` and claimed within the 2-open-issue limit).
 - [ ] All relevant local checks pass (`node scripts/verify.mjs` / `--no-race`), and any skipped checks are noted above.
 - [ ] Diff, screenshots, and fixtures contain **no** secrets, real PII, or real citizen data.
-- [ ] *(Maintainers)* WOCS labels (`wocs` + one of `level 1` / `level 2` / `level 3`) verified before merge.
+- [ ] *(Maintainers)* Program labels (`wocs` / `SWoC27` + one of `level 1` / `level 2` / `level 3`) verified before merge.

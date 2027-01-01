@@ -13,7 +13,7 @@ Discover benefits, scholarships, healthcare, and social support worldwide. Check
 [![Code: Apache 2.0](https://img.shields.io/badge/code-Apache%202.0-145941)](LICENSE)
 [![Rulepacks: CC BY 4.0](https://img.shields.io/badge/rulepacks-CC%20BY%204.0-48635a)](LICENSE-DATA)
 
-[Live Portal](https://kenri-sr.vercel.app) · [v1.0.0 Release](https://github.com/SynthReaper/Kenri/releases/tag/v1.0.0) · [Quickstart](#run-kenri-locally) · [Architecture](#architecture) · [Security](#security--supply-chain) · [Contributing](#contributing--wocs-2026) · [Roadmap](https://github.com/users/SynthReaper/projects/1)
+[Live Portal](https://kenri-sr.vercel.app) · [v1.0.0 Release](https://github.com/SynthReaper/Kenri/releases/tag/v1.0.0) · [Quickstart](#run-kenri-locally) · [Architecture](#architecture) · [Security](#security--supply-chain) · [Contributing](#contributing-wocs--swoc-2027) · [Roadmap](https://github.com/users/SynthReaper/projects/1)
 
 </div>
 
@@ -174,18 +174,20 @@ Use opaque values for `X-Request-Id`. Never include secrets or personal data. Th
 
 ---
 
-## Contributing & WOCS 2026
+## Contributing, WOCS & SWoC 2027
 
-We welcome contributors through **Winter of Code Social (WOCS) 2026** and open source:
+We welcome contributors through **Winter of Code Social (WOCS)**, **Social Winter of Code 2027 (`SWoC27`)**, and open source:
 
 1. **Star** [`SynthReaper/Kenri`](https://github.com/SynthReaper/Kenri) first.
-2. Pick an unassigned open issue tagged `wocs` + `status/ready` (or browse [`good first issue`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)) and comment `/claim` (max **2 open assigned issues** per contributor; use `/unclaim` to release or `/status` to check your quota).
-3. Inactive assignments receive a check-in reminder at **3 days** and are unassigned after **5 days** without a linked open PR.
-4. Open a PR with `Closes #<issue>` in the description. Automated CI applies `type/*`, `area/*`, `ai-assisted`, `wocs`, and `level 1`/`2`/`3` labels and runs `verify` + `wocs-guard`.
-5. Reviewed PRs receive a **3-day** check-in nudge and close automatically after **5+ days** of no author commit or reply (measuring from the earliest unanswered review).
-6. **AI Policy:** AI-assisted contributions are allowed with disclosure and mandatory human review. You must be able to explain every line you submit.
+2. Browse open unassigned issues labeled [`wocs`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3Awocs), [`SWoC27`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3ASWoC27), or [`good first issue`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), filtering by difficulty (`difficulty/beginner`, `difficulty/intermediate`, `difficulty/advanced`) or area (`area/*`).
+3. Share a brief plan and comment `/claim` on an unassigned issue before coding (max **2 open assigned issues** per contributor; use `/unclaim` to release or `/status` to check your quota).
+4. Inactive assignments receive a check-in reminder at **3 days** and are unassigned after **5 days** without a linked open PR.
+5. Fork the repo, create a short-lived branch, run the required checks (`node scripts/verify.mjs`), and open a PR using the template with `Closes #<issue>`. Automated CI applies `type/*`, `area/*`, `ai-assisted`, `wocs`, `SWoC27`, and `level 1`/`2`/`3` labels and runs `verify` + `wocs-guard`.
+6. Reviewed PRs receive a **3-day** check-in nudge and close automatically after **5+ days** of no author commit or reply (measuring from the earliest unanswered review).
+7. **AI Policy:** AI-assisted contributions are allowed with disclosure and mandatory human review. You must be able to explain every line you submit.
+8. For security vulnerabilities, never open a public issue — see [SECURITY.md](SECURITY.md).
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md), the [Wiki](https://github.com/SynthReaper/Kenri/wiki), and [GitHub Discussions](https://github.com/SynthReaper/Kenri/discussions).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md), the [Wiki](https://github.com/SynthReaper/Kenri/wiki), and [GitHub Discussions](https://github.com/SynthReaper/Kenri/discussions).
 
 ---
 

@@ -64,7 +64,7 @@ jobs:
                 owner,
                 repo,
                 issue_number: issueNumber,
-                body: `Status for @${actor}:\n- **Issue assignee:** ${assigneeText}\n- **Repo starred (\`${owner}/${repo}\`):** ${starred ? 'Yes' : 'No'}\n- **Your open WOCS issues:** ${openIssues.length}/2`
+                body: `Status for @${actor}:\n- **Issue assignee:** ${assigneeText}\n- **Repo starred (\`${owner}/${repo}\`):** ${starred ? 'Yes' : 'No'}\n- **Your open WOCS / SWoC27 issues:** ${openIssues.length}/2`
               });
               return;
             }
@@ -94,7 +94,7 @@ jobs:
                 owner,
                 repo,
                 issue_number: issueNumber,
-                body: `@${actor} released this issue (\`kenri-unclaim\`). Your WOCS slot is now free.`
+                body: `@${actor} released this issue (\`kenri-unclaim\`). Your WOCS / SWoC27 slot is now free.`
               });
               return;
             }
@@ -129,7 +129,7 @@ jobs:
 
             // /claim or /assign
             const issueLabels = (context.payload.issue.labels || []).map(l => (typeof l === 'string' ? l : l.name));
-            if (issueLabels.includes('status/needs-triage') || (!issueLabels.includes('status/ready') && !issueLabels.includes('wocs'))) {
+            if (issueLabels.includes('status/needs-triage') || (!issueLabels.includes('status/ready') && !issueLabels.includes('wocs') && !issueLabels.includes('SWoC27'))) {
               await replyOncePerHour(
                 `triage-${issueNumber}`,
                 `@${actor} This issue is waiting for maintainer triage/labels and cannot be claimed yet.`

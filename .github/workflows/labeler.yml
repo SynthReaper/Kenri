@@ -138,8 +138,9 @@ jobs:
                     } catch {}
                   }
 
-                  if (!isMaintainerOrCoi && issueLabels.includes('wocs') && levelLabel && isAssignedToAuthor) {
-                    desired.add('wocs');
+                  if (!isMaintainerOrCoi && (issueLabels.includes('wocs') || issueLabels.includes('SWoC27')) && levelLabel && isAssignedToAuthor) {
+                    if (issueLabels.includes('wocs')) desired.add('wocs');
+                    if (issueLabels.includes('SWoC27')) desired.add('SWoC27');
                     desired.add(levelLabel);
                   } else if (!isMaintainerOrCoi && !isAssignedToAuthor) {
                     const comments = await github.paginate(github.rest.issues.listComments, {
@@ -150,7 +151,7 @@ jobs:
                         owner,
                         repo,
                         issue_number: prNumber,
-                        body: `<!-- kenri-wocs-pr-guide -->\nHi @${author}! To qualify for WOCS scoring and automated PR labels on this repo:\n1. **Star** \`${owner}/${repo}\`.\n2. Comment \`/claim\` on #${issueNumbers[0]} (contributors may hold at most **2 open assigned issues** at a time).\n3. Keep \`Closes #${issueNumbers[0]}\` in this PR description.\n\nOnce assigned, push a commit or edit this PR description to re-run automated labeling and checks.`,
+                        body: `<!-- kenri-wocs-pr-guide -->\nHi @${author}! To qualify for WOCS / SWoC 2027 scoring and automated PR labels on this repo:\n1. **Star** \`${owner}/${repo}\`.\n2. Comment \`/claim\` on #${issueNumbers[0]} (contributors may hold at most **2 open assigned issues** at a time).\n3. Keep \`Closes #${issueNumbers[0]}\` in this PR description.\n\nOnce assigned, push a commit or edit this PR description to re-run automated labeling and checks.`,
                       });
                     }
                   }
@@ -175,7 +176,7 @@ jobs:
                     owner,
                     repo,
                     issue_number: prNumber,
-                    body: `<!-- kenri-wocs-pr-guide -->\nHi @${author}! Please link the open issue this PR resolves by adding \`Closes #<issue-number>\` to the PR description.\n\nFor WOCS scoring:\n1. **Star** \`${owner}/${repo}\`.\n2. Claim an open issue by commenting \`/claim\` on it (max **2 open assigned issues** per contributor).`,
+                    body: `<!-- kenri-wocs-pr-guide -->\nHi @${author}! Please link the open issue this PR resolves by adding \`Closes #<issue-number>\` to the PR description.\n\nFor WOCS / SWoC 2027 scoring:\n1. **Star** \`${owner}/${repo}\`.\n2. Claim an open issue by commenting \`/claim\` on it (max **2 open assigned issues** per contributor).`,
                   });
                 }
               }
@@ -192,7 +193,7 @@ jobs:
             const existing = new Set(
               (pr.labels || []).map((l) => (typeof l === 'string' ? l : l.name)),
             );
-            const MANAGED_WOCS = new Set(['wocs', 'level 1', 'level 2', 'level 3']);
+            const MANAGED_WOCS = new Set(['wocs', 'SWoC27', 'level 1', 'level 2', 'level 3']);
             const toRemove = [];
             if (existing.has('ai-assisted') && !desired.has('ai-assisted')) {
               toRemove.push('ai-assisted');

@@ -11,7 +11,7 @@ Kenri welcomes contributions to the checker, engine, rulepacks, documentation an
 3. Star `SynthReaper/Kenri` and comment `/claim` on an unassigned issue to claim it automatically. Contributors may hold **at most 2 open assigned issues** at a time.
 4. For new work, use the [issue forms](https://github.com/SynthReaper/Kenri/issues/new/choose). Open a design discussion before changing the DSL, decision semantics, privacy boundaries or major workflows. See [governance](GOVERNANCE.md).
 
-WOCS contributors follow the same development process. The [program guide](docs/wocs/README.md) adds registration, assignment and scoring details.
+WOCS and **SWoC 2027 (`SWoC27`)** contributors follow the same development process. Filter open issues by [`wocs`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3Awocs), [`SWoC27`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3ASWoC27), difficulty (`difficulty/beginner`, `difficulty/intermediate`, `difficulty/advanced`), or area (`area/*`). The [program guide](docs/wocs/README.md) adds registration, assignment and scoring details.
 
 ## Set up your fork
 
