@@ -9,6 +9,22 @@ import (
 
 const maxExprDepth = 64
 
+// tokenSpanEnd extends from i over the characters that can belong to one token,
+// so a diagnostic quotes what the author wrote instead of a prefix or a single
+// character.
+func tokenSpanEnd(src string, i int) int {
+	for i < len(src) {
+		c := src[i]
+		if c == '.' || c == '_' ||
+			(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+			i++
+			continue
+		}
+		break
+	}
+	return i
+}
+
 type tokKind int
 
 const (
@@ -49,6 +65,20 @@ type exprNode struct {
 	left  *exprNode
 	right *exprNode
 	args  []*exprNode
+}
+
+// DotRuleText is the one wording of the identifier dot rule, shared by the
+// parser error and the rulepack lint so the two cannot drift apart.
+const DotRuleText = "leading, trailing or consecutive dots are not allowed"
+
+// HasMalformedIdentifierDots reports whether name has a leading, trailing or
+// consecutive dot. The expression grammar allows dotted names such as
+// household.income, but a stray dot is a typo, not an identifier: accepting
+// it turns the typo into an unknown input at evaluation time instead of a
+// syntax error at compile time. Only the dot rule is checked here; other
+// invalid characters are left to the callers that own that rule.
+func HasMalformedIdentifierDots(name string) bool {
+	return strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") || strings.Contains(name, "..")
 }
 
 func tokenize(src string) ([]token, error) {
@@ -119,7 +149,7 @@ func tokenize(src string) ([]token, error) {
 					}
 				}
 				if i < len(src) && (src[i] == '.' || unicode.IsLetter(rune(src[i])) || src[i] == '_') {
-					return nil, fmt.Errorf("malformed numeric literal near %q", src[start:i+1])
+					return nil, fmt.Errorf("malformed numeric literal near %q", src[start:tokenSpanEnd(src, i)])
 				}
 				toks = append(toks, token{kind: kind, val: src[start:i]})
 			} else if unicode.IsLetter(rune(ch)) || ch == '_' {
@@ -128,6 +158,9 @@ func tokenize(src string) ([]token, error) {
 					i++
 				}
 				word := src[start:i]
+				if HasMalformedIdentifierDots(word) {
+					return nil, fmt.Errorf("malformed identifier %q: %s", word, DotRuleText)
+				}
 				switch word {
 				case "true", "false":
 					toks = append(toks, token{kind: tokBool, val: word})
@@ -137,6 +170,9 @@ func tokenize(src string) ([]token, error) {
 					toks = append(toks, token{kind: tokIdent, val: word})
 				}
 			} else {
+				if ch == '.' {
+					return nil, fmt.Errorf("unexpected character %q in %q", ch, src[i:tokenSpanEnd(src, i)])
+				}
 				return nil, fmt.Errorf("unexpected character %q", ch)
 			}
 		}

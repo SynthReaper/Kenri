@@ -462,7 +462,9 @@ func Lint(doc *Document) []string {
 		declared[d.ID] = true
 	}
 	for _, d := range rp.Derived {
-		for _, id := range extractVarIdentifiers(d.Expr) {
+		derivedIDs, derivedDots, derivedNumbers := scanIdentifiers(d.Expr, true)
+		errs = append(errs, malformedScanErrs("derived", d.ID, derivedDots, derivedNumbers)...)
+		for _, id := range derivedIDs {
 			if id == d.ID || !declared[id] {
 				errs = append(errs, fmt.Sprintf("derived %q references unknown identifier %q", d.ID, id))
 			}
@@ -485,7 +487,9 @@ func Lint(doc *Document) []string {
 		if nonDraft && c.Source != "" && !sources[c.Source] {
 			errs = append(errs, fmt.Sprintf("non-draft criterion %q references unknown source %q", c.ID, c.Source))
 		}
-		for _, id := range extractIdentifiers(c.When) {
+		criterionIDs, criterionDots, criterionNumbers := scanIdentifiers(c.When, false)
+		errs = append(errs, malformedScanErrs("criterion", c.ID, criterionDots, criterionNumbers)...)
+		for _, id := range criterionIDs {
 			if !declared[id] {
 				errs = append(errs, fmt.Sprintf("criterion %q references unknown identifier %q", c.ID, id))
 			}
@@ -499,6 +503,10 @@ func Lint(doc *Document) []string {
 	if len(doc.Tests) == 0 {
 		errs = append(errs, "at least one test case is required")
 	}
+	// The scan above reports the malformed token in the author's terms; Compile
+	// reports the same defect in the parser's terms. Both are kept on purpose:
+	// suppressing the compile line would also risk hiding a different compile
+	// error in the same expression, and a repeated line is the cheaper failure.
 	if _, err := engine.Compile(&doc.Rulepack); err != nil {
 		errs = append(errs, fmt.Sprintf("compile: %v", err))
 	}
@@ -647,15 +655,31 @@ func intervalsOverlap(a, b engine.EffectiveInterval) bool {
 }
 
 func extractIdentifiers(expr string) []string {
-	return extractIdentifiersMode(expr, false)
+	ids, _, _ := scanIdentifiers(expr, false)
+	return ids
 }
 
 func extractVarIdentifiers(expr string) []string {
-	return extractIdentifiersMode(expr, true)
+	ids, _, _ := scanIdentifiers(expr, true)
+	return ids
 }
 
-func extractIdentifiersMode(expr string, skipCalls bool) []string {
-	var out []string
+func isNameStart(ch byte) bool {
+	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_'
+}
+
+func isNameChar(ch byte) bool {
+	return isNameStart(ch) || (ch >= '0' && ch <= '9')
+}
+
+// scanIdentifiers walks an expression once and returns the identifiers it
+// names, plus the malformed tokens it finds, split by reason: a stray dot and a
+// number with name-like text attached are different defects and are reported
+// with different wording.
+// The dot rule is applied where the dot is scanned: a leading dot is caught
+// before the name after it is read, and a malformed name is caught inside the
+// same pass that reads it, so no malformed token is dropped on the way out.
+func scanIdentifiers(expr string, skipCalls bool) (ids []string, badDots []string, badNumbers []string) {
 	inQuote := byte(0)
 	for i := 0; i < len(expr); i++ {
 		ch := expr[i]
@@ -669,10 +693,64 @@ func extractIdentifiersMode(expr string, skipCalls bool) []string {
 			inQuote = ch
 			continue
 		}
-		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' {
+		if ch >= '0' && ch <= '9' {
+			// Numbers follow the engine's own boundaries: digits, an optional
+			// fraction, and nothing name-like touching them afterwards. That is
+			// what makes "1.income" a malformed token here exactly as the
+			// parser rejects it, instead of a stray dot plus a clean "income".
 			start := i
-			for i < len(expr) && ((expr[i] >= 'a' && expr[i] <= 'z') || (expr[i] >= 'A' && expr[i] <= 'Z') || (expr[i] >= '0' && expr[i] <= '9') || expr[i] == '_' || expr[i] == '.') {
+			// A number that opens with a decimal point keeps that point in the
+			// token, so the diagnostic quotes what the author wrote, and it can
+			// carry only one fractional separator, as the lexer allows.
+			leadingDot := false
+			if start > 0 && expr[start-1] == '.' && (start < 2 || !isNameChar(expr[start-2])) {
+				start--
+				leadingDot = true
+			}
+			for i < len(expr) && expr[i] >= '0' && expr[i] <= '9' {
 				i++
+			}
+			if !leadingDot && i < len(expr) && expr[i] == '.' && i+1 < len(expr) && expr[i+1] >= '0' && expr[i+1] <= '9' {
+				i++
+				for i < len(expr) && expr[i] >= '0' && expr[i] <= '9' {
+					i++
+				}
+			}
+			if i < len(expr) && (isNameChar(expr[i]) || expr[i] == '.') {
+				end := i
+				for end < len(expr) && (isNameChar(expr[end]) || expr[end] == '.') {
+					end++
+				}
+				badNumbers = append(badNumbers, expr[start:end])
+				i = end - 1
+				continue
+			}
+			i--
+			continue
+		}
+		if ch == '.' {
+			// A dot that opens a number (.5) is a decimal point. Every other
+			// dot reaching here is stray: a dot between two name characters was
+			// already consumed by the name branch, and a dot after a number by
+			// the number branch above.
+			decimalPoint := i+1 < len(expr) && expr[i+1] >= '0' && expr[i+1] <= '9' &&
+				(i == 0 || !isNameChar(expr[i-1]))
+			if !decimalPoint {
+				token, end := dotSpan(expr, i)
+				badDots = append(badDots, token)
+				i = end - 1
+			}
+			continue
+		}
+		if isNameStart(ch) {
+			start := i
+			for i < len(expr) && (isNameChar(expr[i]) || expr[i] == '.') {
+				i++
+			}
+			word := expr[start:i]
+			bad := engine.HasMalformedIdentifierDots(word)
+			if bad {
+				badDots = append(badDots, word)
 			}
 			isCall := false
 			if skipCalls {
@@ -682,13 +760,56 @@ func extractIdentifiersMode(expr string, skipCalls bool) []string {
 				}
 				isCall = j < len(expr) && expr[j] == '('
 			}
-			if !isCall {
-				out = append(out, expr[start:i])
+			if !isCall && !bad {
+				ids = append(ids, word)
 			}
 			i--
 		}
 	}
+	return ids, badDots, badNumbers
+}
+
+// malformedIdentifierMsg is the single wording used by every lint path, so the
+// engine and the lint scan cannot drift apart.
+// malformedScanErrs turns one expression's scan result into diagnostics: the
+// dot rule and the numeric-literal rule keep separate wording, and each
+// distinct token is reported once per expression.
+func malformedScanErrs(owner, id string, badDots, badNumbers []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, token := range badDots {
+		if seen["dot:"+token] {
+			continue
+		}
+		seen["dot:"+token] = true
+		out = append(out, malformedIdentifierMsg(owner, id, token))
+	}
+	for _, token := range badNumbers {
+		if seen["num:"+token] {
+			continue
+		}
+		seen["num:"+token] = true
+		out = append(out, fmt.Sprintf("%s %q references malformed numeric literal %q", owner, id, token))
+	}
 	return out
+}
+
+func malformedIdentifierMsg(owner, id, token string) string {
+	return fmt.Sprintf("%s %q references malformed identifier %q: %s", owner, id, token, engine.DotRuleText)
+}
+
+// dotSpan widens a stray dot to the name-like text around it, so the lint
+// message shows the author the token they actually wrote, and returns where
+// that span ends so the scan can consume it in one go.
+func dotSpan(expr string, at int) (string, int) {
+	start, end := at, at+1
+	for start > 0 && (isNameChar(expr[start-1]) || expr[start-1] == '.') {
+		start--
+	}
+	for end < len(expr) && (isNameChar(expr[end]) || expr[end] == '.') {
+		end++
+	}
+	return expr[start:end], end
 }
 
 func stripComment(s string) string {
