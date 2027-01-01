@@ -50,6 +50,11 @@ jobs:
               'difficulty/intermediate': 'level 2',
               'difficulty/advanced': 'level 3',
             };
+            const SWOC_BY_DIFFICULTY = {
+              'difficulty/beginner': 'easy',
+              'difficulty/intermediate': 'medium',
+              'difficulty/advanced': 'hard',
+            };
 
             const files = await github.paginate(github.rest.pulls.listFiles, {
               owner, repo, pull_number: prNumber, per_page: 100,
@@ -117,6 +122,7 @@ jobs:
 
                   const difficulty = issueLabels.find((x) => x.startsWith('difficulty/'));
                   const levelLabel = difficulty ? LEVEL_BY_DIFFICULTY[difficulty] : undefined;
+                  const swocDiffLabel = difficulty ? SWOC_BY_DIFFICULTY[difficulty] : undefined;
                   const isAssignedToAuthor = issue.assignees?.some(
                     (a) => a.login.toLowerCase() === author.toLowerCase(),
                   );
@@ -140,7 +146,10 @@ jobs:
 
                   if (!isMaintainerOrCoi && (issueLabels.includes('wocs') || issueLabels.includes('SWoC27')) && levelLabel && isAssignedToAuthor) {
                     if (issueLabels.includes('wocs')) desired.add('wocs');
-                    if (issueLabels.includes('SWoC27')) desired.add('SWoC27');
+                    if (issueLabels.includes('SWoC27')) {
+                      desired.add('SWoC27');
+                      if (swocDiffLabel) desired.add(swocDiffLabel);
+                    }
                     desired.add(levelLabel);
                   } else if (!isMaintainerOrCoi && !isAssignedToAuthor) {
                     const comments = await github.paginate(github.rest.issues.listComments, {
@@ -193,7 +202,7 @@ jobs:
             const existing = new Set(
               (pr.labels || []).map((l) => (typeof l === 'string' ? l : l.name)),
             );
-            const MANAGED_WOCS = new Set(['wocs', 'SWoC27', 'level 1', 'level 2', 'level 3']);
+            const MANAGED_WOCS = new Set(['wocs', 'SWoC27', 'easy', 'medium', 'hard', 'level 1', 'level 2', 'level 3']);
             const toRemove = [];
             if (existing.has('ai-assisted') && !desired.has('ai-assisted')) {
               toRemove.push('ai-assisted');
