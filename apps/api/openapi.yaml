@@ -191,7 +191,8 @@ paths:
       security: []
       description: >
         Stateless evaluation without request-body logging.
-        A request body over 1 MiB returns 413 (`payload_too_large`).
+        A request body over 1 MiB returns 413 (`payload_too_large`), unless
+        invalid JSON before that limit returns 400 (`invalid_json`) first.
       requestBody:
         required: false
         content:
@@ -236,7 +237,8 @@ paths:
         A jurisdiction may restrict the search.
         Explicit rulepacks remain supported for backward compatibility.
         Results are ordered by scheme ID and version.
-        A request body over 1 MiB returns 413 (`payload_too_large`).
+        A request body over 1 MiB returns 413 (`payload_too_large`), unless
+        invalid JSON before that limit returns 400 (`invalid_json`) first.
       requestBody:
         required: false
         content:
@@ -294,7 +296,8 @@ paths:
         scheme version than the one the request named. A worker that rejects the
         request itself keeps its own status: 400 (`invalid_packet_request`) or
         413 (`payload_too_large`). This API also returns 413
-        (`payload_too_large`) itself when the request body is over 1 MiB.
+        (`payload_too_large`) itself when the request body is over 1 MiB, unless
+        invalid JSON before that limit returns 400 (`invalid_json`) first.
         Returns 504 (`packet_timeout`) on timeout.
         Redirects from the worker are not followed.
       requestBody:
