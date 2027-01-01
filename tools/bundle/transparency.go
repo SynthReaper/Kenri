@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -197,7 +198,8 @@ func VerifyInclusionProof(leaf []byte, proof InclusionProof, expectedRootHex str
 	return nil
 }
 
-// VerifyConsistencyProof checks basic structural consistency between two tree heads.
+// VerifyConsistencyProof cryptographically verifies an RFC 6962 consistency
+// proof linking FirstRoot (at FirstSize) as an append-only prefix of SecondRoot (at SecondSize).
 func VerifyConsistencyProof(proof ConsistencyProof) error {
 	if proof.FirstSize == 0 || proof.SecondSize < proof.FirstSize {
 		return errors.New("invalid consistency proof tree sizes")
@@ -222,12 +224,126 @@ func VerifyConsistencyProof(proof ConsistencyProof) error {
 	if len(proof.Hashes) == 0 {
 		return errors.New("truncated consistency proof")
 	}
-	for _, h := range proof.Hashes {
-		if _, err := decodeHashHex(h); err != nil {
+	hashes := make([][32]byte, len(proof.Hashes))
+	for i, h := range proof.Hashes {
+		decoded, err := decodeHashHex(h)
+		if err != nil {
 			return err
 		}
+		hashes[i] = decoded
+	}
+
+	fn := proof.FirstSize - 1
+	sn := proof.SecondSize - 1
+	for (fn & 1) == 1 {
+		fn >>= 1
+		sn >>= 1
+	}
+
+	var fr, sr [32]byte
+	idx := 0
+	if (proof.FirstSize & (proof.FirstSize - 1)) == 0 {
+		fr = firstRoot
+		sr = firstRoot
+	} else {
+		fr = hashes[0]
+		sr = hashes[0]
+		idx = 1
+	}
+
+	for sn > 0 {
+		if (fn&1) == 1 || fn == sn {
+			if idx >= len(hashes) {
+				return errors.New("truncated consistency proof")
+			}
+			h := hashes[idx]
+			idx++
+			fr = HashNode(h, fr)
+			sr = HashNode(h, sr)
+			for fn > 0 && (fn&1) == 0 {
+				fn >>= 1
+				sn >>= 1
+			}
+		} else {
+			if idx >= len(hashes) {
+				return errors.New("truncated consistency proof")
+			}
+			h := hashes[idx]
+			idx++
+			sr = HashNode(sr, h)
+		}
+		fn >>= 1
+		sn >>= 1
+	}
+
+	if idx != len(hashes) {
+		return errors.New("unexpected extra hashes in consistency proof")
+	}
+	if fr != firstRoot || sr != secondRoot {
+		return errors.New("consistency proof root mismatch")
 	}
 	return nil
+}
+
+func largestPowerOfTwoLessThan(n int) int {
+	k := 1
+	for k*2 < n {
+		k *= 2
+	}
+	return k
+}
+
+func subtreeHash(leaves [][]byte, start, end int) [32]byte {
+	n := end - start
+	if n == 1 {
+		return HashLeaf(leaves[start])
+	}
+	k := largestPowerOfTwoLessThan(n)
+	left := subtreeHash(leaves, start, start+k)
+	right := subtreeHash(leaves, start+k, end)
+	return HashNode(left, right)
+}
+
+func subproof(leaves [][]byte, m, start, end int, b bool) []string {
+	n := end - start
+	if m == n {
+		if b {
+			return nil
+		}
+		h := subtreeHash(leaves, start, end)
+		return []string{hex.EncodeToString(h[:])}
+	}
+	k := largestPowerOfTwoLessThan(n)
+	if m <= k {
+		leftProof := subproof(leaves, m, start, start+k, b)
+		rightHash := subtreeHash(leaves, start+k, end)
+		return append(leftProof, hex.EncodeToString(rightHash[:]))
+	}
+	rightProof := subproof(leaves, m-k, start+k, end, false)
+	leftHash := subtreeHash(leaves, start, start+k)
+	return append(rightProof, hex.EncodeToString(leftHash[:]))
+}
+
+// BuildConsistencyProof builds an RFC 6962 consistency proof showing leaves[0:firstSize]
+// is an append-only prefix of leaves.
+func BuildConsistencyProof(leaves [][]byte, firstSize uint64) (ConsistencyProof, error) {
+	n := uint64(len(leaves))
+	if n == 0 || firstSize == 0 || firstSize > n {
+		return ConsistencyProof{}, errors.New("invalid consistency proof tree sizes")
+	}
+	firstRoot := subtreeHash(leaves, 0, int(firstSize))
+	secondRoot := subtreeHash(leaves, 0, int(n))
+	var hashes []string
+	if firstSize < n {
+		hashes = subproof(leaves, int(firstSize), 0, int(n), true)
+	}
+	return ConsistencyProof{
+		FirstSize:  firstSize,
+		SecondSize: n,
+		FirstRoot:  hex.EncodeToString(firstRoot[:]),
+		SecondRoot: hex.EncodeToString(secondRoot[:]),
+		Hashes:     hashes,
+	}, nil
 }
 
 // CanonicalSTHPayload returns the sorted-key JSON payload covered by STH signatures.
@@ -388,13 +504,15 @@ func (s *LogState) CheckAndAdvance(sth SignedTreeHead) error {
 }
 
 // VerifyFederatedMirrors independently verifies all mirror STHs, detects
-// split-view conflicts for matching tree sizes, and advances state only when
-// all checks pass.
-func VerifyFederatedMirrors(sths []SignedTreeHead, trustedKeys map[string]*ecdsa.PublicKey, state *LogState) error {
+// split-view conflicts for matching tree sizes, enforces verified consistency
+// proofs when advancing across differing tree sizes, and advances state only
+// when all checks pass.
+func VerifyFederatedMirrors(sths []SignedTreeHead, trustedKeys map[string]*ecdsa.PublicKey, state *LogState, consistencyProofs ...ConsistencyProof) error {
 	if len(sths) == 0 {
 		return errors.New("at least one mirror STH is required")
 	}
 	observed := map[string]string{}
+	byLog := map[string][]SignedTreeHead{}
 	for _, sth := range sths {
 		if err := VerifySTH(sth, trustedKeys); err != nil {
 			return err
@@ -405,35 +523,85 @@ func VerifyFederatedMirrors(sths []SignedTreeHead, trustedKeys map[string]*ecdsa
 			return fmt.Errorf("split-view detected for log %q at tree size %d", sth.LogID, sth.TreeSize)
 		}
 		observed[key] = normRoot
+		sth.RootHash = normRoot
+		byLog[sth.LogID] = append(byLog[sth.LogID], sth)
 	}
+
+	proofIndex := make(map[string]bool, len(consistencyProofs))
+	for _, proof := range consistencyProofs {
+		if err := VerifyConsistencyProof(proof); err != nil {
+			return err
+		}
+		pk := fmt.Sprintf("%d:%s->%d:%s",
+			proof.FirstSize, strings.ToLower(strings.TrimSpace(proof.FirstRoot)),
+			proof.SecondSize, strings.ToLower(strings.TrimSpace(proof.SecondRoot)),
+		)
+		proofIndex[pk] = true
+	}
+
+	var staged map[string]LogStateEntry
 	if state != nil {
-		staged := make(map[string]LogStateEntry, len(state.Entries))
+		staged = make(map[string]LogStateEntry, len(state.Entries))
 		for k, v := range state.Entries {
 			staged[k] = v
 		}
-		// Validate all heads against the previously persisted state first,
-		// then stage the highest head per log without treating an older head
-		// in the same batch as a rollback.
-		for _, sth := range sths {
-			normRoot := strings.ToLower(strings.TrimSpace(sth.RootHash))
-			if prev, ok := state.Entries[sth.LogID]; ok {
-				if sth.TreeSize < prev.TreeSize {
-					return fmt.Errorf("rollback detected for log %q: got %d < highest %d", sth.LogID, sth.TreeSize, prev.TreeSize)
-				}
-				if sth.TreeSize == prev.TreeSize && normRoot != strings.ToLower(prev.RootHash) {
-					return fmt.Errorf("conflicting root hash for log %q at tree size %d", sth.LogID, sth.TreeSize)
-				}
-			}
-			cur, exists := staged[sth.LogID]
-			if !exists || sth.TreeSize > cur.TreeSize {
-				staged[sth.LogID] = LogStateEntry{
-					TreeSize:  sth.TreeSize,
-					RootHash:  normRoot,
-					Timestamp: sth.Timestamp,
-					KeyID:     sth.KeyID,
+	}
+
+	for logID, heads := range byLog {
+		if state != nil {
+			if prev, ok := state.Entries[logID]; ok {
+				prevRoot := strings.ToLower(strings.TrimSpace(prev.RootHash))
+				for _, sth := range heads {
+					if sth.TreeSize < prev.TreeSize {
+						return fmt.Errorf("rollback detected for log %q: got %d < highest %d", logID, sth.TreeSize, prev.TreeSize)
+					}
+					if sth.TreeSize == prev.TreeSize && sth.RootHash != prevRoot {
+						return fmt.Errorf("conflicting root hash for log %q at tree size %d", logID, sth.TreeSize)
+					}
+					if sth.TreeSize > prev.TreeSize {
+						pk := fmt.Sprintf("%d:%s->%d:%s", prev.TreeSize, prevRoot, sth.TreeSize, sth.RootHash)
+						if !proofIndex[pk] {
+							return fmt.Errorf("missing consistency proof for log %q from %d to %d", logID, prev.TreeSize, sth.TreeSize)
+						}
+					}
 				}
 			}
 		}
+
+		bySize := make(map[uint64]SignedTreeHead, len(heads))
+		sizes := make([]uint64, 0, len(heads))
+		for _, sth := range heads {
+			if _, exists := bySize[sth.TreeSize]; !exists {
+				sizes = append(sizes, sth.TreeSize)
+			}
+			bySize[sth.TreeSize] = sth
+		}
+		sort.Slice(sizes, func(i, j int) bool { return sizes[i] < sizes[j] })
+
+		for i := 0; i < len(sizes)-1; i++ {
+			a := bySize[sizes[i]]
+			b := bySize[sizes[i+1]]
+			pk := fmt.Sprintf("%d:%s->%d:%s", a.TreeSize, a.RootHash, b.TreeSize, b.RootHash)
+			if !proofIndex[pk] {
+				return fmt.Errorf("missing consistency proof for log %q from %d to %d", logID, a.TreeSize, b.TreeSize)
+			}
+		}
+
+		if state != nil {
+			highest := bySize[sizes[len(sizes)-1]]
+			cur, exists := staged[logID]
+			if !exists || highest.TreeSize > cur.TreeSize {
+				staged[logID] = LogStateEntry{
+					TreeSize:  highest.TreeSize,
+					RootHash:  highest.RootHash,
+					Timestamp: highest.Timestamp,
+					KeyID:     highest.KeyID,
+				}
+			}
+		}
+	}
+
+	if state != nil {
 		state.Entries = staged
 	}
 	return nil

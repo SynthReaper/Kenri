@@ -107,8 +107,34 @@ func TestSTHRollbackAndFederatedMirrors(t *testing.T) {
 		t.Fatal("state must not mutate on failed mirror verification")
 	}
 
+	// Valid differing-size mirrors without consistency proof must be rejected.
+	if err := VerifyFederatedMirrors([]SignedTreeHead{sth2, sth3}, trusted, state); err == nil {
+		t.Fatal("expected missing consistency proof rejection for differing mirror sizes")
+	}
+	if len(state.Entries) != 0 {
+		t.Fatal("state must not mutate when consistency proof is missing")
+	}
+
+	// Build consistency proof linking [a,b] -> [a,b,c].
+	leaves3 := [][]byte{[]byte("a"), []byte("b"), []byte("c")}
+	consistency2to3, err := BuildConsistencyProof(leaves3, 2)
+	if err != nil {
+		t.Fatalf("BuildConsistencyProof: %v", err)
+	}
+
+	// Tampered consistency proof in mirror verification must fail without mutating state.
+	tamperedProof := consistency2to3
+	tamperedProof.Hashes = append([]string{}, consistency2to3.Hashes...)
+	tamperedProof.Hashes[0] = "0000000000000000000000000000000000000000000000000000000000000000"
+	if err := VerifyFederatedMirrors([]SignedTreeHead{sth2, sth3}, trusted, state, tamperedProof); err == nil {
+		t.Fatal("expected tampered consistency proof rejection")
+	}
+	if len(state.Entries) != 0 {
+		t.Fatal("state must not mutate when consistency proof fails")
+	}
+
 	// Valid federated verification advances state.
-	if err := VerifyFederatedMirrors([]SignedTreeHead{sth2, sth3}, trusted, state); err != nil {
+	if err := VerifyFederatedMirrors([]SignedTreeHead{sth2, sth3}, trusted, state, consistency2to3); err != nil {
 		t.Fatalf("VerifyFederatedMirrors valid failed: %v", err)
 	}
 	// Rollback rejected.
@@ -138,5 +164,60 @@ func TestSTHRollbackAndFederatedMirrors(t *testing.T) {
 	_ = os.WriteFile(corrupt, []byte("{bad"), 0o600)
 	if _, err := LoadLogState(corrupt); err == nil {
 		t.Fatal("expected error for corrupt state file")
+	}
+}
+
+func TestRFC6962ConsistencyProofsAndTampering(t *testing.T) {
+	leaves := make([][]byte, 9)
+	for i := range leaves {
+		leaves[i] = []byte{byte('a' + i)}
+	}
+
+	for first := uint64(1); first <= uint64(len(leaves)); first++ {
+		for second := first; second <= uint64(len(leaves)); second++ {
+			proof, err := BuildConsistencyProof(leaves[:second], first)
+			if err != nil {
+				t.Fatalf("BuildConsistencyProof(%d->%d): %v", first, second, err)
+			}
+			if err := VerifyConsistencyProof(proof); err != nil {
+				t.Fatalf("VerifyConsistencyProof(%d->%d) failed: %v", first, second, err)
+			}
+		}
+	}
+
+	proof, err := BuildConsistencyProof(leaves[:7], 3)
+	if err != nil {
+		t.Fatalf("BuildConsistencyProof(3->7): %v", err)
+	}
+
+	tamperedFirstRoot := proof
+	tamperedFirstRoot.FirstRoot = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+	if err := VerifyConsistencyProof(tamperedFirstRoot); err == nil {
+		t.Fatal("expected tampered FirstRoot rejection")
+	}
+
+	tamperedSecondRoot := proof
+	tamperedSecondRoot.SecondRoot = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+	if err := VerifyConsistencyProof(tamperedSecondRoot); err == nil {
+		t.Fatal("expected tampered SecondRoot rejection")
+	}
+
+	tamperedHash := proof
+	tamperedHash.Hashes = append([]string{}, proof.Hashes...)
+	tamperedHash.Hashes[0] = "0000000000000000000000000000000000000000000000000000000000000000"
+	if err := VerifyConsistencyProof(tamperedHash); err == nil {
+		t.Fatal("expected tampered intermediate hash rejection")
+	}
+
+	truncated := proof
+	truncated.Hashes = proof.Hashes[:len(proof.Hashes)-1]
+	if err := VerifyConsistencyProof(truncated); err == nil {
+		t.Fatal("expected truncated consistency proof rejection")
+	}
+
+	extra := proof
+	extra.Hashes = append(append([]string{}, proof.Hashes...), "0000000000000000000000000000000000000000000000000000000000000000")
+	if err := VerifyConsistencyProof(extra); err == nil {
+		t.Fatal("expected extra hash rejection")
 	}
 }
