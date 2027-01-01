@@ -37,9 +37,13 @@ func Compile(rp *Rulepack) (*CompiledRulepack, error) {
 	if rp == nil {
 		return nil, errors.New("rulepack is nil")
 	}
+	digest, err := sha256HexJSON(rp)
+	if err != nil {
+		return nil, fmt.Errorf("rulepack %q: cannot marshal for digest: %w", rp.ID, err)
+	}
 	c := &CompiledRulepack{
 		rp:      rp,
-		digest:  sha256HexJSON(rp),
+		digest:  digest,
 		derived: make(map[string]*exprNode, len(rp.Derived)),
 		verify:  []VerifyItem{},
 	}

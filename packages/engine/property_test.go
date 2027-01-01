@@ -183,7 +183,10 @@ func TestDecisionDigestDomainSeparation(t *testing.T) {
 	payload := struct {
 		A string `json:"a"`
 	}{A: "hello"}
-	rawHash := sha256HexJSON(payload)
+	rawHash, err := sha256HexJSON(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
 	d1 := sha256HexDomainJSON(decisionDigestDomain, payload)
 	d2 := sha256HexDomainJSON("other:domain:v1\x00", payload)
 	if d1 == rawHash {

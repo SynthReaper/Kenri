@@ -285,10 +285,13 @@ func computeDecisionDigest(rpDigest string, in Inputs, asOf string, dec *Decisio
 	})
 }
 
-func sha256HexJSON(v any) string {
-	b, _ := json.Marshal(v)
+func sha256HexJSON(v any) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
 	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:]), nil
 }
 
 func sha256HexDomainJSON(domain string, v any) string {
