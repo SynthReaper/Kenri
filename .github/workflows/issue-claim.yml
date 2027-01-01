@@ -33,6 +33,11 @@ jobs:
             const body = (context.payload.comment.body || '').trim();
             const cmd = body.split(/\s+/)[0].toLowerCase();
 
+            const LEVEL_BY_DIFFICULTY = {
+              'difficulty/beginner': 'level 1',
+              'difficulty/intermediate': 'level 2',
+              'difficulty/advanced': 'level 3',
+            };
             const SWOC_BY_DIFFICULTY = {
               'difficulty/beginner': 'easy',
               'difficulty/intermediate': 'medium',
@@ -195,11 +200,14 @@ jobs:
               assignees: [actor]
             });
 
-            // Auto-apply the chosen program label (and SWoC27 difficulty label when applicable)
+            // Auto-apply the chosen program label and its matching difficulty label
             const labelsToAdd = [];
             if (!issueLabels.includes(program)) labelsToAdd.push(program);
-            if (program === 'SWoC27') {
-              const difficulty = issueLabels.find(x => x.startsWith('difficulty/'));
+            const difficulty = issueLabels.find(x => x.startsWith('difficulty/'));
+            if (program === 'wocs') {
+              const levelLabel = difficulty ? LEVEL_BY_DIFFICULTY[difficulty] : undefined;
+              if (levelLabel && !issueLabels.includes(levelLabel)) labelsToAdd.push(levelLabel);
+            } else if (program === 'SWoC27') {
               const swocDiff = difficulty ? SWOC_BY_DIFFICULTY[difficulty] : undefined;
               if (swocDiff && !issueLabels.includes(swocDiff)) labelsToAdd.push(swocDiff);
             }
