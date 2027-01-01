@@ -119,6 +119,22 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		return 0
 	}
 
+	if len(args) >= 1 && args[0] == "sth-gen" {
+		if err := runSTHGen(os.Stdin, stdout); err != nil {
+			fmt.Fprintf(stderr, "sth-gen failed: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	if len(args) >= 1 && args[0] == "sth-verify" {
+		if err := runSTHVerify(os.Stdin, stdout); err != nil {
+			fmt.Fprintf(stderr, "sth-verify failed: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
 	opts, err := parseSignOptions(args, getenv)
 	if err != nil {
 		fmt.Fprintf(stderr, "bundle: %v\n", err)
@@ -735,5 +751,108 @@ func ensureInside(root, candidate, entry string) error {
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
 		return fmt.Errorf("entry %s: path escapes bundle root", entry)
 	}
+	return nil
+}
+
+type sthGenRequest struct {
+	Leaves    []string `json:"leaves"`
+	LeafIndex uint64   `json:"leaf_index"`
+	LogID     string   `json:"log_id"`
+	KeyID     string   `json:"key_id"`
+	Timestamp string   `json:"timestamp"`
+}
+
+type sthGenResponse struct {
+	PublicKeyPEM        string         `json:"public_key_pem"`
+	RootHash            string         `json:"root_hash"`
+	InclusionProof      InclusionProof `json:"inclusion_proof"`
+	STH                 SignedTreeHead `json:"sth"`
+	CanonicalSTHPayload string         `json:"canonical_sth_payload"`
+}
+
+type sthVerifyRequest struct {
+	PublicKeyPEM   string         `json:"public_key_pem"`
+	Leaves         []string       `json:"leaves"`
+	Leaf           string         `json:"leaf"`
+	InclusionProof InclusionProof `json:"inclusion_proof"`
+	STH            SignedTreeHead `json:"sth"`
+}
+
+func runSTHGen(stdin io.Reader, stdout io.Writer) error {
+	var req sthGenRequest
+	if err := json.NewDecoder(stdin).Decode(&req); err != nil {
+		return err
+	}
+	leafBytes := make([][]byte, len(req.Leaves))
+	for i, s := range req.Leaves {
+		leafBytes[i] = []byte(s)
+	}
+	root, err := MerkleRoot(leafBytes)
+	if err != nil {
+		return err
+	}
+	proof, err := BuildInclusionProof(leafBytes, req.LeafIndex)
+	if err != nil {
+		return err
+	}
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+	spki, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
+	if err != nil {
+		return err
+	}
+	pubPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki}))
+
+	sth := SignedTreeHead{
+		LogID:     req.LogID,
+		TreeSize:  uint64(len(leafBytes)),
+		RootHash:  hex.EncodeToString(root[:]),
+		Timestamp: req.Timestamp,
+		KeyID:     req.KeyID,
+	}
+	if err := SignSTH(priv, &sth); err != nil {
+		return err
+	}
+	resp := sthGenResponse{
+		PublicKeyPEM:        pubPEM,
+		RootHash:            sth.RootHash,
+		InclusionProof:      proof,
+		STH:                 sth,
+		CanonicalSTHPayload: string(CanonicalSTHPayload(sth)),
+	}
+	return json.NewEncoder(stdout).Encode(resp)
+}
+
+func runSTHVerify(stdin io.Reader, stdout io.Writer) error {
+	var req sthVerifyRequest
+	if err := json.NewDecoder(stdin).Decode(&req); err != nil {
+		return err
+	}
+	pub, err := parsePublicKeyPEM([]byte(req.PublicKeyPEM))
+	if err != nil {
+		return err
+	}
+	if len(req.Leaves) > 0 {
+		leafBytes := make([][]byte, len(req.Leaves))
+		for i, s := range req.Leaves {
+			leafBytes[i] = []byte(s)
+		}
+		root, err := MerkleRoot(leafBytes)
+		if err != nil {
+			return err
+		}
+		if hex.EncodeToString(root[:]) != strings.ToLower(strings.TrimSpace(req.STH.RootHash)) {
+			return fmt.Errorf("merkle root mismatch with STH")
+		}
+	}
+	if err := VerifySTH(req.STH, map[string]*ecdsa.PublicKey{req.STH.KeyID: pub}); err != nil {
+		return err
+	}
+	if err := VerifyInclusionProof([]byte(req.Leaf), req.InclusionProof, req.STH.RootHash); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, "sth-verify: OK")
 	return nil
 }

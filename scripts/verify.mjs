@@ -63,7 +63,8 @@ try {
   run(process.execPath, ["scripts/check-doc-links.mjs"]);
   run(process.execPath, ["scripts/check-i18n.mjs"]);
   run(process.execPath, [
-    "--test", "packages/consent/consent.test.mjs", "packages/consent/sdjwt.test.mjs", "packages/packet/packet.test.mjs",
+    "--test", "packages/consent/consent.test.mjs", "packages/consent/transparency.test.mjs",
+    "packages/consent/sdjwt.test.mjs", "packages/packet/packet.test.mjs",
     "packages/sdk-ts/sdk.test.mjs", ".github/scripts/wocs-guard.test.js",
     ".github/scripts/workflows.test.js", "scripts/workspace-rpc-contract.test.mjs",
   ]);

@@ -240,3 +240,46 @@ test("verifyConfiguredBundle skips trust without configured key and verifies whe
   assert.equal(failed.status, "failed");
   assert.match(failed.errors.join("\n"), /signature verification failed/);
 });
+
+test("Go tools/bundle verify accepts a manifest signed in Node and rejects tampered ones", () => {
+  const dir = mkdtempSync(join(repoRoot, "tools", "tmp-js-signed-"));
+  try {
+    const content = sampleRulepackYaml("in.example", "0.1.0");
+    writeFileSync(join(dir, "pack.yaml"), content);
+    const entryDigest = createHash("sha256").update(content).digest("hex");
+    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
+    const bundle = {
+      entries: { "pack.yaml": entryDigest },
+      rulepacks: [{ id: "in.example", version: "0.1.0" }],
+      kid: "js-key-1",
+      public_key_pem: publicKeyPem,
+      signature_hex: "",
+    };
+    bundle.signature_hex = sign("sha256", Buffer.from(canonicalSignedPayload(bundle)), {
+      key: privateKey,
+      dsaEncoding: "der",
+    }).toString("hex");
+
+    const manifestPath = join(dir, "manifest.json");
+    const pubPath = join(dir, "pub.pem");
+    writeFileSync(manifestPath, JSON.stringify(bundle));
+    writeFileSync(pubPath, publicKeyPem);
+
+    const ok = spawnSync("go", ["run", "./bundle", "verify", manifestPath, `js-key-1=${pubPath}`], {
+      cwd: join(repoRoot, "tools"),
+      encoding: "utf8",
+      env: process.env,
+    });
+    assert.equal(ok.status, 0, ok.stderr || ok.stdout);
+
+    const badPin = spawnSync("go", ["run", "./bundle", "verify", manifestPath, `wrong-kid=${pubPath}`], {
+      cwd: join(repoRoot, "tools"),
+      encoding: "utf8",
+      env: process.env,
+    });
+    assert.notEqual(badPin.status, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
