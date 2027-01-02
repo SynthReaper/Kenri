@@ -66,3 +66,20 @@ test('pull_request workflows declare concurrency groups', () => {
     }
   }
 });
+
+test('workspace database workflow validates new security-definer search paths', () => {
+  const workflow = workflows.find((entry) => entry.name === 'workspace-db.yml');
+  assert.ok(workflow);
+  assert.match(workflow.source, /SECURITY DEFINER function beginning at line/);
+  assert.match(workflow.source, /SET search_path =/);
+  assert.match(workflow.source, /security\[\[:space:\]\]\+definer/);
+  assert.match(workflow.source, /prefix.*-gt 20261225/);
+});
+
+test('workspace database workflow runs each SQL contract suite once and checks RPC exposure', () => {
+  const workflow = workflows.find((entry) => entry.name === 'workspace-db.yml');
+  assert.ok(workflow);
+  assert.equal((workflow.source.match(/psql .*supabase\/tests\/workspace\.sql/g) ?? []).length, 1);
+  assert.match(workflow.source, /node --test scripts\/workspace-rpc-contract\.test\.mjs/);
+  assert.match(workflow.source, /paths: \["supabase\/\*\*", "\.github\/workflows\/workspace-db\.yml"\]/);
+});

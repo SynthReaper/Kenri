@@ -44,6 +44,40 @@ jobs:
                 echo "::error file=$file::Bare auth.uid() detected; wrap as (select auth.uid()) per AGENTS.md"
                 exit 1
               fi
+              if ! awk '
+                function finish_function() {
+                  if (header ~ /security[[:space:]]+definer/ &&
+                      header !~ ("set[[:space:]]+search_path[[:space:]]*=[[:space:]]*" empty_quote "([[:space:]]|$)")) {
+                    printf "SECURITY DEFINER function beginning at line %d lacks SET search_path = %s\n", function_line, empty_quote
+                    failed = 1
+                  }
+                }
+                BEGIN { empty_quote = sprintf("%c%c", 39, 39) }
+                {
+                  line = tolower($0)
+                  if (line ~ /^[[:space:]]*create[[:space:]]+(or[[:space:]]+replace[[:space:]]+)?(function|procedure)([[:space:]]|$)/) {
+                    if (in_function) finish_function()
+                    in_function = 1
+                    function_line = NR
+                    header = ""
+                  }
+                  if (in_function) {
+                    sub(/--.*/, "", line)
+                    header = header " " line
+                    if (line ~ /as[[:space:]]+\$/) {
+                      finish_function()
+                      in_function = 0
+                    }
+                  }
+                }
+                END {
+                  if (in_function) finish_function()
+                  exit failed
+                }
+              ' "$file"; then
+                echo "::error file=$file::Every SECURITY DEFINER function must set search_path to the empty string per AGENTS.md"
+                exit 1
+              fi
             fi
           done
       - run: |
@@ -52,8 +86,9 @@ jobs:
             psql -X --single-transaction -v ON_ERROR_STOP=1 -f "$file"
           done
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/workspace.sql
-          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/workspace.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/directory-search.sql
+      - name: Check workspace RPC contract
+        run: node --test scripts/workspace-rpc-contract.test.mjs
       - name: Workspace legacy-data migration upgrade
         run: |
           psql -X -v ON_ERROR_STOP=1 -d postgres -c "create database kenri_upgrade"
