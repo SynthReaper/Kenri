@@ -147,6 +147,7 @@ const STUDENT_INPUT_IDS = [
   "is_student",
   "currently_enrolled",
 ] as const;
+export const SENIOR_INPUT_IDS = ["senior", "is_senior", "over_65"] as const;
 
 const OUTCOMES = new Set(["eligible", "ineligible", "needs_info", "not_in_force"]);
 const REVIEW_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -277,6 +278,10 @@ export function profileToSharedAnswers(
   if (profile.student === "yes" || profile.student === "no") {
     const enrolled = profile.student === "yes";
     for (const id of STUDENT_INPUT_IDS) answers[id] = enrolled;
+  }
+  if (profile.senior === "yes" || profile.senior === "no") {
+    const senior = profile.senior === "yes";
+    for (const id of SENIOR_INPUT_IDS) answers[id] = senior;
   }
   return answers;
 }
@@ -626,6 +631,16 @@ function resolveBandDecision(
   return uncertainIncomeDecision(program, asOf, lowDecision);
 }
 
+/** True when the rulepack works out a senior value itself, for example from age. */
+function derivesSenior(rulepack: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(rulepack.derived) &&
+    rulepack.derived.some(
+      (item) => isRecord(item) && (SENIOR_INPUT_IDS as readonly unknown[]).includes(item.id),
+    )
+  );
+}
+
 export function screenProgramsLocally(
   programs: readonly ScreenableProgram[],
   profile: LifeEventProfile,
@@ -662,15 +677,21 @@ export function screenProgramsLocally(
   }
 
   const screenBatch = (
-    batch: readonly ScreenableProgram[],
+    candidates: readonly ScreenableProgram[],
     answers: Record<string, boolean | number>,
-  ): Map<ScreenableProgram, WasmDecision> =>
-    batch.length === 0
+  ): Map<ScreenableProgram, WasmDecision> => {
+    // In a batch, the senior answer would replace a derived value with the same ID,
+    // so those programs are left for per-program evaluation.
+    const batch = candidates.filter(
+      (program) => !(profile.senior && derivesSenior(program.rulepack)),
+    );
+    return batch.length === 0
       ? new Map()
       : decisionsByProgram(
           batch,
           screen(batch.map((program) => program.rulepack), "", answers, asOf),
         );
+  };
 
   const decisions = screenBatch(withoutIncome, shared);
   if (exactIncome !== undefined) {

@@ -1,4 +1,4 @@
-import type { LifeEventProfile } from "./life-event-screener";
+import { SENIOR_INPUT_IDS, type LifeEventProfile } from "./life-event-screener.ts";
 
 export const PREFILL_STORAGE_KEY = "kenri:screener_prefill";
 
@@ -117,7 +117,7 @@ export function clearScreenerPrefill(storage?: Storage): void {
 const AGE_IDS = new Set(["age", "applicant_age"]);
 const INCOME_IDS = new Set(["income", "annual_income", "household_income"]);
 const STUDENT_IDS = new Set(["student", "is_student"]);
-const SENIOR_IDS = new Set(["senior", "is_senior", "over_65"]);
+const SENIOR_IDS = new Set<string>(SENIOR_INPUT_IDS);
 
 export function matchPrefillToInputs(
   prefill: ScreenerPrefill,
