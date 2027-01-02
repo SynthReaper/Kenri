@@ -28,6 +28,17 @@ test('actions are pinned to full commit SHAs', () => {
   }
 });
 
+test('checkouts do not persist the token in the local git config', () => {
+  for (const { name, source } of workflows) {
+    for (const job of jobsOf(source)) {
+      for (const step of job.split(/^(?=      - )/m)) {
+        if (!/uses:\s*["']?actions\/checkout@/.test(step)) continue;
+        assert.match(step, /^          persist-credentials: false$/m, `${name}: job ${job.split(':')[0].trim()} checkout must set persist-credentials: false`);
+      }
+    }
+  }
+});
+
 test('permissions are empty at the top level and declared on every job', () => {
   for (const { name, source } of workflows) {
     assert.match(source, /^permissions: \{\}$/m, `${name}: top-level permissions must be {}`);
