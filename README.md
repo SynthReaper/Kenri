@@ -95,8 +95,18 @@ flowchart LR
 - **Local Go WASM Engine (`packages/engine`):** Kleene `K3` evaluation, exact `Decimal` arithmetic, household aggregates (`count`, `sum`, `any`, `all`), `kenriSimulate` date-transition simulation, OpenFisca payload adapter, counterfactual hints, and JSON conformance parity (`spec/conformance/`).
 - **Citizen Portal (`apps/web`):** Dynamic Supabase catalog with cursor search, life-event multi-scheme screener, What-If sensitivity explorer, cliff-effect curve, printable next-steps packets, multi-`VALARM` `.ics` deadline reminders, and 7-locale i18n (`en`, `hi`, `bn`, `ta`, `es`, `ar`, `ur`) with RTL support.
 - **Privacy & Trust Layer (`packages/consent`, `packages/packet`):** Encrypted IndexedDB vault (`VaultPanel`, PBKDF2-HMAC-SHA256 + WebAuthn PRF), answer-free ECDSA P-256 receipts, local QR export/scanning & `#receipt=` URL-fragment handoff, ECDH P-256 encrypted caseworker sharing, and signed regional bundles for air-gapped field workers.
-- **Multi-Role Workspace (`/workspace`):** GitHub auth with PostgreSQL RLS across `user`, `contributor`, `moderator`, `reviewer`, and `admin` roles; visual rule builder with money/date inputs and proposal hydration; bulk CSV/JSON upload; moderator bulk triage; multi-country official source importers (`govuk`, `datagov`, `canada`, `india-nsp`, `eu`, `rss`, `json-api`); and tab-memory-only BYOK AI drafting (Gemini, OpenAI, Anthropic).
+- **Multi-Role Workspace (`/workspace`):** GitHub auth with PostgreSQL RLS across `user`, `contributor`, `moderator`, `reviewer`, and `admin` roles; visual rule builder with money/date inputs and proposal hydration; bulk CSV/JSON upload; moderator bulk triage; multi-country official source importers (`australia`, `germany`, `japan`, `brazil`, `govuk`, `datagov`, `canada`, `india-nsp`, `eu`, `rss`, `json-api`); and tab-memory-only BYOK AI drafting (Gemini, OpenAI, Anthropic).
 - **SDKs & Developer Tooling:** Zero-dependency TypeScript (`packages/sdk-ts`) and Python (`packages/sdk-py`) clients plus CLI tools (`rulepack-lint`, `rulepack-test --mutate`, `rulepack-diff --json --fail-on-alerts`, `bundle`, `scheme-scaffold`).
+
+### Import official open-data catalogs
+
+Australia, Germany, Japan and Brazil have opt-in catalog adapters in `scripts/import-official-programs.mjs`. Each uses an HTTPS feed on that country's official open-data portal, builds dataset landing-page links from catalog identifiers, and filters out unrelated records and procurement noise. Configure a portal-specific feed URL with `AUSTRALIA_OPEN_DATA_FEED_URL`, `GERMANY_OPEN_DATA_FEED_URL`, `JAPAN_OPEN_DATA_FEED_URL` or `BRAZIL_OPEN_DATA_FEED_URL`; any override must remain on the corresponding official portal domain. The Brazil adapter also requires `BRAZIL_OPEN_DATA_API_KEY` to authenticate its portal request. A one-off `--feed-url` may also be used when importing one source.
+
+```sh
+node scripts/import-official-programs.mjs --sources australia,germany,japan,brazil
+```
+
+These adapters are included in `--all`. Imported records are still a reviewable snapshot; inspect the output and source links before publishing.
 
 ---
 

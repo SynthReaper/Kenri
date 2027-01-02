@@ -576,6 +576,7 @@ export async function fetchOfficialText(
   url,
   {
     accept = "application/json",
+    headers = {},
     fetchImpl = globalThis.fetch,
     maxBytes = MAX_OFFICIAL_RESPONSE_BYTES,
   } = {},
@@ -591,7 +592,7 @@ export async function fetchOfficialText(
 
   try {
     const response = await fetchImpl(safeUrl, {
-      headers: { Accept: accept },
+      headers: { Accept: accept, ...headers },
       signal: controller.signal,
       redirect: "error",
     });
@@ -732,7 +733,183 @@ function parseAutoFeed(text, defaults, checkedOn) {
   return parseJsonApiFeed(JSON.parse(trimmed), defaults, checkedOn);
 }
 
+const COUNTRY_OPEN_DATA_PORTALS = {
+  australia: {
+    id: "australia",
+    region: "Australia",
+    authority: "Australian Government",
+    hosts: ["data.gov.au"],
+    envVar: "AUSTRALIA_OPEN_DATA_FEED_URL",
+    defaultFeedUrl: "https://data.gov.au/data/api/3/action/package_search?q=benefits+grants+subsidies&rows=50",
+    datasetBaseUrl: "https://data.gov.au/data/dataset",
+    slugPrefix: "au-data-gov",
+    relevance: /(?:benefit|welfare|grant|subsid(?:y|ies)|concession|pension|family|disability|housing|health|social|support|allowance|payment)/i,
+    noise: /\b(?:tenders?|procurements?|contracts?|expenditures?|financial statements?|annual reports?|staff directories?)\b/i,
+  },
+  germany: {
+    id: "germany",
+    region: "Germany",
+    authority: "GovData (Germany)",
+    hosts: ["govdata.de"],
+    envVar: "GERMANY_OPEN_DATA_FEED_URL",
+    defaultFeedUrl: "https://www.govdata.de/ckan/api/3/action/package_search?q=Sozialleistungen+Förderung+Zuschuss&rows=50",
+    datasetBaseUrl: "https://www.govdata.de/suche/daten",
+    slugPrefix: "de-govdata",
+    relevance: /(?:benefit|welfare|grant|subsid(?:y|ies)|allowance|pension|housing|health|social|support|hilfe|sozial|förderung|foerderung|zuschuss|kindergeld|pflege|rente|familie|leist(?:ung|ungen))/i,
+    noise: /(?:tenders?|procurements?|contracts?|expenditures?|financial statements?|staff directories?|ausschreib|vergab|haushaltsplan)/i,
+  },
+  japan: {
+    id: "japan",
+    region: "Japan",
+    authority: "Government of Japan",
+    hosts: ["data.e-gov.go.jp"],
+    envVar: "JAPAN_OPEN_DATA_FEED_URL",
+    defaultFeedUrl: `https://data.e-gov.go.jp/data/api/3/action/package_search?q=${encodeURIComponent("給付 補助 支援")}&rows=50`,
+    datasetBaseUrl: "https://data.e-gov.go.jp/data/dataset",
+    slugPrefix: "jp-data-go",
+    relevance: /(?:benefit|welfare|grant|subsid(?:y|ies)|allowance|pension|housing|health|social|support)|給付|補助|助成|支援|福祉|手当|生活保護|年金|子育て|障害/i,
+    noise: /\b(?:tenders?|procurements?|contracts?|expenditures?|financial statements?|staff directories?)\b|入札|調達/i,
+  },
+  brazil: {
+    id: "brazil",
+    region: "Brazil",
+    authority: "Governo Federal do Brasil",
+    hosts: ["dados.gov.br"],
+    envVar: "BRAZIL_OPEN_DATA_FEED_URL",
+    defaultFeedUrl: `https://dados.gov.br/dados/api/publico/conjuntos-dados?q=${encodeURIComponent("benefício auxílio assistência social")}&pagina=1&tamanhoPagina=50`,
+    datasetBaseUrl: "https://dados.gov.br/dados/conjuntos-dados",
+    slugPrefix: "br-dados-gov",
+    useRecordUrl: true,
+    relevance: /(?:benefit|welfare|grant|subsid(?:y|ies)|allowance|pension|housing|health|social|support|benefício|beneficios|auxílio|auxilio|assistência|assistencia|bolsa|saúde|saude|renda|previdência|previdencia)/i,
+    noise: /(?:tenders?|procurements?|contracts?|expenditures?|financial statements?|staff directories?|licitação|licitacao|contratos?|despesa)/i,
+  },
+};
+
+function extractCountryCatalogItems(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== "object") return [];
+  if (Array.isArray(payload.result?.results)) return payload.result.results;
+  if (Array.isArray(payload.result)) return payload.result;
+  if (Array.isArray(payload.results)) return payload.results;
+  if (Array.isArray(payload.data?.results)) return payload.data.results;
+  if (Array.isArray(payload.data?.content)) return payload.data.content;
+  if (Array.isArray(payload.data)) return payload.data;
+  if (Array.isArray(payload.dados)) return payload.dados;
+  if (Array.isArray(payload.items)) return payload.items;
+  if (Array.isArray(payload.content)) return payload.content;
+  return [];
+}
+
+function validateCountryFeedUrl(rawUrl, portal) {
+  const normalized = validateOfficialFetchUrl(rawUrl);
+  const hostname = new URL(normalized).hostname.toLowerCase();
+  if (!portal.hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`))) {
+    throw new Error(`${portal.id} feed URL must use an official ${portal.hosts.join(" or ")} domain.`);
+  }
+  return normalized;
+}
+
+function parseCountryOpenDataFeed(payload, portal, defaults, checkedOn) {
+  const entries = [];
+  for (const item of extractCountryCatalogItems(payload)) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const fields = unwrapJsonApiFields(item);
+    const title = localizedText(fields.title || fields.titulo || fields.name || fields.label);
+    const description = localizedText(fields.notes || fields.description || fields.descricao || fields.summary);
+    const tags = Array.isArray(fields.tags) ? fields.tags : Array.isArray(fields.temas) ? fields.temas : [];
+    const categories = tags
+      .map((tag) => localizedText(tag?.display_name || tag?.name || tag?.title || tag))
+      .filter((category, index, all) => category.length >= 2 && all.indexOf(category) === index);
+    const relevanceText = [title, description, ...categories].join(" ");
+    if (!portal.relevance.test(relevanceText) || portal.noise.test(relevanceText)) continue;
+
+    const identifier = String(fields.name || fields.id || "").trim();
+    if (!/^[a-z0-9][a-z0-9._-]{0,119}$/i.test(identifier)) continue;
+    const sourceCandidate = portal.useRecordUrl && typeof fields.url === "string"
+      ? fields.url
+      : `${portal.datasetBaseUrl}/${identifier}`;
+    let source;
+    try {
+      source = validateOfficialHttpsUrl(sourceCandidate);
+      const hostname = new URL(source).hostname.toLowerCase();
+      if (!portal.hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`))) continue;
+    } catch {
+      continue;
+    }
+    const authority = localizedText(
+      fields.authority ||
+      fields.organization?.title ||
+      fields.organization?.name ||
+      fields.organizacao,
+    )
+      || defaults.authority;
+    const normalized = normalizeProgramRecord(
+      {
+        title,
+        description,
+        source,
+        category: categories[0] || defaults.category || "Public benefits",
+        categories: categories.slice(0, 8),
+        region: defaults.region,
+        authority,
+        jurisdiction: defaults.jurisdiction,
+      },
+      { slugPrefix: portal.slugPrefix },
+      checkedOn,
+    );
+    if (normalized) entries.push(normalized);
+  }
+  return entries;
+}
+
+function createCountryOpenDataAdapter(portal) {
+  return {
+    id: portal.id,
+    region: portal.region,
+    jurisdiction: portal.region,
+    authority: portal.authority,
+    defaultFeedUrl: portal.defaultFeedUrl,
+    envVar: portal.envVar,
+    async fetch({ feedUrl, fetchImpl, checkedOn, region, authority, jurisdiction, category }) {
+      const target = validateCountryFeedUrl(
+        feedUrl || process.env[portal.envVar] || portal.defaultFeedUrl,
+        portal,
+      );
+      let headers = {};
+      if (portal.id === "brazil") {
+        const apiKey = process.env.BRAZIL_OPEN_DATA_API_KEY?.trim();
+        if (!apiKey) {
+          throw new Error(
+            "Brazil open-data adapter requires BRAZIL_OPEN_DATA_API_KEY.",
+          );
+        }
+        headers = { "chave-api-dados": apiKey };
+      }
+      const body = await fetchOfficialText(target, {
+        accept: "application/json",
+        headers,
+        fetchImpl,
+      });
+      return parseCountryOpenDataFeed(
+        JSON.parse(body),
+        portal,
+        {
+          region: region || portal.region,
+          jurisdiction: jurisdiction || region || portal.region,
+          authority: authority || portal.authority,
+          category: category || "Public benefits",
+        },
+        checkedOn,
+      );
+    },
+  };
+}
+
 export const SOURCE_ADAPTERS = {
+  australia: createCountryOpenDataAdapter(COUNTRY_OPEN_DATA_PORTALS.australia),
+  germany: createCountryOpenDataAdapter(COUNTRY_OPEN_DATA_PORTALS.germany),
+  japan: createCountryOpenDataAdapter(COUNTRY_OPEN_DATA_PORTALS.japan),
+  brazil: createCountryOpenDataAdapter(COUNTRY_OPEN_DATA_PORTALS.brazil),
   govuk: {
     id: "govuk",
     region: "United Kingdom",
@@ -942,13 +1119,13 @@ export function parseCliArgs(args) {
       if (!options.outFile) throw new Error("Missing value after --out");
     } else {
       throw new Error(
-        "Usage: node scripts/import-official-programs.mjs [--sources govuk,datagov,canada,india-nsp,eu | --all] [--feed-url https://...] [--region NAME] [--authority NAME] [--jurisdiction NAME] [--category NAME] [--continue-on-error] [--write | --out path]",
+        "Usage: node scripts/import-official-programs.mjs [--sources australia,germany,japan,brazil,govuk,datagov,canada,india-nsp,eu | --all] [--feed-url https://...] [--region NAME] [--authority NAME] [--jurisdiction NAME] [--category NAME] [--continue-on-error] [--write | --out path]",
       );
     }
   }
 
   if (options.all) {
-    options.sources = ["govuk", "datagov", "canada", "india-nsp", "eu"];
+    options.sources = ["australia", "germany", "japan", "brazil", "govuk", "datagov", "canada", "india-nsp", "eu"];
   } else if (options.sources.length === 0) {
     options.sources = ["govuk"];
   }

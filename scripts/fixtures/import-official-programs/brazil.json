@@ -1,0 +1,34 @@
+{
+  "result": [
+      {
+        "id": "apoio-familiar",
+        "titulo": "Apoio financeiro às famílias",
+        "descricao": "Informações sobre benefícios sociais e apoio financeiro para famílias elegíveis.",
+        "organizacao": "Ministério do Desenvolvimento Social",
+        "temas": ["assistência social", "família"],
+        "url": "https://dados.gov.br/dataset/apoio-familiar"
+      },
+      {
+        "id": "auxilio-moradia",
+        "titulo": "Auxílio para moradia",
+        "descricao": "Programa de auxílio habitacional e orientação para solicitar o benefício.",
+        "organizacao": "Ministério das Cidades",
+        "temas": ["moradia", "benefício"],
+        "url": "https://dados.gov.br/dataset/auxilio-moradia"
+      },
+      {
+        "id": "licitacoes-publicas",
+        "titulo": "Licitações e contratos públicos",
+        "descricao": "Dados de licitação, contratos e despesas do governo federal.",
+        "temas": ["assistência social"],
+        "url": "https://dados.gov.br/dataset/licitacoes-publicas"
+      },
+      {
+        "id": "transportes",
+        "titulo": "Dados de transporte rodoviário",
+        "descricao": "Estatísticas de transporte rodoviário em todo o país.",
+        "temas": ["infraestrutura"],
+        "url": "https://dados.gov.br/dataset/transportes"
+      }
+  ]
+}

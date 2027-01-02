@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "result": {
+    "results": [
+      {
+        "name": "wohngeld-informationen",
+        "title": "Wohngeld Informationen",
+        "notes": "Informationen zur Unterstützung von Haushalten mit geringem Einkommen bei den Wohnkosten.",
+        "tags": [{ "name": "Sozialleistungen" }, { "name": "Wohnen" }]
+      },
+      {
+        "name": "familienleistungen",
+        "title": "Leistungen für Familien",
+        "notes": "Übersicht staatlicher Familienleistungen, Zuschüsse und Unterstützungsangebote.",
+        "tags": [{ "name": "Familie" }, { "name": "Förderung" }]
+      },
+      {
+        "name": "ausschreibungen",
+        "title": "Öffentliche Ausschreibungen",
+        "notes": "Bekanntmachungen zu Ausschreibungen, Vergaben und Verträgen.",
+        "tags": [{ "name": "Sozialleistungen" }]
+      },
+      {
+        "name": "luftqualitaet",
+        "title": "Messwerte zur Luftqualität",
+        "notes": "Aktuelle und historische Messwerte zur Luftqualität in Städten.",
+        "tags": [{ "name": "Umwelt" }]
+      }
+    ]
+  }
+}

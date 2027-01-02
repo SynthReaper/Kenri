@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "result": {
+    "results": [
+      {
+        "name": "kosodate-kyufu",
+        "title": "子育て給付の案内",
+        "notes": "子育て世帯が利用できる給付や支援制度の申請方法を案内します。",
+        "tags": [{ "name": "子育て支援" }, { "name": "給付" }]
+      },
+      {
+        "name": "shogai-fukushi",
+        "title": "障害福祉サービス",
+        "notes": "障害のある方が利用できる福祉サービスと手当の情報です。",
+        "tags": [{ "name": "福祉" }, { "name": "障害" }]
+      },
+      {
+        "name": "nyusatsu-keiyaku",
+        "title": "公共調達契約情報",
+        "notes": "国の入札、調達および契約に関する公開情報です。",
+        "tags": [{ "name": "支援" }]
+      },
+      {
+        "name": "kisho-kansoku",
+        "title": "気象観測データ",
+        "notes": "全国の気象観測地点で収集した毎日の記録です。",
+        "tags": [{ "name": "気象" }]
+      }
+    ]
+  }
+}

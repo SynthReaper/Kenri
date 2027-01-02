@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "result": {
+    "results": [
+      {
+        "name": "family-assistance",
+        "title": "Family assistance payment information",
+        "notes": "Information about Australian family assistance payments and how eligible households can apply.",
+        "tags": [{ "name": "family support" }, { "name": "benefits" }]
+      },
+      {
+        "name": "disability-support",
+        "title": "Disability support services",
+        "notes": "A guide to disability support services, concessions and available assistance.",
+        "tags": [{ "name": "disability" }]
+      },
+      {
+        "name": "government-procurement",
+        "title": "Government procurement contracts",
+        "notes": "A public listing of government procurement contracts and tender outcomes.",
+        "tags": [{ "name": "support" }]
+      },
+      {
+        "name": "weather-observations",
+        "title": "National weather observations",
+        "notes": "Daily weather observations collected across Australia.",
+        "tags": [{ "name": "climate" }]
+      }
+    ]
+  }
+}
