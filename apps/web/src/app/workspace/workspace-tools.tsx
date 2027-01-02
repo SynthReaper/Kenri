@@ -162,7 +162,11 @@ export function WorkspaceTools({
   const hydratedProposalIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const nextId = initialProposal?.id;
-    if (!nextId || hydratedProposalIdRef.current === nextId) return;
+    if (!nextId) {
+      hydratedProposalIdRef.current = undefined;
+      return;
+    }
+    if (hydratedProposalIdRef.current === nextId) return;
     hydratedProposalIdRef.current = nextId;
     const hydrated = hydrateRulesFromSpecs(
       initialProposal.questions_spec as Record<string, { label?: string; min?: number; max?: number; currency?: string }> | null,

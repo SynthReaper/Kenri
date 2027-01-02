@@ -111,3 +111,11 @@ test("WorkspaceTools uses stable rule keys, localToday(), and Download rulepack 
   assert.match(src, /if \(normalized\.some\(\(id\) => !id\)\)/);
   assert.match(src, /Each condition must have a non-empty Input ID\./);
 });
+
+test("WorkspaceTools resets hydratedProposalIdRef when initialProposal clears (#627)", () => {
+  const src = readFileSync(join(root, "apps/web/src/app/workspace/workspace-tools.tsx"), "utf8");
+  assert.match(
+    src,
+    /const nextId = initialProposal\?\.id;\s*if \(!nextId\) \{\s*hydratedProposalIdRef\.current = undefined;\s*return;\s*\}/,
+  );
+});
