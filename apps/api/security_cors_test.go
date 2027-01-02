@@ -245,3 +245,40 @@ func TestCORSPreflightRateLimitMetricsLoggingAndErrorHeaders(t *testing.T) {
 	}
 	assertBaselineSecurityHeaders(t, recPanic)
 }
+
+func TestCORSRequestOriginCanonicalization(t *testing.T) {
+	handler := WithCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}), []string{"https://app.kenri.org"})
+
+	for origin, allowed := range map[string]bool{
+		"HTTPS://APP.Kenri.ORG":      true,
+		"https://app.kenri.org:443":  true,
+		"https://app.kenri.org:8443": false,
+		"http://app.kenri.org":       false,
+		"https://app.kenri.org/path": false,
+		"null":                       false,
+	} {
+		for _, method := range []string{http.MethodGet, http.MethodOptions} {
+			req := httptest.NewRequest(method, "/v1/evaluate", nil)
+			req.Header.Set("Origin", origin)
+			req.Header.Set("Access-Control-Request-Method", "POST")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			want, wantStatus := "", http.StatusOK
+			if allowed {
+				want = origin
+			}
+			if method == http.MethodOptions {
+				wantStatus = http.StatusForbidden
+				if allowed {
+					wantStatus = http.StatusNoContent
+				}
+			}
+			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != want || rec.Code != wantStatus {
+				t.Errorf("%s %q: status=%d ACAO=%q, want %d %q", method, origin, rec.Code, got, wantStatus, want)
+			}
+		}
+	}
+}

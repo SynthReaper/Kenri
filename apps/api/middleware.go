@@ -830,6 +830,17 @@ func buildCORSAllowlist(allowedOrigins []string) map[string]struct{} {
 	return allow
 }
 
+// corsOriginAllowed compares the canonical form of a request Origin with the
+// allowlist. Callers echo the raw header, which is what the browser matches.
+func corsOriginAllowed(allow map[string]struct{}, origin string) bool {
+	canonical, err := canonicalizeCORSOrigin(origin)
+	if err != nil {
+		return false
+	}
+	_, ok := allow[canonical]
+	return ok
+}
+
 // WithCORSHeaders applies baseline security headers and strict allowlisted CORS
 // response headers (including Access-Control-Expose-Headers for rate-limit
 // metadata). Keep this outermost so middleware-generated 429 and recovered 500
@@ -848,7 +859,7 @@ func WithCORSHeaders(next http.Handler, allowedOrigins []string) http.Handler {
 			return
 		}
 		w.Header().Add("Vary", "Origin")
-		if _, ok := allow[origin]; ok {
+		if corsOriginAllowed(allow, origin) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Expose-Headers", corsExposeHeaders)
 		}
@@ -876,7 +887,7 @@ func WithCORSPreflight(next http.Handler, allowedOrigins []string) http.Handler 
 			next.ServeHTTP(w, r)
 			return
 		}
-		if _, ok := allow[origin]; !ok {
+		if !corsOriginAllowed(allow, origin) {
 			writeError(w, http.StatusForbidden, "cors_origin_denied", "origin not allowed")
 			return
 		}
