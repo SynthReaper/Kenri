@@ -579,6 +579,15 @@ func wrapWithMiddleware(
 					status = 0
 				}
 
+				// A preflight never reaches its route, so label it with the
+				// route of the method it asks about. Labels stay limited to
+				// registered patterns.
+				if requested := r.Header.Get("Access-Control-Request-Method"); r.Method == http.MethodOptions && requested != "" && r.Pattern == "" && routeMux != nil {
+					probe := r.Clone(r.Context())
+					probe.Method = requested
+					_, r.Pattern = routeMux.Handler(probe)
+				}
+
 				route := logRoute(r)
 				if m != nil {
 					m.RecordRequest(r.Method, route, status)

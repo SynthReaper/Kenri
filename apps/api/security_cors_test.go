@@ -245,3 +245,28 @@ func TestCORSPreflightRateLimitMetricsLoggingAndErrorHeaders(t *testing.T) {
 	}
 	assertBaselineSecurityHeaders(t, recPanic)
 }
+
+func TestCORSPreflightRouteLabel(t *testing.T) {
+	mux := NewMuxWithConfig(APIConfig{CatalogRoot: t.TempDir(), Metrics: &Metrics{}}).(*http.ServeMux)
+	var logs bytes.Buffer
+	handler := wrapWithMiddleware(
+		WithCORSPreflight(mux, []string{"https://app.kenri.org"}),
+		nil, &Metrics{}, &logs, nil, false, mux,
+	)
+
+	for _, tc := range []struct{ path, method, route string }{
+		{"/v1/evaluate", http.MethodPost, "/v1/evaluate"},
+		{"/v1/schemes/secret-id/versions", http.MethodGet, "/v1/schemes/{id}/versions"},
+		{"/v1/nope/secret-id", http.MethodGet, "unknown"},
+		{"/v1/evaluate", "BOGUS", "unknown"},
+	} {
+		logs.Reset()
+		req := httptest.NewRequest(http.MethodOptions, tc.path, nil)
+		req.Header.Set("Origin", "https://app.kenri.org")
+		req.Header.Set("Access-Control-Request-Method", tc.method)
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+		if line := logs.String(); !strings.Contains(line, tc.route) || strings.Contains(line, "secret-id") {
+			t.Errorf("%s %s: log = %q, want route %q", tc.method, tc.path, line, tc.route)
+		}
+	}
+}
