@@ -109,67 +109,69 @@ export function CliffEffectCurve({
         </span>
       </div>
 
-      <svg
-        className="cliff-curve-svg"
-        viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-        role="img"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <line x1={PAD_X} y1={18} x2={SVG_WIDTH - PAD_X} y2={18} className="cliff-gridline" />
-        <line x1={PAD_X} y1={40} x2={SVG_WIDTH - PAD_X} y2={40} className="cliff-gridline" />
-        <line x1={PAD_X} y1={68} x2={SVG_WIDTH - PAD_X} y2={68} className="cliff-gridline" />
+      <div className="cliff-curve-plot" dir="ltr">
+        <svg
+          className="cliff-curve-svg"
+          viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+          role="img"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <line x1={PAD_X} y1={18} x2={SVG_WIDTH - PAD_X} y2={18} className="cliff-gridline" />
+          <line x1={PAD_X} y1={40} x2={SVG_WIDTH - PAD_X} y2={40} className="cliff-gridline" />
+          <line x1={PAD_X} y1={68} x2={SVG_WIDTH - PAD_X} y2={68} className="cliff-gridline" />
 
-        {pointCount === 1 && (
-          <line
-            x1={PAD_X}
-            y1={OUTCOME_LEVEL[curve.points[0].outcome]}
-            x2={SVG_WIDTH - PAD_X}
-            y2={OUTCOME_LEVEL[curve.points[0].outcome]}
-            stroke={OUTCOME_COLOR[curve.points[0].outcome]}
-            strokeWidth={3}
-          />
-        )}
-
-        {stepSegments.map((seg, idx) => (
-          <line
-            key={idx}
-            x1={seg.x1}
-            y1={seg.y1}
-            x2={seg.x2}
-            y2={seg.y2}
-            stroke={OUTCOME_COLOR[seg.outcome]}
-            strokeWidth={seg.isCliff ? 2 : 3}
-            strokeDasharray={seg.isCliff ? "3 2" : undefined}
-          />
-        ))}
-
-        {curve.points.map((point, idx) => {
-          const cx = xForIndex(idx, pointCount);
-          const cy = OUTCOME_LEVEL[point.outcome];
-          const isCurrent = currentValue !== undefined && String(point.value) === String(currentValue);
-          const prev = idx > 0 ? curve.points[idx - 1] : undefined;
-          const cliffKey = prev ? `${String(prev.value)}->${String(point.value)}` : "";
-          const isCliffPoint = cliffIndexByTo.has(cliffKey);
-          const cliffIdx = cliffIndexByTo.get(cliffKey);
-          const isSelected = cliffIdx !== undefined && cliffIdx === selectedCliff;
-          return (
-            <circle
-              key={`${String(point.value)}-${idx}`}
-              cx={cx}
-              cy={cy}
-              r={isSelected ? 6 : isCurrent || isCliffPoint ? 5 : 3.5}
-              fill={isCurrent ? "#fffdfa" : OUTCOME_COLOR[point.outcome]}
-              stroke={OUTCOME_COLOR[point.outcome]}
-              strokeWidth={isCurrent || isSelected ? 2.5 : 1.5}
+          {pointCount === 1 && (
+            <line
+              x1={PAD_X}
+              y1={OUTCOME_LEVEL[curve.points[0].outcome]}
+              x2={SVG_WIDTH - PAD_X}
+              y2={OUTCOME_LEVEL[curve.points[0].outcome]}
+              stroke={OUTCOME_COLOR[curve.points[0].outcome]}
+              strokeWidth={3}
             />
-          );
-        })}
-      </svg>
+          )}
 
-      <div className="cliff-curve-axis muted" aria-hidden="true">
-        <span>{firstValue}</span>
-        <span>{lastValue}</span>
+          {stepSegments.map((seg, idx) => (
+            <line
+              key={idx}
+              x1={seg.x1}
+              y1={seg.y1}
+              x2={seg.x2}
+              y2={seg.y2}
+              stroke={OUTCOME_COLOR[seg.outcome]}
+              strokeWidth={seg.isCliff ? 2 : 3}
+              strokeDasharray={seg.isCliff ? "3 2" : undefined}
+            />
+          ))}
+
+          {curve.points.map((point, idx) => {
+            const cx = xForIndex(idx, pointCount);
+            const cy = OUTCOME_LEVEL[point.outcome];
+            const isCurrent = currentValue !== undefined && String(point.value) === String(currentValue);
+            const prev = idx > 0 ? curve.points[idx - 1] : undefined;
+            const cliffKey = prev ? `${String(prev.value)}->${String(point.value)}` : "";
+            const isCliffPoint = cliffIndexByTo.has(cliffKey);
+            const cliffIdx = cliffIndexByTo.get(cliffKey);
+            const isSelected = cliffIdx !== undefined && cliffIdx === selectedCliff;
+            return (
+              <circle
+                key={`${String(point.value)}-${idx}`}
+                cx={cx}
+                cy={cy}
+                r={isSelected ? 6 : isCurrent || isCliffPoint ? 5 : 3.5}
+                fill={isCurrent ? "#fffdfa" : OUTCOME_COLOR[point.outcome]}
+                stroke={OUTCOME_COLOR[point.outcome]}
+                strokeWidth={isCurrent || isSelected ? 2.5 : 1.5}
+              />
+            );
+          })}
+        </svg>
+
+        <div className="cliff-curve-axis muted" aria-hidden="true">
+          <bdi>{firstValue}</bdi>
+          <bdi>{lastValue}</bdi>
+        </div>
       </div>
 
       {curve.cliffs.length > 0 && (

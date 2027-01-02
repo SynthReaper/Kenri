@@ -307,6 +307,18 @@ test('directional icons and hover shifts mirror in RTL locales', () => {
   assert.ok(cliff.includes('<bdi>{fmt(cliff.toValue)}</bdi>'));
 });
 
+test('cliff graph and its axis values stay left to right in RTL locales', () => {
+  const cliff = fs.readFileSync(path.join(webRoot, 'src/app/programs/detail/cliff-effect-curve.tsx'), 'utf8');
+  // One dir="ltr" box must hold the graph and its two values, and nothing else.
+  assert.match(
+    cliff,
+    /<div className="cliff-curve-plot" dir="ltr">\s*<svg\b[\s\S]*?<\/svg>\s*<div className="cliff-curve-axis muted" aria-hidden="true">\s*<bdi>\{firstValue\}<\/bdi>\s*<bdi>\{lastValue\}<\/bdi>\s*<\/div>\s*<\/div>/,
+  );
+  // The box carries the width limit, so the page direction still decides which side it sits on.
+  const css = fs.readFileSync(path.join(webRoot, 'src/app/globals.css'), 'utf8');
+  assert.match(css, /\.cliff-curve-plot \{ max-width: 24rem; \}/);
+});
+
 test('cliff outcome and update toast colors follow the active theme', () => {
   const css = fs.readFileSync(path.join(webRoot, 'src/app/globals.css'), 'utf8');
   const darkStart = css.indexOf('prefers-color-scheme: dark');
