@@ -243,6 +243,19 @@ export class KenriClient {
     });
   }
 
+  evaluateBundle(rulepacks, inputs, asOf, options = {}) {
+    const { includeHints, ...requestOptions } = options;
+    const payload = { rulepacks, inputs, as_of: asOf };
+    if (includeHints !== undefined) {
+      payload.include_hints = includeHints;
+    }
+    return this._request('/v1/evaluate-bundle', {
+      ...requestOptions,
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   generatePacket(schemeId, version, inputs, asOf, consent, options = {}) {
     return this._request('/v1/packets', {
       ...options,
@@ -258,6 +271,23 @@ function validateLocalInputs(rulepack, inputs) {
   }
   if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) {
     throw new TypeError('inputs must be a non-null object.');
+  }
+}
+
+function validateLocalBundleInputs(rulepacks, inputs, asOf) {
+  if (!Array.isArray(rulepacks)) {
+    throw new TypeError('rulepacks must be an array.');
+  }
+  for (const rulepack of rulepacks) {
+    if (!rulepack || typeof rulepack !== 'object' || Array.isArray(rulepack)) {
+      throw new TypeError('Each rulepack must be a non-null object.');
+    }
+  }
+  if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) {
+    throw new TypeError('inputs must be a non-null object.');
+  }
+  if (typeof asOf !== 'string' || asOf.trim() === '') {
+    throw new TypeError('asOf must be a non-empty ISO date string.');
   }
 }
 
@@ -283,6 +313,8 @@ export class KenriLocalClient {
       typeof options.evaluator === 'function' ? options.evaluator : null;
     this._screener =
       typeof options.screener === 'function' ? options.screener : null;
+    this._bundleEvaluator =
+      typeof options.bundleEvaluator === 'function' ? options.bundleEvaluator : null;
     this._simulator = typeof options.simulator === 'function' ? options.simulator : null;
     this._hasCustomEngine =
       typeof options.evaluator === 'function' || typeof options.loadEngine === 'function';
@@ -353,21 +385,30 @@ export class KenriLocalClient {
     return { data: parseWasmResult(raw) };
   }
 
+  async evaluateBundle(rulepacks, inputs, asOf, options = {}) {
+    validateLocalBundleInputs(rulepacks, inputs, asOf);
+
+    let bundleEvaluator = this._bundleEvaluator;
+    if (!bundleEvaluator && !this._hasCustomEngine) {
+      await this._ensureEvaluator();
+      bundleEvaluator = globalThis.kenriEvaluateBundle;
+    }
+    if (typeof bundleEvaluator !== 'function') {
+      throw new KenriWasmError(
+        'kenriEvaluateBundle is unavailable. Load a compatible engine or provide a bundleEvaluator.',
+      );
+    }
+
+    const wasmOpts = localOptions(options);
+    const raw =
+      wasmOpts !== undefined
+        ? bundleEvaluator(JSON.stringify(rulepacks), JSON.stringify(inputs), asOf, wasmOpts)
+        : bundleEvaluator(JSON.stringify(rulepacks), JSON.stringify(inputs), asOf);
+    return { data: parseWasmResult(raw) };
+  }
+
   async screen(rulepacks, inputs, asOf, options = {}) {
-    if (!Array.isArray(rulepacks)) {
-      throw new TypeError('rulepacks must be an array.');
-    }
-    for (const rulepack of rulepacks) {
-      if (!rulepack || typeof rulepack !== 'object' || Array.isArray(rulepack)) {
-        throw new TypeError('Each rulepack must be a non-null object.');
-      }
-    }
-    if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) {
-      throw new TypeError('inputs must be a non-null object.');
-    }
-    if (typeof asOf !== 'string' || asOf.trim() === '') {
-      throw new TypeError('asOf must be a non-empty ISO date string.');
-    }
+    validateLocalBundleInputs(rulepacks, inputs, asOf);
 
     const wasmOpts = localOptions(options);
     const jurisdiction = typeof options.jurisdiction === 'string' ? options.jurisdiction : '';

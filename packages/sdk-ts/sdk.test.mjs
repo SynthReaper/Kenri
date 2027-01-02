@@ -705,4 +705,119 @@ test('Decision list fields are typed as arrays, matching the Go engine (#525)', 
   assert.match(dts, /verify: JsonObject\[\];/);
   assert.doesNotMatch(dts, /(missing_inputs|criteria|verify): [^;]*\| null/);
   assert.match(dts, /screen\(rulepacks: JsonObject\[\], inputs: Inputs, asOf: string, options\?: ScreenRequestOptions\)/);
+  assert.match(dts, /evaluateBundle\(rulepacks: JsonObject\[\], inputs: Inputs, asOf: string, options\?: EvaluateRequestOptions\): Promise<EvaluateBundleResponse>/);
+  assert.match(dts, /evaluateBundle\(rulepacks: JsonObject\[\], inputs: Inputs, asOf: string, options\?: LocalEvaluateOptions\): Promise<EvaluateBundleResponse>/);
+});
+
+test('KenriLocalClient.evaluateBundle validates arguments, enforces custom injector isolation, and forwards options', async (t) => {
+  const result = [{ scheme_id: 's1', outcome: 'eligible', interactions: [] }];
+  const bundleEvaluator = t.mock.fn(() => JSON.stringify(result));
+  for (const key of ['kenriEvaluate', 'kenriEvaluateBundle']) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, key, previous);
+      else delete globalThis[key];
+    });
+    delete globalThis[key];
+  }
+
+  const client = new KenriLocalClient();
+  const load = t.mock.method(client, '_loadEngine', async () => {
+    await Promise.resolve();
+    globalThis.kenriEvaluateBundle = bundleEvaluator;
+    globalThis.kenriEvaluate = () => '{}';
+    return globalThis.kenriEvaluate;
+  });
+
+  const rulepacks = [{ id: 's1' }];
+  const inputs = { income: 42 };
+  const provenances = { income: 'verified' };
+  const res = await client.evaluateBundle(rulepacks, inputs, '2026-06-01', { includeHints: true, provenances });
+  assert.deepEqual(res, { data: result });
+  assert.equal(load.mock.callCount(), 1);
+  assert.deepEqual(bundleEvaluator.mock.calls[0].arguments, [
+    JSON.stringify(rulepacks),
+    JSON.stringify(inputs),
+    '2026-06-01',
+    JSON.stringify({ include_hints: true, provenances }),
+  ]);
+
+  // Custom evaluator or loadEngine must stay isolated from globalThis.kenriEvaluateBundle.
+  const customEvalOnly = new KenriLocalClient({ evaluator: () => '{}' });
+  await assert.rejects(customEvalOnly.evaluateBundle(rulepacks, inputs, '2026-06-01'), KenriWasmError);
+  const customLoaderOnly = new KenriLocalClient({ loadEngine: async () => () => '{}' });
+  await assert.rejects(customLoaderOnly.evaluateBundle(rulepacks, inputs, '2026-06-01'), KenriWasmError);
+  assert.equal(bundleEvaluator.mock.callCount(), 1);
+
+  // Providing bundleEvaluator explicitly works with validation and error parsing.
+  const errClient = new KenriLocalClient({
+    bundleEvaluator: () => JSON.stringify({ error: 'interaction cycle detected' }),
+  });
+  await assert.rejects(errClient.evaluateBundle(null, {}, '2026-06-01'), TypeError);
+  await assert.rejects(errClient.evaluateBundle([null], {}, '2026-06-01'), TypeError);
+  await assert.rejects(errClient.evaluateBundle(rulepacks, [], '2026-06-01'), TypeError);
+  await assert.rejects(errClient.evaluateBundle(rulepacks, {}, ''), TypeError);
+  await assert.rejects(errClient.evaluateBundle(rulepacks, inputs, '2026-06-01'), {
+    name: 'KenriWasmError',
+    message: 'interaction cycle detected',
+  });
+});
+
+test('KenriClient.evaluateBundle posts the documented bundle payload', async () => {
+  const { calls, client } = recordingClient();
+  const rulepacks = [{ id: 's1' }, { id: 's2' }];
+  await client.evaluateBundle(rulepacks, { income: 10 }, '2026-06-01', { includeHints: true });
+  assert.equal(calls[0].url, 'http://localhost:8080/v1/evaluate-bundle');
+  assert.equal(calls[0].opts.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].opts.body), {
+    rulepacks,
+    inputs: { income: 10 },
+    as_of: '2026-06-01',
+    include_hints: true,
+  });
+});
+
+test('KenriLocalClient.evaluateBundle matches Go WASM conformance fixture spec/conformance/bundles/v1-interactions.json', async (t) => {
+  const fs = await import('node:fs');
+  const { existsSync } = fs;
+  const { createRequire } = await import('node:module');
+  const { fileURLToPath } = await import('node:url');
+
+  const wasmUrl = new URL('../../apps/web/public/kenri.wasm', import.meta.url);
+  const runtimeUrl = new URL('../../apps/web/public/kenri-wasm-runtime.js', import.meta.url);
+  assert.ok(existsSync(wasmUrl), 'expected apps/web/public/kenri.wasm');
+  assert.ok(existsSync(runtimeUrl), 'expected apps/web/public/kenri-wasm-runtime.js');
+
+  for (const key of ['Go', 'kenriEvaluate', 'kenriEvaluateBundle']) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, key, previous);
+      else delete globalThis[key];
+    });
+  }
+
+  createRequire(import.meta.url)(fileURLToPath(runtimeUrl));
+  const go = new globalThis.Go();
+  const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasmUrl), go.importObject);
+  void go.run(instance);
+
+  const client = new KenriLocalClient({
+    bundleEvaluator: globalThis.kenriEvaluateBundle,
+  });
+  const fixture = JSON.parse(
+    fs.readFileSync(new URL('../../spec/conformance/bundles/v1-interactions.json', import.meta.url), 'utf8'),
+  );
+
+  for (const vector of fixture.vectors) {
+    const { data } = await client.evaluateBundle(fixture.rulepacks, vector.inputs, vector.as_of);
+    assert.equal(data.length, vector.expected.length, `${vector.name}: decision count`);
+    for (let i = 0; i < vector.expected.length; i += 1) {
+      const want = vector.expected[i];
+      const got = data[i];
+      assert.equal(got.scheme_id, want.scheme_id, `${vector.name}[${i}] scheme_id`);
+      assert.equal(got.outcome, want.outcome, `${vector.name}[${i}] outcome`);
+      assert.deepEqual(got.missing_inputs, want.missing_inputs, `${vector.name}[${i}] missing_inputs`);
+      assert.deepEqual(got.interactions ?? [], want.interactions ?? [], `${vector.name}[${i}] interactions`);
+    }
+  }
 });
