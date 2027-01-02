@@ -10,7 +10,7 @@ SHELL        := /bin/bash
 GO_MODULES   := $(shell go list -m -f '{{.Dir}}' 2>/dev/null)
 GOTEST_FLAGS ?= -race -cover
 
-.PHONY: help setup verify test test-go test-guard vet fmt fmt-check lint \
+.PHONY: help setup verify test test-go test-guard test-node vet fmt fmt-check lint \
         rulepack-lint rulepack-test build-wasm tidy clean
 
 help: ## Show this help
@@ -28,7 +28,7 @@ setup: ## Check that the required toolchain is installed
 verify: ## Run every check CI runs (identical locally and in CI)
 	@node scripts/verify.mjs
 
-test: test-go test-guard ## Run Go and WOCS-guard tests
+test: test-go test-guard test-node ## Run Go, WOCS-guard and Node tests
 
 test-go: ## Run Go tests in every workspace module (override flags: GOTEST_FLAGS=-cover)
 	@for d in $(GO_MODULES); do \
@@ -38,7 +38,10 @@ test-go: ## Run Go tests in every workspace module (override flags: GOTEST_FLAGS
 
 test-guard: ## Run the wocs-guard unit tests
 	@node --test .github/scripts/wocs-guard.test.js
-
+test-node: ## Run transparency, dev-local and importer tests
+	@node --test packages/consent/transparency.test.mjs \
+		scripts/dev-local.test.mjs \
+		scripts/import-official-programs.test.mjs
 vet: ## Run go vet in every workspace module
 	@for d in $(GO_MODULES); do echo "==> go vet $$d"; (cd "$$d" && go vet ./...) || exit 1; done
 

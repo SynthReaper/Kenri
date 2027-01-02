@@ -69,6 +69,7 @@ try {
     ".github/scripts/workflows.test.js", "scripts/workspace-rpc-contract.test.mjs",
     "scripts/cli-imports.test.mjs", "scripts/check-doc-links.test.mjs",
     "scripts/check-i18n.test.mjs", "scripts/build-web-assets.test.mjs",
+    "scripts/dev-local.test.mjs", "scripts/import-official-programs.test.mjs",
   ]);
   run(process.platform === "win32" ? "python" : "python3", [
     "-m", "unittest", "discover", "-s", "packages/sdk-py",
