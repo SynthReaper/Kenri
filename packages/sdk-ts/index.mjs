@@ -297,11 +297,15 @@ export class KenriLocalClient {
     if (this._evaluator) {
       return this._evaluator;
     }
+    const load = () =>
+      this._expectedSha256 !== undefined
+        ? this._loadEngine({ expectedSha256: this._expectedSha256 })
+        : this._loadEngine();
+    // Only the shared WASM loader knows when its Go runtime has exited.
+    if (!this._hasCustomEngine) {
+      return load();
+    }
     if (!this._initPromise) {
-      const load = () =>
-        this._expectedSha256 !== undefined
-          ? this._loadEngine({ expectedSha256: this._expectedSha256 })
-          : this._loadEngine();
       this._initPromise = Promise.resolve()
         .then(load)
         .then((fn) => {

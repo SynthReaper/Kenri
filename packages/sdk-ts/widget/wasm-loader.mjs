@@ -1,5 +1,6 @@
 let enginePromise = null;
 let loadedDigest = null;
+const unconfirmedEvaluators = new WeakSet();
 
 const runtimeUrl = new URL(
   "./kenri-wasm-runtime.js",
@@ -54,15 +55,75 @@ function assertWasmMagicHeader(bytes) {
   }
 }
 
-async function waitForEvaluator(timeoutMs) {
+function startRuntime(go, instance, timeoutMs) {
+  const previous = globalThis.kenriEvaluate;
   const deadline = Date.now() + timeoutMs;
-  while (typeof globalThis.kenriEvaluate !== "function") {
-    if (Date.now() >= deadline) {
-      throw new Error("Eligibility engine initialization timed out.");
+  return new Promise((resolve, reject) => {
+    let evaluator;
+    let timer;
+    let phase = "starting";
+
+    function captureRegistration() {
+      const current = globalThis.kenriEvaluate;
+      if (!evaluator && current !== previous && typeof current === "function") {
+        evaluator = current;
+      }
     }
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  return globalThis.kenriEvaluate;
+
+    function stop(error) {
+      const current = globalThis.kenriEvaluate;
+      if (!evaluator && current !== previous && typeof current === "function") {
+        // A late export can appear between timeout and retry. Don't reuse it,
+        // but never quarantine a newer attempt's registration.
+        if (phase !== "stopped" || !enginePromise) unconfirmedEvaluators.add(current);
+      }
+      if (phase === "stopped") return;
+      clearTimeout(timer);
+      if (evaluator && current === evaluator) {
+        if (previous === undefined) Reflect.deleteProperty(globalThis, "kenriEvaluate");
+        else Reflect.set(globalThis, "kenriEvaluate", previous);
+      }
+      if (phase === "ready") {
+        enginePromise = null;
+        loadedDigest = null;
+      } else {
+        reject(error);
+      }
+      phase = "stopped";
+    }
+
+    function check() {
+      captureRegistration();
+      if (evaluator) {
+        if (globalThis.kenriEvaluate !== evaluator) {
+          stop(new Error("Eligibility engine was replaced during initialization."));
+          return;
+        }
+        phase = "ready";
+        resolve(evaluator);
+      } else if (Date.now() >= deadline) {
+        stop(new Error("Eligibility engine initialization timed out."));
+      } else {
+        timer = setTimeout(check, 10);
+      }
+    }
+
+    let running;
+    try {
+      running = Promise.resolve(go.run(instance));
+    } catch (error) {
+      running = Promise.reject(error);
+    }
+    // Remember the synchronous Go export before any other caller can replace it.
+    captureRegistration();
+    // Allow the entire startup microtask queue to drain before publishing it.
+    timer = setTimeout(check, 0);
+    // wasm_exec.js fulfills run() on exit, even for non-zero exit codes.
+    running.then(
+      () => stop(new Error("Eligibility engine runtime exited.")),
+      stop,
+    );
+  });
 }
 
 async function initializeEngine(options = {}) {
@@ -70,7 +131,7 @@ async function initializeEngine(options = {}) {
     ? normalizeHexDigest(options.expectedSha256)
     : null;
 
-  if (typeof globalThis.kenriEvaluate === "function") {
+  if (typeof globalThis.kenriEvaluate === "function" && !unconfirmedEvaluators.has(globalThis.kenriEvaluate)) {
     if (expected) {
       assertDigestMatches(loadedDigest, expected);
     }
@@ -112,18 +173,12 @@ async function initializeEngine(options = {}) {
     go.importObject,
   );
 
-  // Go continues running to expose its JavaScript functions.
-  void Promise.resolve(go.run(instance)).catch(() => {
-    enginePromise = null;
-    loadedDigest = null;
-  });
-
   const timeoutMs =
     typeof options.readyTimeoutMs === "number" && options.readyTimeoutMs > 0
       ? options.readyTimeoutMs
       : DEFAULT_READY_TIMEOUT_MS;
 
-  const evaluator = await waitForEvaluator(timeoutMs);
+  const evaluator = await startRuntime(go, instance, timeoutMs);
   loadedDigest = actualDigest;
   return evaluator;
 }

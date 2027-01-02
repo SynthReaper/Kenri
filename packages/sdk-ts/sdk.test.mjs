@@ -633,6 +633,204 @@ test('loadWasmEngine rejects non-WASM payloads without \\0asm magic header befor
   }
 });
 
+function mockWasmRuntime(t, run) {
+  const prevGo = globalThis.Go;
+  const prevEval = globalThis.kenriEvaluate;
+  t.after(() => {
+    if (prevGo === undefined) delete globalThis.Go;
+    else globalThis.Go = prevGo;
+    if (prevEval === undefined) delete globalThis.kenriEvaluate;
+    else globalThis.kenriEvaluate = prevEval;
+  });
+  delete globalThis.kenriEvaluate;
+  globalThis.Go = class {
+    importObject = {};
+    run = run;
+  };
+  const wasm = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+  t.mock.method(globalThis, 'fetch', async () => new Response(wasm));
+}
+
+test('loadWasmEngine rejects immediately and stops polling when Go startup fails', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?startup');
+  const failure = new Error('Go startup failed');
+  mockWasmRuntime(t, async () => { throw failure; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const schedule = t.mock.method(globalThis, 'setTimeout');
+
+  await assert.rejects(loadWasmEngine(), (err) => err === failure);
+  const polls = schedule.mock.callCount();
+  t.mock.timers.tick(100);
+  assert.equal(schedule.mock.callCount(), polls);
+});
+
+test('loadWasmEngine rejects if Go registers and fails in the same turn', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?immediate');
+  mockWasmRuntime(t, async () => {
+    globalThis.kenriEvaluate = () => '{}';
+    throw new Error('registration failed');
+  });
+
+  await assert.rejects(loadWasmEngine(), /registration failed/);
+  assert.equal(globalThis.kenriEvaluate, undefined);
+});
+
+test('loadWasmEngine rejects a startup failure after registration and a microtask', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?microtask');
+  const failure = new Error('startup failed');
+  mockWasmRuntime(t, async () => {
+    globalThis.kenriEvaluate = () => '{}';
+    await Promise.resolve();
+    throw failure;
+  });
+
+  const first = loadWasmEngine();
+  assert.equal(loadWasmEngine(), first);
+  await assert.rejects(first, (err) => err === failure);
+  assert.equal(globalThis.kenriEvaluate, undefined);
+});
+
+test('failed startup does not remove a replacement evaluator', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?startup-replacement');
+  const replacement = () => '{}';
+  mockWasmRuntime(t, async () => {
+    globalThis.kenriEvaluate = () => '{}';
+    await Promise.resolve();
+    globalThis.kenriEvaluate = replacement;
+    throw new Error('startup failed');
+  });
+
+  await assert.rejects(loadWasmEngine(), /startup failed/);
+  assert.equal(globalThis.kenriEvaluate, replacement);
+  await assert.rejects(loadWasmEngine({ expectedSha256: '0'.repeat(64) }), /digest is unavailable/);
+  assert.equal(await loadWasmEngine(), replacement);
+});
+
+test('a function first seen at startup failure is not owned by the loader', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?unconfirmed');
+  const replacement = () => '{}';
+  mockWasmRuntime(t, async () => {
+    await Promise.resolve();
+    globalThis.kenriEvaluate = () => '{}';
+    queueMicrotask(() => { globalThis.kenriEvaluate = replacement; });
+    throw new Error('startup failed');
+  });
+
+  await assert.rejects(loadWasmEngine(), /startup failed/);
+  assert.equal(globalThis.kenriEvaluate, replacement);
+});
+
+test('Go exiting before readiness fails startup with or without an export', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?early-exit');
+  let runs = 0;
+  mockWasmRuntime(t, async () => {
+    if (++runs === 2) globalThis.kenriEvaluate = () => '{}';
+  });
+
+  await assert.rejects(loadWasmEngine({ readyTimeoutMs: 50 }), /runtime exited/i);
+  await assert.rejects(loadWasmEngine(), /runtime exited/i);
+  assert.equal(globalThis.kenriEvaluate, undefined);
+  assert.equal(runs, 2);
+});
+
+test('loadWasmEngine retries with a fresh runtime after partial registration', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?retry');
+  const evaluator = () => '{}';
+  let runs = 0;
+  mockWasmRuntime(t, async () => {
+    if (++runs <= 2) {
+      // Fail both during startup microtasks and between readiness polls.
+      if (runs === 1) await Promise.resolve();
+      else await new Promise((resolve) => setImmediate(resolve));
+      globalThis.kenriEvaluate = () => { throw new Error('runtime exited'); };
+      throw new Error('registration failed');
+    }
+    setImmediate(() => { globalThis.kenriEvaluate = evaluator; });
+    // Go's run promise stays pending while the evaluator is usable.
+    return new Promise(() => {});
+  });
+
+  await assert.rejects(loadWasmEngine(), /registration failed/);
+  await assert.rejects(loadWasmEngine(), /registration failed/);
+  assert.equal(await loadWasmEngine(), evaluator);
+  assert.equal(runs, 3);
+});
+
+test('an existing local client reloads after Go exits normally', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?exit');
+  const runtime = Promise.withResolvers();
+  let runs = 0;
+  mockWasmRuntime(t, () => {
+    const run = ++runs;
+    globalThis.kenriEvaluate = () => JSON.stringify({ run });
+    return run === 1 ? runtime.promise : new Promise(() => {});
+  });
+  const client = new KenriLocalClient();
+  t.mock.method(client, '_loadEngine', loadWasmEngine);
+  const evaluate = () => client.evaluate({}, {}, '2026-01-01');
+  assert.equal((await evaluate()).data.run, 1);
+  runtime.resolve();
+  await runtime.promise;
+  assert.equal(globalThis.kenriEvaluate, undefined);
+  const results = await Promise.all([evaluate(), evaluate()]);
+  assert.deepEqual(results.map(({ data }) => data.run), [2, 2]);
+  assert.equal(runs, 2);
+});
+
+test('a timed-out runtime that registers and exits before retry is not reused', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?late-registration');
+  const first = Promise.withResolvers();
+  const fresh = () => '{}';
+  let runs = 0;
+  mockWasmRuntime(t, () => {
+    if (++runs === 1) return first.promise;
+    globalThis.kenriEvaluate = fresh;
+    return new Promise(() => {});
+  });
+
+  await assert.rejects(loadWasmEngine({ readyTimeoutMs: 1 }), /timed out/);
+  globalThis.kenriEvaluate = () => { throw new Error('runtime exited'); };
+  first.resolve();
+  await first.promise;
+
+  assert.equal(await loadWasmEngine(), fresh);
+  assert.equal(runs, 2);
+});
+
+test('an exit after a startup timeout cannot invalidate a successful retry', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?timeout-retry');
+  const first = Promise.withResolvers();
+  let runs = 0;
+  mockWasmRuntime(t, () => {
+    if (++runs === 1) return first.promise;
+    globalThis.kenriEvaluate = () => '{}';
+    return new Promise(() => {});
+  });
+  await assert.rejects(loadWasmEngine({ readyTimeoutMs: 1 }), /timed out/);
+  const retry = loadWasmEngine();
+  const evaluator = await retry;
+  first.resolve();
+  await first.promise;
+  assert.equal(globalThis.kenriEvaluate, evaluator);
+  assert.equal(loadWasmEngine(), retry);
+});
+
+test('a late Go failure leaves a replacement evaluator intact', async (t) => {
+  const { loadWasmEngine } = await import('./widget/wasm-loader.mjs?replacement');
+  const runtime = Promise.withResolvers();
+  const replacement = () => '{}';
+  mockWasmRuntime(t, () => {
+    globalThis.kenriEvaluate = () => '{}';
+    return runtime.promise;
+  });
+
+  await loadWasmEngine();
+  globalThis.kenriEvaluate = replacement;
+  runtime.reject(new Error('runtime exited'));
+  await assert.rejects(runtime.promise, /runtime exited/);
+  assert.equal(await loadWasmEngine(), replacement);
+});
+
 test('KenriLocalClient forwards expectedSha256 to loadEngine', async () => {
   const digest = 'a'.repeat(64);
   const seenOptions = [];

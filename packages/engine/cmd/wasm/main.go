@@ -3,82 +3,68 @@
 package main
 
 import (
+	"strconv"
 	"syscall/js"
 
 	"github.com/SynthReaper/Kenri/packages/engine/wasmbridge"
 )
 
-func optionalArgString(args []js.Value, index int) string {
-	if len(args) <= index || args[index].IsUndefined() || args[index].IsNull() {
-		return ""
+func requireArgString(arg js.Value, index int) (value, errJSON string) {
+	typeError := func() string {
+		return wasmbridge.MarshalError("argument " + strconv.Itoa(index+1) + " must be a string")
 	}
-	return args[index].String()
+	// syscall/js can panic in Type itself for unsupported JS values such as BigInt.
+	defer func() {
+		if recover() != nil {
+			errJSON = typeError()
+		}
+	}()
+	if arg.Type() != js.TypeString {
+		return "", typeError()
+	}
+	return arg.String(), ""
+}
+
+// Each export takes required strings followed by one optional string.
+func stringFunc(required int, signature string, call func([]string) string) js.Func {
+	return js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) < required {
+			return wasmbridge.MarshalError("expected " + signature)
+		}
+		values := make([]string, required+1)
+		for i := range values {
+			if i == required && (len(args) == required || args[i].IsUndefined() || args[i].IsNull()) {
+				break
+			}
+			value, errJSON := requireArgString(args[i], i)
+			if errJSON != "" {
+				return errJSON
+			}
+			values[i] = value
+		}
+		return call(values)
+	})
 }
 
 func main() {
-	js.Global().Set("kenriEvaluate", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if len(args) < 3 {
-			return wasmbridge.MarshalError("expected (rulepackJson, inputsJson, asOf[, optionsJson])")
-		}
-		return wasmbridge.EvalJSON(
-			args[0].String(),
-			args[1].String(),
-			args[2].String(),
-			optionalArgString(args, 3),
-		)
+	js.Global().Set("kenriEvaluate", stringFunc(3, "(rulepackJson, inputsJson, asOf[, optionsJson])", func(args []string) string {
+		return wasmbridge.EvalJSON(args[0], args[1], args[2], args[3])
 	}))
 
-	js.Global().Set("kenriScreen", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if len(args) < 4 {
-			return wasmbridge.MarshalError("expected (rulepacksJson, jurisdiction, inputsJson, asOf[, optionsJson])")
-		}
-		return wasmbridge.ScreenJSON(
-			args[0].String(),
-			args[1].String(),
-			args[2].String(),
-			args[3].String(),
-			optionalArgString(args, 4),
-			false,
-		)
+	const screen = "(rulepacksJson, jurisdiction, inputsJson, asOf[, optionsJson])"
+	js.Global().Set("kenriScreen", stringFunc(4, screen, func(args []string) string {
+		return wasmbridge.ScreenJSON(args[0], args[1], args[2], args[3], args[4], false)
+	}))
+	js.Global().Set("kenriScreenExplicit", stringFunc(4, screen, func(args []string) string {
+		return wasmbridge.ScreenJSON(args[0], args[1], args[2], args[3], args[4], true)
 	}))
 
-	js.Global().Set("kenriScreenExplicit", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if len(args) < 4 {
-			return wasmbridge.MarshalError("expected (rulepacksJson, jurisdiction, inputsJson, asOf[, optionsJson])")
-		}
-		return wasmbridge.ScreenJSON(
-			args[0].String(),
-			args[1].String(),
-			args[2].String(),
-			args[3].String(),
-			optionalArgString(args, 4),
-			true,
-		)
+	js.Global().Set("kenriEvaluateBundle", stringFunc(3, "(rulepacksJson, inputsJson, asOf[, optionsJson])", func(args []string) string {
+		return wasmbridge.EvaluateBundleJSON(args[0], args[1], args[2], args[3])
 	}))
 
-	js.Global().Set("kenriEvaluateBundle", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if len(args) < 3 {
-			return wasmbridge.MarshalError("expected (rulepacksJson, inputsJson, asOf[, optionsJson])")
-		}
-		return wasmbridge.EvaluateBundleJSON(
-			args[0].String(),
-			args[1].String(),
-			args[2].String(),
-			optionalArgString(args, 3),
-		)
-	}))
-
-	js.Global().Set("kenriSimulate", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if len(args) < 4 {
-			return wasmbridge.MarshalError("expected (rulepackJson, inputsJson, from, to[, step])")
-		}
-		return wasmbridge.SimulateJSON(
-			args[0].String(),
-			args[1].String(),
-			args[2].String(),
-			args[3].String(),
-			optionalArgString(args, 4),
-		)
+	js.Global().Set("kenriSimulate", stringFunc(4, "(rulepackJson, inputsJson, from, to[, step])", func(args []string) string {
+		return wasmbridge.SimulateJSON(args[0], args[1], args[2], args[3], args[4])
 	}))
 
 	select {}

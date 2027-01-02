@@ -24,6 +24,39 @@ test("the exported Go WASM evaluates benefit-specific rules", async (t) => {
   const { instance } = await WebAssembly.instantiate(readAsset("kenri.wasm"), go.importObject);
   void go.run(instance);
 
+  await t.test("WASM exports reject non-string arguments without stopping the runtime", () => {
+    const { rulepack } = checks["tv-licence"];
+    const pack = JSON.stringify(rulepack);
+    const packs = JSON.stringify([rulepack]);
+    const inputs = JSON.stringify({ age: 75, receives_pension_credit: true });
+    const date = rulepack.effective.from;
+    const calls = {
+      kenriEvaluate: [pack, inputs, date],
+      kenriScreen: [packs, "", inputs, date],
+      kenriScreenExplicit: [packs, "", inputs, date],
+      kenriEvaluateBundle: [packs, inputs, date],
+      kenriSimulate: [pack, inputs, date, date],
+    };
+
+    const badValues = [null, 42, undefined, false, {}];
+    for (const [name, args] of Object.entries(calls)) {
+      const call = globalThis[name];
+      assert.match(JSON.parse(call(...args.slice(0, -1))).error, /^expected \(/, name);
+      for (let i = 0; i <= args.length; i++) {
+        const invalid = [...args];
+        invalid[i] = badValues[i];
+        assert.deepEqual(JSON.parse(call(...invalid)), { error: `argument ${i + 1} must be a string` }, name);
+      }
+      const result = call(...args);
+      assert.equal(JSON.parse(result).error, undefined, name);
+      assert.equal(call(...args, undefined), result, name);
+      assert.equal(call(...args, null), result, name);
+    }
+
+    assert.deepEqual(JSON.parse(globalThis.kenriEvaluate(1n, inputs, date)), { error: "argument 1 must be a string" });
+    assert.equal(JSON.parse(globalThis.kenriEvaluate(pack, inputs, date)).outcome, "eligible");
+  });
+
   const evaluate = (slug, inputs) => {
     const { rulepack } = checks[slug];
     return JSON.parse(globalThis.kenriEvaluate(JSON.stringify(rulepack), JSON.stringify(inputs), rulepack.effective.from));
