@@ -59,7 +59,7 @@ Run commands from the repository root (`d:\Projects\Kenri` or repo root) unless 
 - **Key CI Workflows (`.github/workflows/`):**
   - Verification & budgets: `verify-all.yml`, `rulepack-diff.yml`, `wasm-budget.yml`, `fuzz.yml` (engine parser/eval/decimal/date + monitor + worker-packet, uploads crash corpora on failure), `actionlint.yml`, `openapi-lint.yml`, `workspace-db.yml` (includes bare `auth.uid()` check on new migrations).
   - Security, release & ops: `codeql.yml` (SHA-pinned), `security.yml` (`gitleaks` + `govulncheck` + `pnpm audit`), `release.yml` (builds and uploads `kenri.wasm`, `SHA256SUMS.txt`, and SPDX SBOMs directly to GitHub Releases), `monitor-freshness.yml`, `deploy-vercel.yml`, `import-benefits.yml` (pre-import JSON array sanity check).
-  - Config & contract: `.github/release.yml` (categorized release notes) and `.github/scripts/workflows.test.js` (enforces SHA pinning, `permissions: {}`, `timeout-minutes`, `concurrency` on PR workflows, and `go-version-file`).
+  - Config & contract: `.github/release.yml` (categorized release notes) and `.github/scripts/workflows.test.js` (enforces SHA pinning, `permissions: {}`, `persist-credentials: false` on checkouts, `timeout-minutes`, `concurrency` on PR workflows, and `go-version-file`).
 
 ## Git, PR & WOCS Workflow Rules
 

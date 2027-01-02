@@ -33,6 +33,8 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Check new migrations wrap auth.uid() as (select auth.uid())
         run: |
           set -euo pipefail
