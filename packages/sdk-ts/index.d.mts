@@ -59,12 +59,30 @@ export interface Decision {
   decision_digest: string;
 }
 
+export type InteractionType = 'excludes' | 'passported_by' | 'requires_not' | 'offset_note';
+
+export interface InteractionResult {
+  type: InteractionType;
+  scheme_id: string;
+  criterion_id?: string;
+  note?: string;
+  result: number;
+}
+
+export interface BundleDecision extends Decision {
+  interactions?: InteractionResult[];
+}
+
 export interface EvaluateResponse {
   data: Decision;
 }
 
 export interface ScreenResponse {
   data: Decision[];
+}
+
+export interface EvaluateBundleResponse {
+  data: BundleDecision[];
 }
 
 /** The documented `POST /v1/packets` body. */
@@ -119,6 +137,7 @@ export declare class KenriClient {
   getSchemeVersions(id: string, options?: RequestOptions): Promise<JsonObject>;
   evaluate(rulepack: JsonObject, inputs: Inputs, asOf: string, options?: EvaluateRequestOptions): Promise<EvaluateResponse>;
   screen(rulepacks: JsonObject[], inputs: Inputs, asOf: string, options?: ScreenRequestOptions): Promise<ScreenResponse>;
+  evaluateBundle(rulepacks: JsonObject[], inputs: Inputs, asOf: string, options?: EvaluateRequestOptions): Promise<EvaluateBundleResponse>;
   generatePacket(
     schemeId: string,
     version: string,
@@ -130,6 +149,12 @@ export declare class KenriClient {
 }
 
 export type WasmEvaluator = (rulepackJson: string, inputsJson: string, asOf: string, optionsJson?: string) => string;
+export type WasmBundleEvaluator = (
+  rulepacksJson: string,
+  inputsJson: string,
+  asOf: string,
+  optionsJson?: string,
+) => string;
 export type WasmScreener = (
   rulepacksJson: string,
   jurisdiction: string,
@@ -179,6 +204,8 @@ export interface KenriLocalClientOptions {
   evaluator?: WasmEvaluator;
   /** Optional batch WASM screener function (defaults to globalThis.kenriScreen when loaded). */
   screener?: WasmScreener;
+  /** Optional WASM interaction bundle evaluator function (defaults to globalThis.kenriEvaluateBundle when loaded). */
+  bundleEvaluator?: WasmBundleEvaluator;
   /** Provide alongside a custom engine to enable local simulation. */
   simulator?: WasmSimulator;
   /** Optional SHA-256 hex digest (with or without `sha256:` prefix) to verify the loaded WASM binary. */
@@ -190,5 +217,6 @@ export declare class KenriLocalClient {
   /** Inclusive date range. The engine defaults to daily steps when omitted. */
   simulate(rulepack: JsonObject, inputs: Inputs, from: string, to: string, step?: string): Promise<{ data: Simulation }>;
   evaluate(rulepack: JsonObject, inputs: Inputs, asOf: string, options?: LocalEvaluateOptions): Promise<EvaluateResponse>;
+  evaluateBundle(rulepacks: JsonObject[], inputs: Inputs, asOf: string, options?: LocalEvaluateOptions): Promise<EvaluateBundleResponse>;
   screen(rulepacks: JsonObject[], inputs: Inputs, asOf: string, options?: LocalScreenOptions): Promise<ScreenResponse>;
 }
