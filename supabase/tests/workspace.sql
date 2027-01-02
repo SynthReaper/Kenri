@@ -1215,6 +1215,70 @@ begin
   end if;
 end $$;
 
+-- Bulk triage skips non-object entries and locks the caller's role row (#650).
+-- A lock held by the bulk function itself records this transaction's id on a new
+-- reviewer's row; locks taken and rolled back by per-entry subtransactions do not.
+reset role;
+insert into auth.users(id) values ('20000000-0000-4000-8000-000000000650');
+insert into public.workspace_members(id,display_name,role)
+  values ('20000000-0000-4000-8000-000000000650','Lock check','reviewer');
+do $$
+declare res jsonb;
+begin
+  if (select xmax::text from public.workspace_members where id = '20000000-0000-4000-8000-000000000650') <> '0' then
+    raise exception 'Role row was already locked before bulk triage';
+  end if;
+  perform set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000650',true);
+  res := public.workspace_bulk_transition('[123, null]', 'approve', 'Only non-object entries here.');
+  if (res ->> 'updated_count')::integer <> 0 or (res ->> 'skipped_count')::integer <> 2 then
+    raise exception 'Unexpected counts for non-object batch: %', res;
+  end if;
+  if (select xmax::text from public.workspace_members where id = '20000000-0000-4000-8000-000000000650')
+       <> (txid_current() % 4294967296)::text then
+    raise exception 'Bulk triage did not lock the caller role row';
+  end if;
+end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+do $$
+declare b public.workspace_proposals;
+begin
+  b := public.workspace_save_spec(
+    null, null, 'Bulk triage mixed batch', 'United Kingdom', 'Housing', 'Test Authority',
+    'Proposal sent in a batch with malformed entries.', 'https://example.gov/bulk-triage-mixed',
+    'Verified official source for the mixed batch test.', 'bulk-triage-mixed', '{}'::jsonb, '{}'::jsonb
+  );
+  b := public.workspace_transition(b.id, b.version, 'submit', '');
+  perform set_config('test.bulk_mixed', b.id::text, true);
+end $$;
+
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000004',true);
+do $$
+declare
+  b public.workspace_proposals;
+  res jsonb;
+begin
+  select * into b from public.workspace_proposals where id = current_setting('test.bulk_mixed')::uuid;
+  res := public.workspace_bulk_transition(
+    jsonb_build_array(
+      123, null, 'text', true, jsonb_build_array(1),
+      jsonb_build_object('id', b.id, 'expected_version', b.version)
+    ),
+    'approve', 'Approve the valid entry and skip the rest.'
+  );
+  if (res ->> 'updated_count')::integer <> 1 or (res ->> 'skipped_count')::integer <> 5 then
+    raise exception 'Unexpected mixed batch counts: %', res;
+  end if;
+  if (select count(*) from jsonb_array_elements(res -> 'results') r
+      where r ->> 'status' = 'skipped' and r ->> 'id' = ''
+        and r ->> 'error' = 'Each entry must be a JSON object') <> 5 then
+    raise exception 'Non-object entries were not recorded with a clear reason: %', res;
+  end if;
+  select * into b from public.workspace_proposals where id = b.id;
+  if b.status <> 'approved' then raise exception 'Valid entry in a mixed batch was not approved'; end if;
+end $$;
+
 -- Team role totals cover every member and are visible to admins only (#541).
 -- .001 = user, .002 = contributor, .004 = reviewer, .005 = admin, .006 = master_admin
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000005',true);
