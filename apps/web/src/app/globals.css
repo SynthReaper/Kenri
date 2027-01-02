@@ -550,9 +550,10 @@ progress::-moz-progress-bar { background: #825697; }
 .cliff-curve-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .4rem .8rem; margin-bottom: .45rem; }
 .cliff-curve-title { font-size: .84rem; font-weight: 600; color: var(--ink); }
 .cliff-curve-meta { font-size: .78rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-.cliff-curve-svg { display: block; width: 100%; height: auto; max-width: 24rem; }
+.cliff-curve-plot { max-width: 24rem; }
+.cliff-curve-svg { display: block; width: 100%; height: auto; }
 .cliff-gridline { stroke: var(--line); stroke-width: 1; }
-.cliff-curve-axis { display: flex; justify-content: space-between; max-width: 24rem; font-size: .75rem; font-variant-numeric: tabular-nums; margin-top: .25rem; }
+.cliff-curve-axis { display: flex; justify-content: space-between; font-size: .75rem; font-variant-numeric: tabular-nums; margin-top: .25rem; }
 .cliff-markers-wrap { margin-top: .5rem; }
 .cliff-markers { display: flex; flex-wrap: wrap; list-style: none; gap: .5rem; margin: 0; padding: 0; }
 .cliff-marker { min-height: 2rem; padding: .25rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--white); color: var(--ink); font: 500 .78rem/1.2 Manrope, system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
