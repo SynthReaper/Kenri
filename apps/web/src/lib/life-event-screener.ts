@@ -147,6 +147,7 @@ const STUDENT_INPUT_IDS = [
   "is_student",
   "currently_enrolled",
 ] as const;
+export const SENIOR_INPUT_IDS = ["senior", "is_senior", "over_65"] as const;
 
 const OUTCOMES = new Set(["eligible", "ineligible", "needs_info", "not_in_force"]);
 const REVIEW_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -277,6 +278,10 @@ export function profileToSharedAnswers(
   if (profile.student === "yes" || profile.student === "no") {
     const enrolled = profile.student === "yes";
     for (const id of STUDENT_INPUT_IDS) answers[id] = enrolled;
+  }
+  if (profile.senior === "yes" || profile.senior === "no") {
+    const senior = profile.senior === "yes";
+    for (const id of SENIOR_INPUT_IDS) answers[id] = senior;
   }
   return answers;
 }
@@ -643,7 +648,7 @@ export function screenProgramsLocally(
     return { groups: groupScreenedSchemes([]), errors: [], stale };
   }
 
-  const shared = profileToSharedAnswers(profile);
+  const shared = profileToSharedAnswers({ ...profile, senior: "" });
   const exactIncome = parseExactIncome(profile);
   const bounds =
     exactIncome === undefined && profile.incomeBand
@@ -672,13 +677,31 @@ export function screenProgramsLocally(
           screen(batch.map((program) => program.rulepack), "", answers, asOf),
         );
 
-  const decisions = screenBatch(withoutIncome, shared);
+  // A rulepack may use a senior ID for a value of its own, and a batch answer could
+  // replace it. So only programs that declare a senior input get the senior answer,
+  // and they are screened one at a time.
+  const screenWithSenior = (
+    candidates: readonly ScreenableProgram[],
+    answers: Record<string, boolean | number>,
+  ): Map<ScreenableProgram, WasmDecision> => {
+    const seniorOnly = { ...EMPTY_PROFILE, senior: profile.senior };
+    const batch: ScreenableProgram[] = [];
+    const screened: Array<[ScreenableProgram, WasmDecision]> = [];
+    for (const program of candidates) {
+      const senior = mapProfileToRulepackInputs(seniorOnly, program.rulepack);
+      if (Object.keys(senior).length === 0) batch.push(program);
+      else screened.push(...screenBatch([program], { ...answers, ...senior }));
+    }
+    return new Map([...screenBatch(batch, answers), ...screened]);
+  };
+
+  const decisions = screenWithSenior(withoutIncome, shared);
   if (exactIncome !== undefined) {
-    const screened = screenBatch(withIncome, withIncomeAnswers(shared, exactIncome));
+    const screened = screenWithSenior(withIncome, withIncomeAnswers(shared, exactIncome));
     for (const [program, decision] of screened) decisions.set(program, decision);
   } else if (bounds) {
-    const low = screenBatch(withIncome, withIncomeAnswers(shared, bounds.min));
-    const high = screenBatch(withIncome, withIncomeAnswers(shared, bounds.max));
+    const low = screenWithSenior(withIncome, withIncomeAnswers(shared, bounds.min));
+    const high = screenWithSenior(withIncome, withIncomeAnswers(shared, bounds.max));
     for (const program of withIncome) {
       const resolved = resolveBandDecision(
         program,

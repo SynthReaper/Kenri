@@ -124,12 +124,76 @@ test("life-event presets fill the shared profile without leaving the tab", () =>
 test("unanswered age stays unknown even when senior is yes", () => {
   assert.deepEqual(
     profileToSharedAnswers({ ...EMPTY_PROFILE, senior: "yes" }),
-    {},
+    { senior: true, is_senior: true, over_65: true },
   );
   assert.deepEqual(
     mapProfileToRulepackInputs({ ...EMPTY_PROFILE, senior: "yes" }, tvLicence),
     {},
   );
+});
+
+function seniorRulepack(inputId, type = "bool") {
+  return { id: "test.senior", inputs: [{ id: inputId, type }] };
+}
+
+test("senior answer maps onto each declared senior input", () => {
+  for (const id of ["senior", "is_senior", "over_65"]) {
+    const answersFor = (senior) =>
+      mapProfileToRulepackInputs({ ...EMPTY_PROFILE, senior }, seniorRulepack(id));
+    assert.deepEqual(answersFor("yes"), { [id]: true });
+    assert.deepEqual(answersFor("no"), { [id]: false });
+    assert.deepEqual(answersFor(""), {});
+  }
+});
+
+test("senior answer is left out when it is undeclared or has another type", () => {
+  for (const senior of ["yes", "no"]) {
+    const profile = { ...EMPTY_PROFILE, senior };
+    assert.deepEqual(mapProfileToRulepackInputs(profile, pell), {});
+    assert.deepEqual(mapProfileToRulepackInputs(profile, seniorRulepack("senior", "int")), {});
+  }
+});
+
+test("senior answer changes the result on both evaluation paths", () => {
+  const program = { ...ukProgram, rulepack: seniorRulepack("is_senior") };
+  const evaluate = (rulepack, answers) => {
+    if (answers.is_senior === undefined) return decision(rulepack.id, "needs_info", ["is_senior"]);
+    return decision(rulepack.id, answers.is_senior ? "eligible" : "ineligible");
+  };
+  const screen = (rulepacks, _jurisdiction, answers) =>
+    rulepacks.map((rulepack) => evaluate(rulepack, answers));
+
+  for (const [senior, outcome] of [["yes", "eligible"], ["no", "ineligible"], ["", "needs_info"]]) {
+    const profile = { ...EMPTY_PROFILE, senior };
+    const viaScreen = screenProgramsLocally([program], profile, "2026-12-21", screen);
+    const viaEvaluate = screenProgramsLocally([program], profile, "2026-12-21", () => null, evaluate);
+    assert.equal(viaScreen.groups[outcome].length, 1);
+    assert.equal(viaEvaluate.groups[outcome].length, 1);
+  }
+});
+
+test("batch screening sends the senior answer only to programs that declare it", () => {
+  const inputs = [{ id: "age", type: "int" }];
+  const programs = [
+    { id: "test.derived", inputs, derived: [{ id: "is_senior", expr: "age >= 65" }] },
+    { id: "test.parameter", inputs, parameters: [{ id: "is_senior", type: "bool", values: [] }] },
+    seniorRulepack("is_senior"),
+  ].map((rulepack) => ({ ...ukProgram, rulepack }));
+  const sent = {};
+  const screen = (rulepacks, _jurisdiction, answers) =>
+    rulepacks.map((rulepack) => {
+      sent[rulepack.id] = answers;
+      return decision(rulepack.id, "eligible");
+    });
+
+  const profile = { ...EMPTY_PROFILE, age: "50", senior: "yes" };
+  const result = screenProgramsLocally(programs, profile, "2026-12-21", screen);
+  assert.equal(result.errors.length, 0);
+  assert.deepEqual(sent, {
+    "test.derived": { age: 50, applicant_age: 50 },
+    "test.parameter": { age: 50, applicant_age: 50 },
+    "test.senior": { age: 50, applicant_age: 50, is_senior: true },
+  });
 });
 
 test("shared profile maps onto declared rulepack inputs only", () => {
