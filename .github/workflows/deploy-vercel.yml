@@ -62,11 +62,16 @@ jobs:
           node scripts/smoke-workspace.mjs --check-config
           node scripts/configure-workspace-host.mjs --verify-auth
       - name: Build static Next.js export
+        env:
+          NEXT_PUBLIC_BUNDLE_PUBLIC_KEY_PEM: ${{ vars.BUNDLE_PUBLIC_KEY_PEM }}
+          NEXT_PUBLIC_BUNDLE_PUBLISHER_KEYS: ${{ vars.BUNDLE_PUBLISHER_KEYS }}
+          NEXT_PUBLIC_KENRI_WASM_SHA256: ${{ vars.KENRI_WASM_SHA256 }}
         run: |
           npm install --global pnpm@11.10.0
           pnpm --dir apps/web install --frozen-lockfile --ignore-scripts
           pnpm --dir apps/web build
-          pnpm --dir apps/web test
+      - name: Test static Next.js export
+        run: pnpm --dir apps/web test
       - name: Prepare the host configuration
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}

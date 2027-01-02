@@ -66,3 +66,29 @@ test('pull_request workflows declare concurrency groups', () => {
     }
   }
 });
+
+test('Vercel builds receive optional regional bundle verification variables', () => {
+  const workflow = workflows.find((entry) => entry.name === 'deploy-vercel.yml');
+  assert.ok(workflow);
+  const buildStep = workflow.source.split(/^\s*- name: Build static Next\.js export\s*$/m)[1]?.split(/^\s*- name:/m)[0] ?? '';
+  assert.match(buildStep, /NEXT_PUBLIC_BUNDLE_PUBLIC_KEY_PEM: \$\{\{ vars\.BUNDLE_PUBLIC_KEY_PEM \}\}/);
+  assert.match(buildStep, /NEXT_PUBLIC_BUNDLE_PUBLISHER_KEYS: \$\{\{ vars\.BUNDLE_PUBLISHER_KEYS \}\}/);
+  assert.match(buildStep, /NEXT_PUBLIC_KENRI_WASM_SHA256: \$\{\{ vars\.KENRI_WASM_SHA256 \}\}/);
+  assert.match(buildStep, /pnpm --dir apps\/web build/);
+  assert.doesNotMatch(buildStep, /pnpm --dir apps\/web test/);
+
+  const testStep = workflow.source.split(/^\s*- name: Test static Next\.js export\s*$/m)[1]?.split(/^\s*- name:/m)[0] ?? '';
+  assert.match(testStep, /pnpm --dir apps\/web test/);
+  assert.doesNotMatch(testStep, /NEXT_PUBLIC_KENRI_WASM_SHA256|^\s*env:/m);
+});
+
+test('release signatures are verified against the signing key public half', () => {
+  const workflow = workflows.find((entry) => entry.name === 'release.yml');
+  assert.ok(workflow);
+  const signingStep = workflow.source.split(/^\s*- name: Sign release artifacts with the publisher key\s*$/m)[1]?.split(/^\s*- name:/m)[0] ?? '';
+  assert.match(signingStep, /printf .*KENRI_BUNDLE_KEY.*openssl pkey[\s\S]*-pubout/);
+  assert.equal((signingStep.match(/go run \.\/bundle verify-file/g) ?? []).length, 3);
+  assert.match(signingStep, /kenri\.wasm\.sig/);
+  assert.match(signingStep, /checksums\.txt\.sig/);
+  assert.match(signingStep, /SHA256SUMS\.txt\.sig/);
+});
