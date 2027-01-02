@@ -12,6 +12,7 @@ import {
   programHasLiveChecker,
   regionsFromPrograms,
   screenProgramsLocally,
+  screeningErrorKey,
   type IncomeBand,
   type LifeEventId,
   type LifeEventProfile,
@@ -164,7 +165,7 @@ export function LifeEventScreener() {
   const [loadError, setLoadError] = useState(false);
   const [engineReady, setEngineReady] = useState(false);
   const [result, setResult] = useState<ScreeningResult | null>(null);
-  const [evalError, setEvalError] = useState("");
+  const [evalErrorKey, setEvalErrorKey] = useState("");
   const [retryTick, setRetryTick] = useState(0);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
 
@@ -216,7 +217,7 @@ export function LifeEventScreener() {
   function update<K extends keyof LifeEventProfile>(key: K, value: LifeEventProfile[K]) {
     setProfile((current) => ({ ...current, [key]: value, lifeEvent: key === "lifeEvent" ? current.lifeEvent : "" }));
     setResult(null);
-    setEvalError("");
+    setEvalErrorKey("");
   }
 
   function chooseLifeEvent(lifeEvent: LifeEventId) {
@@ -229,16 +230,16 @@ export function LifeEventScreener() {
       saveScreenerPrefill(next);
     }
     setResult(null);
-    setEvalError("");
+    setEvalErrorKey("");
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setEvalError("");
+    setEvalErrorKey("");
     setResult(null);
 
     if (!engineReady) {
-      setEvalError(t("screener.eval_error"));
+      setEvalErrorKey("screener.eval_error");
       return;
     }
 
@@ -257,7 +258,7 @@ export function LifeEventScreener() {
         clearScreenerPrefill();
       }
     } catch (error) {
-      setEvalError(error instanceof Error ? error.message : t("screener.eval_error"));
+      setEvalErrorKey(screeningErrorKey(error));
     }
   }
 
@@ -266,7 +267,7 @@ export function LifeEventScreener() {
     setReuseInTab(false);
     clearScreenerPrefill();
     setResult(null);
-    setEvalError("");
+    setEvalErrorKey("");
   }
 
   return (
@@ -438,9 +439,9 @@ export function LifeEventScreener() {
             {t("screener.no_programs")}
           </p>
         )}
-        {evalError && (
+        {evalErrorKey && (
           <p className="checker-message" role="alert">
-            {evalError}
+            {t(evalErrorKey)}
           </p>
         )}
       </form>
@@ -455,7 +456,7 @@ export function LifeEventScreener() {
               {t("screener.results_heading")}
             </h3>
             <p className="result-count" role="status">
-              {screenedCount} {screenedCount === 1 ? "program screened" : t("screener.programs_screened")}
+              {screenedCount} {t(screenedCount === 1 ? "screener.program_screened" : "screener.programs_screened")}
             </p>
             {result.errors.length > 0 && (
               <p className="checker-message" role="alert">

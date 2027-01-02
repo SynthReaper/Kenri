@@ -88,6 +88,13 @@ test("UI integrates opt-in checkbox and Clear pre-filled answers banner without 
   const checker = fs.readFileSync("apps/web/src/app/programs/detail/eligibility-check.tsx", "utf8");
   assert.match(screener, /Reuse my answers on program pages for this tab/);
   assert.match(screener, /useState\(false\)/);
-  assert.match(checker, /Clear pre-filled answers/);
+  assert.match(checker, /t\("checker\.prefilled_clear"\)/);
   assert.match(checker, /clearScreenerPrefill\(\)/);
+});
+
+test("restoring saved answers drops the pre-filled IDs, so Clear cannot wipe them", () => {
+  const checker = fs.readFileSync("apps/web/src/app/programs/detail/eligibility-check.tsx", "utf8");
+  const onRestore = checker.match(/onRestore=\{\(count\) => \{([^}]*)\}\}/);
+  assert.ok(onRestore);
+  assert.match(onRestore[1], /setPrefilledIds\(\[\]\)/);
 });

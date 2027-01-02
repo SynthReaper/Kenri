@@ -15,6 +15,7 @@ import {
   profileToSharedAnswers,
   reviewDueFromRulepack,
   screenProgramsLocally,
+  screeningErrorKey,
   toScreenableFromBuiltin,
   toScreenableFromLive,
 } from "../src/lib/life-event-screener.ts";
@@ -589,4 +590,25 @@ test("a failed listing is reported even when another listing with its rulepack i
       );
     }
   }
+});
+
+test("invalid age and income report a translatable message key", () => {
+  const screen = () => {
+    throw new Error("engine should not run");
+  };
+  const keyFor = (answers) => {
+    try {
+      screenProgramsLocally([ukProgram], { ...EMPTY_PROFILE, ...answers }, "2026-07-01", screen);
+    } catch (error) {
+      return screeningErrorKey(error);
+    }
+    return undefined;
+  };
+  for (const age of ["131", "-1", "30.5", "abc"]) assert.equal(keyFor({ age }), "screener.age_invalid", age);
+  for (const incomeAmount of ["-1", "10.5", "99999999999999999999"]) {
+    assert.equal(keyFor({ incomeAmount }), "screener.income_invalid", incomeAmount);
+  }
+  // Any other failure keeps the general message and never shows internal English text.
+  assert.equal(keyFor({ age: "30" }), "screener.eval_error");
+  assert.equal(screeningErrorKey("not an error"), "screener.eval_error");
 });
