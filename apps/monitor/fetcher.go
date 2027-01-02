@@ -412,6 +412,17 @@ func (f *Fetcher) FetchDigest(ctx context.Context, rawURL string) (string, error
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotModified && hasCached && cached.digest != "" {
+		f.mu.Lock()
+		if entry, ok := f.validators[rawURL]; ok && entry.digest == cached.digest {
+			if etag := resp.Header.Get("ETag"); etag != "" {
+				entry.etag = etag
+			}
+			if modified := resp.Header.Get("Last-Modified"); modified != "" {
+				entry.lastModified = modified
+			}
+			f.validators[rawURL] = entry
+		}
+		f.mu.Unlock()
 		return cached.digest, nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

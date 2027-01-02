@@ -604,3 +604,39 @@ func TestCheckURLsSkipsRobotsAndFetchWhenCancelled(t *testing.T) {
 		}
 	})
 }
+func TestConditionalGET304RefreshesValidators(t *testing.T) {
+	const page = "https://example.gov.in/page"
+	const oldDate = "Wed, 01 Jan 2025 00:00:00 GMT"
+	const newDate = "Thu, 02 Jan 2025 00:00:00 GMT"
+
+	f := NewFetcher([]string{"example.gov.in"})
+	f.Client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/robots.txt" {
+			return response(404, "", nil), nil
+		}
+		h := http.Header{}
+		switch req.Header.Get("If-None-Match") {
+		case `"v1"`:
+			h.Set("ETag", `"v2"`)
+			h.Set("Last-Modified", newDate)
+			return response(http.StatusNotModified, "", h), nil
+		case `"v2"`:
+			return response(http.StatusNotModified, "", nil), nil
+		}
+		h.Set("Content-Type", "text/plain")
+		h.Set("ETag", `"v1"`)
+		h.Set("Last-Modified", oldDate)
+		return response(200, "benefit rules", h), nil
+	})
+
+	for i := 0; i < 3; i++ {
+		if _, err := f.FetchDigest(context.Background(), page); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	etag, modified, ok := f.Validators(page)
+	if !ok || etag != `"v2"` || modified != newDate {
+		t.Fatalf("validators = %q, %q, ok=%v; want v2 and %q", etag, modified, ok, newDate)
+	}
+}
