@@ -286,3 +286,9 @@ func ScreenExplicitCompiledList(
 func (c *CompiledRulepack) EvaluateExplicit(in Inputs, asOf string, opt Options) (Decision, error) {
 	return c.Evaluate(explicitScreenInputs(c.rp, in), asOf, opt)
 }
+
+// EvaluateDeclared evaluates a compiled rulepack with only the caller's
+// declared non-reserved inputs, matching SchemeIndex.Screen.
+func (c *CompiledRulepack) EvaluateDeclared(in Inputs, asOf string, opt Options) (Decision, error) {
+	return c.Evaluate(declaredScreenInputs(c.rp, in), asOf, opt)
+}

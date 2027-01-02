@@ -184,7 +184,7 @@ func ScreenJSON(rulepacksJSON, jurisdiction, inputsJSON, asOf, optionsJSON strin
 		if explicitOnly {
 			dec, err = p.compiled.EvaluateExplicit(in, asOf, opts)
 		} else {
-			dec, err = p.compiled.Evaluate(in, asOf, opts)
+			dec, err = p.compiled.EvaluateDeclared(in, asOf, opts)
 		}
 		if err != nil {
 			return MarshalError(err.Error())
