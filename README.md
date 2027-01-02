@@ -178,6 +178,8 @@ Use opaque values for `X-Request-Id`. Never include secrets or personal data. Th
 
 We welcome contributors through **Winter of Code Social (WOCS)**, **Social Winter of Code 2027 (`SWoC27`)**, and open source:
 
+Kenri's 2027 relaunch is open to both programs. The project board groups the verified issue backlog by milestone; start with the open issues labeled `status/ready` and avoid assigning work that is already claimed.
+
 1. **Star** [`SynthReaper/Kenri`](https://github.com/SynthReaper/Kenri) first.
 2. Browse open unassigned issues labeled [`wocs`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3Awocs), [`SWoC27`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3ASWoC27), or [`good first issue`](https://github.com/SynthReaper/Kenri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), filtering by difficulty (`easy`, `medium`, `hard` for SWoC27; `difficulty/beginner`, `difficulty/intermediate`, `difficulty/advanced` for WOCS) or area (`area/*`).
 3. Share a brief plan and comment `/claim-wocs` (or `/assign-wocs`) for WOCS, or `/claim-swoc27` (or `/assign-swoc27`) for SWoC 2027 on an unassigned issue before coding (max **2 open assigned issues** per contributor; use `/unclaim` or `/unassign` to release, or `/status` to check your quota). The bot auto-labels according to the command you used.
@@ -187,7 +189,7 @@ We welcome contributors through **Winter of Code Social (WOCS)**, **Social Winte
 7. **AI Policy:** AI-assisted contributions are allowed with disclosure and mandatory human review. You must be able to explain every line you submit.
 8. For security vulnerabilities, never open a public issue — see [SECURITY.md](SECURITY.md).
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md), the [Wiki](https://github.com/SynthReaper/Kenri/wiki), and [GitHub Discussions](https://github.com/SynthReaper/Kenri/discussions).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md), the [Wiki](https://github.com/SynthReaper/Kenri/wiki), [GitHub Discussions](https://github.com/SynthReaper/Kenri/discussions), and the [project board](https://github.com/users/SynthReaper/projects/1). The [WOCS / SWoC 2027 community](https://chat.whatsapp.com/Ju1NtoqYYXq0p2l4Nm4ICS) is available for announcements, review help, CI errors and label fixes.
 
 ---
 

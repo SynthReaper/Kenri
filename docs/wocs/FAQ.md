@@ -2,7 +2,7 @@
 
 ### Can I start before assignment?
 
-Star `SynthReaper/Kenri` and comment `/claim` on an unassigned issue first (max **2 open assigned issues** at a time). Wait for assignment before implementing the work so contributors can see who is working on it. [Assignment policy](ISSUE-POLICY.md)
+Star `SynthReaper/Kenri` and comment `/claim-wocs` or `/assign-wocs` for WOCS, or `/claim-swoc27` or `/assign-swoc27` for SWoC 2027 (max **2 open assigned issues** at a time). Wait for assignment before implementing the work so contributors can see who is working on it. [Assignment policy](ISSUE-POLICY.md)
 
 ### Can I use AI tools?
 
