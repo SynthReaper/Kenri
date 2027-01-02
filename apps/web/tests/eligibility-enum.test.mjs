@@ -115,4 +115,9 @@ test("the checker renders enum inputs and scopes its DOM ids with useId", () => 
   assert.match(ui, /<progress id=\{progressId\}/);
   // What-If and reset can put an enum answer back into a radio group or select.
   assert.match(ui, /field instanceof HTMLInputElement \|\| field instanceof HTMLSelectElement/);
+  // Reading elements via HTMLFormElement.prototype avoids shadowed form.elements inputs (#626).
+  assert.match(
+    ui,
+    /Object\.getOwnPropertyDescriptor\(HTMLFormElement\.prototype,\s*"elements"\)\?\.get/,
+  );
 });

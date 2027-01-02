@@ -62,15 +62,17 @@ export interface SensitivityRulepack {
 export interface SensitivityQuestion extends EligibilityQuestionBounds {
   label?: string;
   hint?: string;
+  options?: Record<string, string>;
 }
 
 export type SensitivityValue = boolean | number | string;
 
 export interface SensitivityItem {
   inputId: string;
-  type: "bool" | "int" | "money" | "date";
+  type: "bool" | "int" | "money" | "date" | "enum";
   label: string;
   currency?: string;
+  options?: Record<string, string>;
   currentValue: SensitivityValue | undefined;
   suggestedValue: SensitivityValue;
   thresholdHint?: string;
@@ -487,11 +489,16 @@ function safeEvaluate(
 
 export function formatSensitivityValue(
   value: SensitivityValue | undefined,
-  type: "bool" | "int" | "money" | "date",
+  type: "bool" | "int" | "money" | "date" | "enum",
   currency?: string,
+  options?: Record<string, string>,
 ): string {
   if (value === undefined) return "Not answered";
   if (type === "bool") return value ? "Yes" : "No";
+  if (type === "enum") {
+    const raw = String(value);
+    return options?.[raw] ?? raw;
+  }
   if (type === "date") return String(value);
   if (type === "money" && currency) return `${currency} ${value}`;
   return String(value);
@@ -768,6 +775,52 @@ export function analyzeWhatIfSensitivity({
           ? `Setting this to ${formatSensitivityValue(chosen.candidate, input.type, input.currency)} changes the result to ${chosen.outcome}.`
           : `Testing ${formatSensitivityValue(chosen.candidate, input.type, input.currency)} keeps the result as ${chosen.outcome}.`,
         curve: curveByInput.get(input.id),
+      });
+      continue;
+    }
+
+    if (input.type === "enum") {
+      const options = Array.isArray(input.values)
+        ? input.values.filter((option): option is string => typeof option === "string" && option.trim().length > 0)
+        : [];
+      if (options.length === 0) continue;
+
+      const currentValue = typeof currentRaw === "string" && options.includes(currentRaw)
+        ? currentRaw
+        : undefined;
+      const candidates = options.filter((option) => option !== currentValue);
+      if (candidates.length === 0) continue;
+
+      let best: { candidate: string; outcome: WasmDecision["outcome"]; changes: boolean } | null = null;
+      for (const candidate of candidates) {
+        const nextAnswers: Record<string, EligibilityAnswer> = {
+          ...answers,
+          [input.id]: candidate,
+        };
+        const decision = safeEvaluate(evaluate, rulepackJson, nextAnswers, asOf);
+        if (!decision) continue;
+        const changes = decision.outcome !== baselineDecision.outcome;
+        if (!best || (changes && !best.changes)) {
+          best = { candidate, outcome: decision.outcome, changes };
+        }
+      }
+
+      if (!best) continue;
+      const suggestedLabel = question?.options?.[best.candidate] ?? best.candidate;
+      items.push({
+        inputId: input.id,
+        type: "enum",
+        label,
+        options: question?.options,
+        currentValue,
+        suggestedValue: best.candidate,
+        currentOutcome: baselineDecision.outcome,
+        counterfactualOutcome: best.outcome,
+        changesOutcome: best.changes,
+        distance: 0,
+        reason: best.changes
+          ? `Choosing ${suggestedLabel} changes the result to ${best.outcome}.`
+          : `Choosing ${suggestedLabel} keeps the result as ${best.outcome}.`,
       });
       continue;
     }
