@@ -241,12 +241,27 @@ export function applyLifeEventPreset(
   return next;
 }
 
+/** An answer the person can correct. `messageKey` is the translation key of its message. */
+export class ProfileInputError extends Error {
+  readonly messageKey: string;
+
+  constructor(messageKey: string, message: string) {
+    super(message);
+    this.name = "ProfileInputError";
+    this.messageKey = messageKey;
+  }
+}
+
+export function screeningErrorKey(error: unknown): string {
+  return error instanceof ProfileInputError ? error.messageKey : "screener.eval_error";
+}
+
 export function parseProfileAge(profile: LifeEventProfile): number | undefined {
   const raw = profile.age.trim();
   if (!raw) return undefined;
   const parsed = Number(raw);
   if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 130) {
-    throw new Error("Please enter a whole age between 0 and 130.");
+    throw new ProfileInputError("screener.age_invalid", "Please enter a whole age between 0 and 130.");
   }
   return parsed;
 }
@@ -256,7 +271,7 @@ export function parseExactIncome(profile: LifeEventProfile): number | undefined 
   if (!raw) return undefined;
   const parsed = Number(raw);
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
-    throw new Error("Please enter a whole income amount.");
+    throw new ProfileInputError("screener.income_invalid", "Please enter a whole income amount.");
   }
   return parsed;
 }

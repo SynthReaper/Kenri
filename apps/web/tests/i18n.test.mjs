@@ -258,3 +258,28 @@ test("all five locale dictionaries have complete non-empty parity and citizen UI
     }
   }
 });
+
+test("screener errors, counts and the pre-fill banner are translated in every locale", () => {
+  const keys = [
+    "screener.age_invalid",
+    "screener.income_invalid",
+    "screener.program_screened",
+    "screener.programs_screened",
+    "checker.prefilled_notice",
+    "checker.prefilled_clear",
+  ];
+  for (const key of keys) {
+    const english = translate("en", key);
+    assert.notEqual(english, key, `en missing ${key}`);
+    for (const locale of SUPPORTED_LOCALES.filter((code) => code !== "en")) {
+      assert.ok(LOCALE_DICTIONARIES[locale][key]?.trim(), `${locale} missing ${key}`);
+      assert.notEqual(translate(locale, key), english, `${locale} still uses English for ${key}`);
+    }
+  }
+
+  const screener = fs.readFileSync("apps/web/src/app/life-event-screener.tsx", "utf8");
+  const checker = fs.readFileSync("apps/web/src/app/programs/detail/eligibility-check.tsx", "utf8");
+  assert.doesNotMatch(screener, /"program screened"/);
+  assert.doesNotMatch(screener, /error\.message/);
+  assert.doesNotMatch(checker, /pre-filled/);
+});
