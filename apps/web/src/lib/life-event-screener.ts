@@ -631,16 +631,6 @@ function resolveBandDecision(
   return uncertainIncomeDecision(program, asOf, lowDecision);
 }
 
-/** True when the rulepack works out a senior value itself, for example from age. */
-function derivesSenior(rulepack: Record<string, unknown>): boolean {
-  return (
-    Array.isArray(rulepack.derived) &&
-    rulepack.derived.some(
-      (item) => isRecord(item) && (SENIOR_INPUT_IDS as readonly unknown[]).includes(item.id),
-    )
-  );
-}
-
 export function screenProgramsLocally(
   programs: readonly ScreenableProgram[],
   profile: LifeEventProfile,
@@ -658,7 +648,7 @@ export function screenProgramsLocally(
     return { groups: groupScreenedSchemes([]), errors: [], stale };
   }
 
-  const shared = profileToSharedAnswers(profile);
+  const shared = profileToSharedAnswers({ ...profile, senior: "" });
   const exactIncome = parseExactIncome(profile);
   const bounds =
     exactIncome === undefined && profile.incomeBand
@@ -677,29 +667,41 @@ export function screenProgramsLocally(
   }
 
   const screenBatch = (
-    candidates: readonly ScreenableProgram[],
+    batch: readonly ScreenableProgram[],
     answers: Record<string, boolean | number>,
-  ): Map<ScreenableProgram, WasmDecision> => {
-    // In a batch, the senior answer would replace a derived value with the same ID,
-    // so those programs are left for per-program evaluation.
-    const batch = candidates.filter(
-      (program) => !(profile.senior && derivesSenior(program.rulepack)),
-    );
-    return batch.length === 0
+  ): Map<ScreenableProgram, WasmDecision> =>
+    batch.length === 0
       ? new Map()
       : decisionsByProgram(
           batch,
           screen(batch.map((program) => program.rulepack), "", answers, asOf),
         );
+
+  // A rulepack may use a senior ID for a value of its own, and a batch answer could
+  // replace it. So only programs that declare a senior input get the senior answer,
+  // and they are screened one at a time.
+  const screenWithSenior = (
+    candidates: readonly ScreenableProgram[],
+    answers: Record<string, boolean | number>,
+  ): Map<ScreenableProgram, WasmDecision> => {
+    const seniorOnly = { ...EMPTY_PROFILE, senior: profile.senior };
+    const batch: ScreenableProgram[] = [];
+    const screened: Array<[ScreenableProgram, WasmDecision]> = [];
+    for (const program of candidates) {
+      const senior = mapProfileToRulepackInputs(seniorOnly, program.rulepack);
+      if (Object.keys(senior).length === 0) batch.push(program);
+      else screened.push(...screenBatch([program], { ...answers, ...senior }));
+    }
+    return new Map([...screenBatch(batch, answers), ...screened]);
   };
 
-  const decisions = screenBatch(withoutIncome, shared);
+  const decisions = screenWithSenior(withoutIncome, shared);
   if (exactIncome !== undefined) {
-    const screened = screenBatch(withIncome, withIncomeAnswers(shared, exactIncome));
+    const screened = screenWithSenior(withIncome, withIncomeAnswers(shared, exactIncome));
     for (const [program, decision] of screened) decisions.set(program, decision);
   } else if (bounds) {
-    const low = screenBatch(withIncome, withIncomeAnswers(shared, bounds.min));
-    const high = screenBatch(withIncome, withIncomeAnswers(shared, bounds.max));
+    const low = screenWithSenior(withIncome, withIncomeAnswers(shared, bounds.min));
+    const high = screenWithSenior(withIncome, withIncomeAnswers(shared, bounds.max));
     for (const program of withIncome) {
       const resolved = resolveBandDecision(
         program,

@@ -172,26 +172,28 @@ test("senior answer changes the result on both evaluation paths", () => {
   }
 });
 
-test("senior answer never replaces a value the rulepack derives itself", () => {
-  const rulepack = {
-    id: "test.derived",
-    inputs: [{ id: "age", type: "int" }],
-    derived: [{ id: "is_senior", expr: "age >= 65" }],
-  };
-  // Like the engine, a supplied answer wins over the derived value.
-  const evaluate = (pack, answers) =>
-    decision(pack.id, (answers.is_senior ?? answers.age >= 65) ? "eligible" : "ineligible");
+test("batch screening sends the senior answer only to programs that declare it", () => {
+  const inputs = [{ id: "age", type: "int" }];
+  const programs = [
+    { id: "test.derived", inputs, derived: [{ id: "is_senior", expr: "age >= 65" }] },
+    { id: "test.parameter", inputs, parameters: [{ id: "is_senior", type: "bool", values: [] }] },
+    seniorRulepack("is_senior"),
+  ].map((rulepack) => ({ ...ukProgram, rulepack }));
+  const sent = {};
   const screen = (rulepacks, _jurisdiction, answers) =>
-    rulepacks.map((pack) => evaluate(pack, answers));
+    rulepacks.map((rulepack) => {
+      sent[rulepack.id] = answers;
+      return decision(rulepack.id, "eligible");
+    });
 
-  const result = screenProgramsLocally(
-    [{ ...ukProgram, rulepack }],
-    { ...EMPTY_PROFILE, age: "50", senior: "yes" },
-    "2026-12-21",
-    screen,
-    evaluate,
-  );
-  assert.equal(result.groups.ineligible.length, 1);
+  const profile = { ...EMPTY_PROFILE, age: "50", senior: "yes" };
+  const result = screenProgramsLocally(programs, profile, "2026-12-21", screen);
+  assert.equal(result.errors.length, 0);
+  assert.deepEqual(sent, {
+    "test.derived": { age: 50, applicant_age: 50 },
+    "test.parameter": { age: 50, applicant_age: 50 },
+    "test.senior": { age: 50, applicant_age: 50, is_senior: true },
+  });
 });
 
 test("shared profile maps onto declared rulepack inputs only", () => {
