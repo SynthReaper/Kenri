@@ -476,6 +476,33 @@ test("validateRulepackSchema validates required fields, supported kinds, and whe
     criteria: [{ id: "c1", kind: "require", when: "age >= 18" }],
   });
   assert.ok(badInputType.errors.some((e) => e.code === "unsupported_input_type"));
+
+  // Enum inputs must declare a non-empty array of non-empty string values (#627).
+  for (const invalidInput of [
+    { id: "tier", type: "enum" },
+    { id: "tier", type: "enum", values: [] },
+    { id: "tier", type: "enum", values: ["a", "  "] },
+    { id: "tier", type: "enum", values: ["a", 2] },
+  ]) {
+    const res = validateRulepackSchema({
+      id: "enum-scheme",
+      version: "0.1.0",
+      inputs: [invalidInput],
+      criteria: [{ id: "c1", kind: "require", when: 'tier == "a"' }],
+    });
+    assert.ok(
+      res.errors.some((e) => e.code === "invalid_enum_values" && e.path === "rulepack_spec.inputs[0].values"),
+      `Expected invalid_enum_values error for ${JSON.stringify(invalidInput)}`,
+    );
+  }
+
+  const validEnum = validateRulepackSchema({
+    id: "enum-scheme",
+    version: "0.1.0",
+    inputs: [{ id: "tier", type: "enum", values: ["a", "b"] }],
+    criteria: [{ id: "c1", kind: "require", when: 'tier in ["a", "b"]' }],
+  });
+  assert.equal(validEnum.errors.length, 0);
 });
 
 test("validateRulepackWithWasm detects compilation, evaluation, and shape errors", async () => {

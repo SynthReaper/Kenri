@@ -274,6 +274,19 @@ export function validateRulepackSchema(
             path: `${inputPath}.type`,
             message: `${inputPath}.type must be one of: ${SUPPORTED_INPUT_TYPES.join(", ")}.`,
           });
+        } else if (entry.type === "enum") {
+          const validValues =
+            Array.isArray(entry.values) &&
+            entry.values.length > 0 &&
+            entry.values.every((value) => typeof value === "string" && value.trim().length > 0);
+          if (!validValues) {
+            errors.push({
+              source: "schema",
+              code: "invalid_enum_values",
+              path: `${inputPath}.values`,
+              message: `${inputPath}.values must be a non-empty array of non-empty strings for enum inputs.`,
+            });
+          }
         }
       });
     }
