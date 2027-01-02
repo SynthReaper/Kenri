@@ -162,7 +162,13 @@ export function EligibilityCheck({ vaultId, program, programTitle, programSource
   }
 
   function applyAnswerToForm(form: HTMLFormElement, id: string, value: EligibilityAnswer | undefined) {
-    const field = form.elements.namedItem(id);
+    // Read elements via HTMLFormElement.prototype so inputs named "elements" or "reset" cannot shadow it.
+    const elementsGetter =
+      typeof HTMLFormElement !== "undefined"
+        ? Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, "elements")?.get
+        : undefined;
+    const elements = elementsGetter ? elementsGetter.call(form) : form.elements;
+    const field = elements?.namedItem(id);
     if (!field) return;
     if (field instanceof RadioNodeList) {
       // bool radios use yes/no; enum radios use the answer string itself.
@@ -475,8 +481,8 @@ export function EligibilityCheck({ vaultId, program, programTitle, programSource
                       <div>
                         <p>{item.label}</p>
                         <p className="muted">
-                          {t("what_if.current")}: {formatSensitivityValue(item.currentValue, item.type, item.currency)}
-                          {" · "}{t("what_if.if_changed_to")}: {formatSensitivityValue(item.suggestedValue, item.type, item.currency)}
+                          {t("what_if.current")}: {formatSensitivityValue(item.currentValue, item.type, item.currency, item.options)}
+                          {" · "}{t("what_if.if_changed_to")}: {formatSensitivityValue(item.suggestedValue, item.type, item.currency, item.options)}
                           {item.thresholdHint ? ` · ${item.thresholdHint}` : ""}
                         </p>
                         <p className="muted">
@@ -496,7 +502,7 @@ export function EligibilityCheck({ vaultId, program, programTitle, programSource
                         type="button"
                         className="secondary"
                         onClick={() => tryWhatIfValue(item)}
-                        aria-label={`${t("what_if.try_value")} ${formatSensitivityValue(item.suggestedValue, item.type, item.currency)} (${item.label})`}
+                        aria-label={`${t("what_if.try_value")} ${formatSensitivityValue(item.suggestedValue, item.type, item.currency, item.options)} (${item.label})`}
                       >
                         {t("what_if.try_value")}
                       </button>

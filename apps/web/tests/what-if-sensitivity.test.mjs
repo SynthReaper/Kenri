@@ -505,3 +505,64 @@ test("describeCliffCurve formats screen-reader summaries and honors includeCurve
   assert.equal(emptySummary.cliffCount, 0);
   assert.match(emptySummary.summaryText, /no evaluated points/);
 });
+
+test("analyzeWhatIfSensitivity evaluates alternative enum options and formats option labels (#626)", () => {
+  const rulepack = {
+    id: "enum-what-if",
+    inputs: [
+      { id: "tier", type: "enum", values: ["basic", "plus", "vip"] },
+      { id: "single", type: "enum", values: ["only"] },
+    ],
+    criteria: [
+      { id: "c_tier", when: 'tier in ["plus", "vip"]' },
+    ],
+  };
+  const questions = {
+    tier: {
+      label: "Membership tier",
+      options: { basic: "Basic Plan", plus: "Plus Plan", vip: "VIP Plan" },
+    },
+    single: { label: "Fixed value" },
+  };
+  const evaluate = (_rpJson, inputsJson, asOf) => {
+    const parsed = JSON.parse(inputsJson);
+    const outcome = parsed.tier === "plus" || parsed.tier === "vip" ? "eligible" : "ineligible";
+    return JSON.stringify({
+      scheme_id: "enum-what-if",
+      version: "1.0.0",
+      status: "active",
+      as_of: asOf,
+      outcome,
+      missing_inputs: [],
+      criteria: [],
+      assurance: "local",
+      rulepack_digest: "d1",
+      decision_digest: "d2",
+    });
+  };
+  const baselineDecision = JSON.parse(
+    evaluate(JSON.stringify(rulepack), JSON.stringify({ tier: "basic" }), "2026-12-19"),
+  );
+
+  const items = analyzeWhatIfSensitivity({
+    rulepack,
+    questions,
+    answers: { tier: "basic", single: "only" },
+    baselineDecision,
+    asOf: "2026-12-19",
+    evaluate,
+    includeCurves: false,
+  });
+
+  assert.equal(items.length, 1);
+  assert.equal(items[0].inputId, "tier");
+  assert.equal(items[0].type, "enum");
+  assert.equal(items[0].currentValue, "basic");
+  assert.equal(items[0].suggestedValue, "plus");
+  assert.equal(items[0].changesOutcome, true);
+  assert.equal(items[0].counterfactualOutcome, "eligible");
+  assert.match(items[0].reason, /Choosing Plus Plan changes the result to eligible\./);
+  assert.equal(formatSensitivityValue("plus", "enum", undefined, questions.tier.options), "Plus Plan");
+  assert.equal(formatSensitivityValue("vip", "enum"), "vip");
+  assert.equal(formatSensitivityValue(undefined, "enum"), "Not answered");
+});
